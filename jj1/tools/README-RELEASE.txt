@@ -1,13 +1,23 @@
 Jazz Jackrabbit 1 (v1.3) - Rust port
 ====================================
 
-This program plays Jazz Jackrabbit 1 (version 1.3, including Holiday
-Hare) natively, with the game's own logic rewritten in Rust and checked
-against the original.
+This program plays Jazz Jackrabbit 1 natively, with the game's own logic
+rewritten in Rust and checked against the original.
 
 The game's data files are NOT included. You need your own copy of the
 game: the folder with JAZZ.EXE, the LEVEL*, BLOCKS*, SPRITES*, SOUNDS*
 and *.PSM files.
+
+IT NEEDS THIS EXACT JAZZ.EXE
+----------------------------
+
+  Jazz Jackrabbit version 1.3, Holiday Hare build
+  JAZZ.EXE   239,616 bytes   dated 1995-09-28
+  SHA-256    0e6a51b590d99d3063d850b83dc114eb0bacf0382fdc65bbe33c1d39ad56e0d4
+
+The program is that file's code, rewritten. Other versions (the shareware
+release, CD and "Jazz 95" builds, other v1.3 builds of the same size) do
+not work; the program checks the file at start and says so.
 
 
 Running

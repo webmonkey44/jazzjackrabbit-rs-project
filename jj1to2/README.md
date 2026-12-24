@@ -1,5 +1,10 @@
 # jj1to2
 
+**Work in progress.** All 83 levels convert and run, but some areas are not
+yet reachable the way they are in Jazz 1, a few objects only look or act
+roughly like the original, and bosses and sounds are not finished (see
+"Not yet converted" at the end). Expect differences from the original game.
+
 Converts Jazz Jackrabbit 1 levels (v1.3 / Holiday Hare) to Jazz Jackrabbit 2
 files: `.j2l` levels, `.j2t` tilesets and `.j2e` episodes. The output works in
 JJ2 and in Jazz² Resurrection.
@@ -212,6 +217,9 @@ the RLE reader.
   is approximated (a push back and 0Dh pixels down; no stun or sound).
 - Other sounds the actor code plays itself (for example behaviour 34's
   leap) and the player's sounds (JJ2's own play instead).
+- Areas the playbot cannot reach yet in some levels (w07l0, w07l1, w07l2,
+  w31l0); the falling boards (class 38h) look wrong; shields against
+  non-hazard hurts; where the player is put back after a death.
 
 `tools/ascheck/`: a compile-only checker for the level scripts. `gen.py`
 turns Jazz2 Resurrection's LevelScriptLoader.cpp into `api.cpp` (the

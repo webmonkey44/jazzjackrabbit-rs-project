@@ -32,9 +32,10 @@ Contents
               crates/modplay     IT/S3M/MOD/XM music
               docs/              network, protocol and server notes
 
-  jj1to2/     Converts Jazz 1 levels, tile sets and music into Jazz 2
-              levels, with an AngelScript engine that makes them play like
-              Jazz 1. jj1to2/README.md.
+  jj1to2/     WORK IN PROGRESS. Converts Jazz 1 levels, tile sets and
+              music into Jazz 2 levels, with an AngelScript engine that
+              makes them play like Jazz 1. All levels convert and run, but
+              they do not yet play exactly like Jazz 1. jj1to2/README.md.
 
   reference/jazz2-resurrection-extended/
               The C++ base: Jazz² Resurrection by Dan R. (deathkiller),
@@ -86,7 +87,8 @@ Jazz 2:
     and on Resurrection's; servers for both, and "both" servers where
     either client can join the same game
   - jjadmin: run and watch servers from a browser or over SSH
-  - the Jazz 1 levels converted and playable, with Jazz 1 music
+  - the Jazz 1 levels converted and playable, with Jazz 1 music (work in
+    progress, see jj1to2/)
   - gameplay modes: underwater, fly everywhere, keep ammo, deflect bullets
   - the original (non-Reforged) movement, measured from the original game,
     for JJ2+ mode, and Resurrection's Reforged movement

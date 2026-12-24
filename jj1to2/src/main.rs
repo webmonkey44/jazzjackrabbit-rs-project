@@ -3,7 +3,8 @@ use jj1to2::*;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
-const USAGE: &str = "usage:
+const USAGE: &str = "jj1to2 (work in progress: the converted levels do not yet play exactly like Jazz 1)
+usage:
   jj1to2 convert JJ1_DIR OUT_DIR [--jj2 JJ2_DIR] [--prefix jj1] [--overwrite]
       every LEVELn.www and its BLOCKS set -> <prefix>wWWlN.j2l / .j2t, and one
       <prefix>epNN.j2e per episode (the next-level chains). With --jj2, JJ2's
