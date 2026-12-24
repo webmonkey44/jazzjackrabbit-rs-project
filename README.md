@@ -32,7 +32,8 @@ Contents
                                  one game ("both" servers)
               crates/jjadmin     server supervisor with web and SSH console
               crates/playbot     a bot that learns to play levels and
-                                 reports broken ones
+                                 reports broken ones; model.txt is its
+                                 trained model
               crates/lockstep    compares the Rust port with the C++ build
               crates/modplay     IT/S3M/MOD/XM music
               docs/              network, protocol and server notes
