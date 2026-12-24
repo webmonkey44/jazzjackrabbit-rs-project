@@ -1,6 +1,6 @@
 //! The JJ1 level converter inside the game: `--convert-jj1 JJ1_DIR` on the command line, and a window for
 //! those who would rather not use a terminal (`--converter`, or starting the game without a level). Both run
-//! the `jj1to2` converter (../../../../jj1to2) into the game's `Source/` folder, where JJ2 files go.
+//! the `jj1to2` converter (crates/jj1to2) into the game's `Source/` folder, where JJ2 files go.
 //!
 //! The window finds JJ1 game folders on its own (a few usual places, a few levels deep), takes a folder
 //! dropped on it, or a path typed in. Keys: Up/Down pick a folder, Enter converts, Tab moves between the

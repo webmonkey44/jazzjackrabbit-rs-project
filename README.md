@@ -18,7 +18,12 @@ Contents
 
   jazz2-rs/   Jazz Jackrabbit 2: a Rust port of Jazz² Resurrection
               Extended (the C++ in reference/). jazz2-rs/README.md.
-              crates/jazz2       the game (SDL2)
+              crates/jazz2       the game (SDL2), with the JJ1 level
+                                 converter built in (--convert-jj1, or
+                                 the converter window)
+              crates/jj1to2      the JJ1 to JJ2 converter (WORK IN
+                                 PROGRESS: the levels convert and run,
+                                 but do not yet play exactly like Jazz 1)
               crates/jazz2-core  the engine: levels, actors, physics,
                                  the JJ2+ AngelScript engine
               crates/jj2net      the original JJ2 / JJ2+ network protocol
@@ -31,11 +36,6 @@ Contents
               crates/lockstep    compares the Rust port with the C++ build
               crates/modplay     IT/S3M/MOD/XM music
               docs/              network, protocol and server notes
-
-  jj1to2/     WORK IN PROGRESS. Converts Jazz 1 levels, tile sets and
-              music into Jazz 2 levels, with an AngelScript engine that
-              makes them play like Jazz 1. All levels convert and run, but
-              they do not yet play exactly like Jazz 1. jj1to2/README.md.
 
   reference/jazz2-resurrection-extended/
               The C++ base: Jazz² Resurrection by Dan R. (deathkiller),
@@ -88,7 +88,7 @@ Jazz 2:
     either client can join the same game
   - jjadmin: run and watch servers from a browser or over SSH
   - the Jazz 1 levels converted and playable, with Jazz 1 music (work in
-    progress, see jj1to2/)
+    progress, see jazz2-rs/crates/jj1to2)
   - gameplay modes: underwater, fly everywhere, keep ammo, deflect bullets
   - the original (non-Reforged) movement, measured from the original game,
     for JJ2+ mode, and Resurrection's Reforged movement
@@ -138,15 +138,14 @@ find places that cannot be reached, softlocks and crashes.
 Building
 --------
 
-Each directory is a Cargo workspace (jj1/, jazz2-rs/, jj1to2/). Rust
+Each directory is a Cargo workspace (jj1/, jazz2-rs/). Rust
 stable. SDL2 is built from source and linked statically, so building needs
 cmake, a C compiler and the development packages of the backends SDL
 should use (X11, Wayland, ALSA, PulseAudio...). See each README.
 
     cd jj1 && cargo build --release
     cd jazz2-rs && tools/build-game.sh --release      # the game, jazz2-rs
-    cd jazz2-rs && cargo build --release -p jjadmin -p playbot
-    cd jj1to2 && cargo build --release
+    cd jazz2-rs && cargo build --release -p jjadmin -p playbot -p jj1to2
 
 The C++ reference builds with CMake as upstream does.
 

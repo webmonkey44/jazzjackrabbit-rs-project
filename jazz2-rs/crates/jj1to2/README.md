@@ -10,7 +10,7 @@ files: `.j2l` levels, `.j2t` tilesets and `.j2e` episodes. The output works in
 JJ2 and in Jazz² Resurrection.
 
 The JJ1 formats are read the way the game's own loaders read them. See the
-jazz14Sdl decompile: seg1:1370 LoadLevel, seg1:19C9 LoadTileset and seg6:225B
+JJ1 decompile (jj1/ in the published repo): seg1:1370 LoadLevel, seg1:19C9 LoadTileset and seg6:225B
 the RLE reader.
 
 ## Usage
@@ -46,7 +46,7 @@ the RLE reader.
   with its 128 JJ1 animations (plus animation 128: every raw sprite, for
   the parts drawn straight from the sprite list). The shared `<prefix>engine.asc` is a
   translation of JJ1's actor code: it keeps the original 42-byte actor
-  record, so it can be checked against the jazz14Sdl decompile line by
+  record, so it can be checked against the JJ1 decompile (jj1/ in the published repo) line by
   line. Behaviours translated so far: 0, 1, 2, 3, 4, 6 (path), 7 (chain
   along a path), 8 (aiming shooter, seg9:0A48), 11 (fall), 12, 13 (climb), 15, 16, 20, 21/25 (in front),
   26, 27 (floater), 28 (sagging bridge), 29/30 (turning / swinging

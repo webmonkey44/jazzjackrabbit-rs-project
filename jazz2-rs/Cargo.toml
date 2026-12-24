@@ -3,7 +3,7 @@
 # Windows API than rust9x provides; see README.md.
 [workspace]
 resolver = "2"
-members = ["crates/jazz2-core", "crates/lockstep", "crates/jazz2", "crates/modplay", "crates/playbot", "crates/jj2net", "crates/enet", "crates/resnet", "crates/resbridge", "crates/jjadmin"]
+members = ["crates/jazz2-core", "crates/lockstep", "crates/jazz2", "crates/modplay", "crates/playbot", "crates/jj2net", "crates/enet", "crates/resnet", "crates/resbridge", "crates/jjadmin", "crates/jj1to2"]
 
 [workspace.package]
 edition = "2021"

@@ -16,8 +16,8 @@ jj2net = { path = "../jj2net" }
 # Extended: Jazz² Resurrection's own protocol (the Rust game server, res_server.rs)
 resnet = { path = "../resnet" }
 enet = { path = "../enet" }
-# the JJ1 level converter (its own tree, ../../../jj1to2), built in
-jj1to2 = { path = "../../../jj1to2" }
+# the JJ1 level converter (crates/jj1to2), built in
+jj1to2 = { path = "../jj1to2" }
 # the module music player (a port of libopenmpt's playback engine)
 modplay = { path = "../modplay" }
 # the config file's deflate (already a dependency of jazz2-core)
