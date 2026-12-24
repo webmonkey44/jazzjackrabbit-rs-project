@@ -1,0 +1,13 @@
+[package]
+name = "resbridge"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+description = "The hybrid server: JJ2 / JJ2+ clients playing in a Jazz2 Resurrection game"
+
+[dependencies]
+jj2net = { path = "../jj2net" }
+resnet = { path = "../resnet" }
+enet = { path = "../enet" }
+# the players' metadata: which JJ2 animation each Resurrection animation state came from
+jazz2-core = { path = "../jazz2-core" }

@@ -1,0 +1,3895 @@
+﻿#include "LevelHandler.h"
+#include "ContentResolver.h"
+#include "PreferencesCache.h"
+#include "Rendering/PlayerViewport.h"
+#include "UI/DiscordRpcClient.h"
+#include "UI/HUD.h"
+#include "UI/InGameConsole.h"
+#include "UI/Menu/InGameMenu.h"
+#include "../Main.h"
+
+#if defined(WITH_ANGELSCRIPT)
+#	include "Scripting/LevelScriptLoader.h"
+#endif
+
+#include "../nCine/I18n.h"
+#include "../nCine/MainApplication.h"
+#include "../nCine/ServiceLocator.h"
+#include "../nCine/tracy.h"
+#include "../nCine/Base/Random.h"
+#include "../nCine/Graphics/Camera.h"
+#include "../nCine/Graphics/Texture.h"
+#include "../nCine/Graphics/Viewport.h"
+#include "../nCine/Input/JoyMapping.h"
+
+#include "Actors/Player.h"
+#include "Actors/SolidObjectBase.h"
+#include "Actors/Enemies/Bosses/BossBase.h"
+#include "Actors/Enemies/EnemyBase.h"
+#include "Actors/Environment/IceBlock.h"
+
+#if defined(WITH_PHYSICS_PROBE)
+#	include "Tests/PhysicsProbe.h"
+#endif
+
+#include <float.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#include <Containers/StaticArray.h>
+#include <Containers/StringConcatenable.h>
+#include <Utf8.h>
+
+using namespace nCine;
+using namespace Jazz2::Tiles;
+
+namespace Jazz2
+{
+	namespace Resources
+	{
+		static constexpr AnimState Snow = (AnimState)0;
+		static constexpr AnimState Rain = (AnimState)1;
+	}
+
+	using namespace Jazz2::Resources;
+
+#if defined(WITH_AUDIO)
+	class AudioBufferPlayerForSplitscreen : public AudioBufferPlayer
+	{
+		DEATH_RUNTIME_OBJECT(AudioBufferPlayer);
+
+	public:
+		explicit AudioBufferPlayerForSplitscreen(AudioBuffer* audioBuffer, ArrayView<std::unique_ptr<Rendering::PlayerViewport>> viewports);
+
+		Vector3f getAdjustedPosition(IAudioDevice& device, const Vector3f& pos, bool isSourceRelative, bool isAs2D) override;
+
+		void updatePosition();
+		void updateViewports(ArrayView<std::unique_ptr<Rendering::PlayerViewport>> viewports);
+
+	private:
+		ArrayView<std::unique_ptr<Rendering::PlayerViewport>> _viewports;
+	};
+
+	AudioBufferPlayerForSplitscreen::AudioBufferPlayerForSplitscreen(AudioBuffer* audioBuffer, ArrayView<std::unique_ptr<Rendering::PlayerViewport>> viewports)
+		: AudioBufferPlayer(audioBuffer), _viewports(viewports)
+	{
+	}
+
+	Vector3f AudioBufferPlayerForSplitscreen::getAdjustedPosition(IAudioDevice& device, const Vector3f& pos, bool isSourceRelative, bool isAs2D)
+	{
+		if (isSourceRelative || isAs2D) {
+			return AudioBufferPlayer::getAdjustedPosition(device, pos, isSourceRelative, isAs2D);
+		}
+
+		std::size_t minIndex = 0;
+		float minDistance = FLT_MAX;
+
+		for (std::size_t i = 0; i < _viewports.size(); i++) {
+			float distance = (pos.ToVector2() - _viewports[i]->_cameraPos).SqrLength();
+			if (minDistance > distance) {
+				minDistance = distance;
+				minIndex = i;
+			}
+		}
+
+		Vector3f relativePos = (pos - Vector3f(_viewports[minIndex]->_cameraPos, 0.0f));
+		return AudioBufferPlayer::getAdjustedPosition(device, relativePos, false, false);
+	}
+
+	void AudioBufferPlayerForSplitscreen::updatePosition()
+	{
+		if (_state != PlayerState::Playing || GetFlags(PlayerFlags::SourceRelative) || GetFlags(PlayerFlags::As2D)) {
+			return;
+		}
+
+		IAudioDevice& device = theServiceLocator().GetAudioDevice();
+		setPositionInternal(getAdjustedPosition(device, _position, false, false));
+	}
+
+	void AudioBufferPlayerForSplitscreen::updateViewports(ArrayView<std::unique_ptr<Rendering::PlayerViewport>> viewports)
+	{
+		_viewports = viewports;
+	}
+#endif
+
+	LevelHandler::LevelHandler(IRootController* root)
+		: _root(root),
+#if defined(RHI_CAP_SHADERS) && defined(RHI_CAP_FRAMEBUFFERS)
+			_lightingMeshShader(nullptr), _blurShader(nullptr), _downsampleShader(nullptr), _combineShader(nullptr), _combineWithWaterShader(nullptr),
+#endif
+			_eventSpawner(this), _difficulty(GameDifficulty::Default), _isReforged(false),
+			_cheatsUsed(false), _checkpointCreated(false), _nextLevelType(ExitType::None),
+			_nextLevelTime(0.0f), _elapsedMillisecondsBegin(0), _elapsedFrames(0.0f), _checkpointFrames(0.0f),
+			_waterLevel(FLT_MAX), _weatherType(WeatherType::None), _pressedKeys(ValueInit, (std::size_t)Keys::Count),
+			_overrideActions(0), _overrideMovement(0.0f, 0.0f)
+	{
+	}
+
+	LevelHandler::~LevelHandler()
+	{
+		_players.clear();
+
+		// Remove nodes from UpscaleRenderPass
+		// Extended: any of them may never have been made (headless runs never initialize the viewports, so there is
+		// no combine renderer); calling setParent() on null only happened to work where the compiler checks
+		// `parentNode == this` first (x86), and crashed on exit on s390x (see DELIBERATELY INACCURATE BUGS.md)
+		for (auto& viewport : _assignedViewports) {
+			if (viewport->_combineRenderer != nullptr) {
+				viewport->_combineRenderer->setParent(nullptr);
+			}
+		}
+		if (_hud != nullptr) {
+			_hud->setParent(nullptr);
+		}
+		if (_console != nullptr) {
+			_console->setParent(nullptr);
+		}
+
+		TracyPlot("Actors", 0LL);
+	}
+
+	namespace
+	{
+		std::int32_t TestLevelStartFrame();
+	}
+
+	namespace
+	{
+		// Extended: the optional gameplay modes a level starts with (Options > Gameplay > Game Modes, local games
+		// only); JAZZ2_MODES=BITS sets them for a test run, so the Rust port can be checked with each one on
+		// The damage a knocked-back projectile does to the enemy it hits (a special move's)
+		constexpr std::int32_t DeflectDamage = 4;
+
+		std::uint64_t GameModesForLevel(bool isLocalSession)
+		{
+			// Never online, not even through the test switch
+			if (!isLocalSession) {
+				return 0;
+			}
+			if (const char* modes = std::getenv("JAZZ2_MODES")) {
+				return std::strtoull(modes, nullptr, 0);
+			}
+			return PreferencesCache::GetGameModes();
+		}
+	}
+
+	bool LevelHandler::Initialize(const LevelInitialization& levelInit)
+	{
+		ZoneScopedC(0x4876AF);
+
+		_levelName = levelInit.LevelName;
+		_difficulty = levelInit.Difficulty;
+		// Extended: JAZZ2_LEVELS test runs count frames on from the level before
+		_testFrame = TestLevelStartFrame();
+		_isReforged = levelInit.IsReforged;
+		_cheatsUsed = levelInit.CheatsUsed;
+		// Extended: the optional gameplay modes (Options > Gameplay > Game Modes); JAZZ2_MODES=BITS sets them for
+		// a test run, so the Rust port can be checked with each one on
+		_gameModes = GameModesForLevel(IsLocalSession());
+		_elapsedMillisecondsBegin = levelInit.ElapsedMilliseconds;
+
+		auto& resolver = ContentResolver::Get();
+		// Scoped, because both overloads return early when the level cannot be loaded - see LoadingScope
+		ContentResolver::LoadingScope loadingScope(resolver);
+
+#if defined(RHI_CAP_POSTPROCESSING)
+		// Only the post-processing combine samples it (see CombineRenderer); the direct tier never binds it,
+		// so an RGBA8 64x64 would sit there for the whole level without ever being read
+		_noiseTexture = resolver.GetNoiseTexture();
+#endif
+
+		_rootNode = std::make_unique<SceneNode>();
+		_rootNode->setVisitOrderState(SceneNode::VisitOrderState::Disabled);
+
+		_console = std::make_unique<UI::InGameConsole>(this);
+
+		auto p = _levelName.partition('/');
+
+		// Try to search also "unknown" directory
+		LevelDescriptor descriptor;
+		if (!resolver.TryLoadLevel(_levelName, _difficulty, descriptor) &&
+			(p[0] == "unknown"_s || !resolver.TryLoadLevel(String("unknown/"_s + p[2]), _difficulty, descriptor))) {
+			LOGE("Cannot load level \"{}\"", _levelName);
+			return false;
+		}
+
+		_console->WriteLine(UI::MessageLevel::Debug, _f("Level \"{}\" initialized", descriptor.DisplayName));
+
+		AttachComponents(std::move(descriptor));
+		// Extended: JAZZ2_NO_EVENTS=1 spawns no event actors, so a headless run has only the players (the Rust port's
+		// Player lockstep check). Area events, which the player reads from the event map itself, still apply.
+		if (std::getenv("JAZZ2_NO_EVENTS") != nullptr) {
+			_eventSpawner.TestOverride = [](const Actors::ActorActivationDetails&) -> std::shared_ptr<Actors::ActorBase> { return nullptr; };
+		}
+		// Extended: JAZZ2_EVENTS=N,N,... spawns only those event types (EventType values), so the Rust port can be
+		// checked one group of actors at a time
+		if (const char* only = std::getenv("JAZZ2_EVENTS")) {
+			for (const char* p = only; *p != '\0';) {
+				char* end;
+				unsigned long n = std::strtoul(p, &end, 10);
+				if (end == p) {
+					p++;
+					continue;
+				}
+				if (n < 256) {
+					_eventSpawner.TestOnly[n >> 6] |= (1ull << (n & 63));
+				}
+				p = end;
+			}
+		}
+		SpawnPlayers(levelInit);		
+
+		OnInitialized();
+
+		return true;
+	}
+
+	bool LevelHandler::Initialize(Stream& src, std::uint16_t version)
+	{
+		ZoneScopedC(0x4876AF);
+
+		std::uint8_t flags = src.ReadValue<std::uint8_t>();
+
+		std::uint8_t stringSize = src.ReadValue<std::uint8_t>();
+		String episodeName(NoInit, stringSize);
+		src.Read(episodeName.data(), stringSize);
+
+		stringSize = src.ReadValue<std::uint8_t>();
+		String levelFileName(NoInit, stringSize);
+		src.Read(levelFileName.data(), stringSize);
+
+		_levelName = episodeName + '/' + levelFileName;
+
+		_difficulty = (GameDifficulty)src.ReadValue<std::uint8_t>();
+		_isReforged = (flags & 0x01) != 0;
+		_cheatsUsed = (flags & 0x02) != 0;
+		_gameModes = GameModesForLevel(IsLocalSession());
+		if (version >= 3) {
+			_elapsedMillisecondsBegin = src.ReadVariableUint64();
+		}
+		_checkpointFrames = src.ReadValue<float>();
+
+		auto& resolver = ContentResolver::Get();
+		// Scoped, because both overloads return early when the level cannot be loaded - see LoadingScope
+		ContentResolver::LoadingScope loadingScope(resolver);
+
+#if defined(RHI_CAP_POSTPROCESSING)
+		// Only the post-processing combine samples it (see CombineRenderer); the direct tier never binds it,
+		// so an RGBA8 64x64 would sit there for the whole level without ever being read
+		_noiseTexture = resolver.GetNoiseTexture();
+#endif
+
+		_rootNode = std::make_unique<SceneNode>();
+		_rootNode->setVisitOrderState(SceneNode::VisitOrderState::Disabled);
+
+		_console = std::make_unique<UI::InGameConsole>(this);
+
+		LevelDescriptor descriptor;
+		if (!resolver.TryLoadLevel(_levelName, _difficulty, descriptor)) {
+			LOGE("Cannot load level \"{}\"", _levelName);
+			return false;
+		}
+
+		_console->WriteLine(UI::MessageLevel::Debug, _f("Level \"{}\" initialized", descriptor.DisplayName));
+
+		AttachComponents(std::move(descriptor));
+
+		// All components are ready, deserialize the rest of state
+		_waterLevel = src.ReadValueAsLE<float>();
+		_weatherType = (WeatherType)src.ReadValue<std::uint8_t>();
+		_weatherIntensity = src.ReadValue<std::uint8_t>();
+
+		_tileMap->InitializeFromStream(src);
+		_eventMap->InitializeFromStream(src);
+
+		std::uint32_t playerCount = src.ReadValue<std::uint8_t>();
+		_players.reserve(playerCount);
+
+		for (std::uint32_t i = 0; i < playerCount; i++) {
+			std::shared_ptr<Actors::Player> player = CreateResumablePlayer((std::int32_t)i);
+			Actors::Player* ptr = player.get();
+
+			// The viewport has to be assigned before the state is applied. InitializeFromStream() restores the
+			// ambient light the checkpoint was taken in by calling SetAmbientLight(), and that only records the
+			// value on the player itself when no viewport targets it yet - the viewport would then be constructed
+			// with the level's default light and keep it, so a level saved in a darkened section resumed at full
+			// brightness. SpawnPlayers() assigns it before ReceiveLevelCarryOver() for the same reason.
+			AssignViewport(ptr);
+			player->InitializeFromStream(this, src, version);
+
+			_players.push_back(ptr);
+			AddActor(player);
+		}
+
+		_hud = CreateHUD();
+		_hud->BeginFadeIn(false);
+
+		OnInitialized();
+
+		// Set it at the end, so ambient light transition is skipped
+		_elapsedFrames = _checkpointFrames;
+
+		return true;
+	}
+
+	void LevelHandler::OnInitialized()
+	{
+		auto& resolver = ContentResolver::Get();
+		_commonResources = resolver.RequestMetadata("Common/Scenery"_s);
+		resolver.PreloadMetadataAsync("Common/Explosions"_s);
+
+		_eventMap->PreloadEventsAsync();
+
+		InitializeRumbleEffects();
+		UpdateRichPresence();
+
+		_console->OnInitialized();
+
+#if defined(WITH_ANGELSCRIPT)
+		if (_scripts != nullptr) {
+			_scripts->OnLevelLoad();
+		}
+#endif
+
+		// Test hook: here, as destroying a tile plays a common sound (_commonResources is set above)
+		if (const char* path = std::getenv("JAZZ2_DUMP_DESTRUCTION")) {
+			if (std::FILE* f = std::fopen(path, "w")) {
+				RandomGenerator savedRandom = Random();
+				Random().Init(0x853c49e6748fea9bULL ^ 13, 0xda3e39cb94b95bdbULL);
+				_tileMap->DumpDestructionForTest(f);
+				Random() = savedRandom;
+				std::fclose(f);
+			}
+		}
+	}
+
+	namespace
+	{
+		// The movement dump (see DumpMovementForTest()): an actor with nothing but ActorBase's movement
+		struct MovementTestActor : public Actors::ActorBase
+		{
+			std::int32_t Floors = 0, Ceilings = 0, Walls = 0;
+
+			void OnHitFloor(float timeMult) override { Floors++; }
+			void OnHitCeiling(float timeMult) override { Ceilings++; }
+			void OnHitWall(float timeMult) override { Walls++; }
+
+			struct Lcg {
+				std::uint32_t S;
+				std::uint32_t Next() { S = S * 1664525u + 1013904223u; return S >> 8; }
+				float Half(std::int32_t range) { return (float)((std::int32_t)(Next() % (2 * range + 1)) - range) * 0.5f; }
+			};
+			struct Fnv64 {
+				std::uint64_t H = 0xcbf29ce484222325ULL;
+				void U8(std::uint8_t v) { H ^= v; H *= 0x100000001b3ULL; }
+				void U32(std::uint32_t v) { for (std::int32_t i = 0; i < 4; i++) U8(std::uint8_t(v >> (i * 8))); }
+				void F(float v) { std::uint32_t u; std::memcpy(&u, &v, 4); U32(u); }
+			};
+
+			std::uint64_t Run(ILevelHandler* levelHandler, Lcg& rng, float levelW, float levelH)
+			{
+				_levelHandler = levelHandler;
+				float w = (float)(8 + rng.Next() % 17), h = (float)(8 + rng.Next() % 25);
+				Actors::ActorState state = Actors::ActorState::CollideWithTileset;
+				if (rng.Next() % 4 != 0) state |= Actors::ActorState::ApplyGravitation;
+				if (rng.Next() % 3 == 0) state |= Actors::ActorState::CollideWithTilesetReduced;
+				if (rng.Next() % 2 == 0) state |= Actors::ActorState::CanJump;
+				SetState(state);
+				// Half the probes start in a free spot (the first of a few random ones that is), the rest anywhere
+				bool wantFree = (rng.Next() % 2 == 0);
+				for (std::int32_t i = 0; i < 24; i++) {
+					_pos.X = (float)(rng.Next() % (std::uint32_t)levelW);
+					_pos.Y = (float)(rng.Next() % (std::uint32_t)levelH);
+					AABBInner = AABBf(_pos.X - w * 0.5f, _pos.Y - h, _pos.X + w * 0.5f, _pos.Y);
+					Tiles::TileCollisionParams probe = { Tiles::TileDestructType::None, true };
+					if (!wantFree || _levelHandler->IsPositionEmpty(this, AABBInner, probe)) {
+						break;
+					}
+				}
+				static const float Elasticities[] = { 0.0f, 0.0f, 0.3f, 0.8f };
+				static const float Frictions[] = { 1.5f, 0.5f, 0.1f };
+				_elasticity = Elasticities[rng.Next() % 4];
+				_friction = Frictions[rng.Next() % 3];
+				_speed.X = rng.Half(16);
+				_speed.Y = rng.Half(16);
+				_externalForce.X = rng.Half(16);
+				_externalForce.Y = rng.Half(4) * 0.5f;
+				_internalForceY = -(float)(rng.Next() % 5) * 0.5f;
+				_maxRiseSpeed = (rng.Next() % 4 == 0 ? 8.0f : 0.0f);
+				_maxAppliedSpeedX = (rng.Next() % 4 == 0 ? 6.0f : 0.0f);
+				_landingTolerance = (rng.Next() % 3 == 0 ? 12.0f : 0.0f);
+				_frozenTimeLeft = (rng.Next() % 4 == 0 ? 100.0f : 0.0f);
+
+				Fnv64 hash;
+				for (std::int32_t frame = 0; frame < 150; frame++) {
+					float timeMult = 0.5f + (float)(rng.Next() % 8) * 0.25f;
+					if (frame % 20 == 19) {
+						_speed.X = rng.Half(16);
+					}
+					if (frame % 20 == 9 && rng.Next() % 2 == 0) {
+						_speed.Y = -(float)(rng.Next() % 13);
+					}
+					Tiles::TileCollisionParams params = { Tiles::TileDestructType::None, _speed.Y >= 0.0f };
+					TryStandardMovement(timeMult, params);
+					hash.F(_pos.X); hash.F(_pos.Y); hash.F(_speed.X); hash.F(_speed.Y);
+					hash.F(_externalForce.X); hash.F(_externalForce.Y); hash.F(_internalForceY);
+					hash.F(AABBInner.L); hash.F(AABBInner.T); hash.F(AABBInner.R); hash.F(AABBInner.B);
+					hash.F(_unstuckCooldown); hash.U32((std::uint32_t)GetState());
+					hash.U32((std::uint32_t)Floors); hash.U32((std::uint32_t)Ceilings); hash.U32((std::uint32_t)Walls);
+				}
+				return hash.H;
+			}
+		};
+	}
+
+	namespace
+	{
+		// The animation dump (see DumpAnimationForTest()): an actor with ActorBase's animation state and nothing else
+		struct AnimationTestActor : public Actors::ActorBase
+		{
+			std::int32_t Finished = 0, Callbacks = 0;
+
+			void OnUpdate(float timeMult) override { }
+			void OnAnimationFinished() override { Finished++; ActorBase::OnAnimationFinished(); }
+
+			void Setup(Metadata* m) { _metadata = m; }
+			void Pos(float x, float y) { _pos = Vector2f(x, y); }
+			void Inner(const AABBf& aabb) { AABBInner = aabb; }
+			void Flags(Actors::ActorState flags, bool value) { SetState(flags, value); }
+			void Facing(bool left) { SetState(Actors::ActorState::IsFacingLeft, left); }
+			bool Anim(AnimState state, bool skip) { return SetAnimation(state, skip); }
+			bool Transition(AnimState state, bool cancellable) { return SetTransition(state, cancellable, [this]() { Callbacks++; }); }
+			// (the random choices drawn in a fixed order: the order of function arguments is unspecified)
+			bool AnimRandom(const SmallVectorImpl<AnimState>& states, MovementTestActor::Lcg& rng) {
+				AnimState state = states[rng.Next() % states.size()];
+				bool skip = (rng.Next() % 2 == 0);
+				return Anim(state, skip);
+			}
+			bool TransitionRandom(const SmallVectorImpl<AnimState>& states, MovementTestActor::Lcg& rng) {
+				AnimState state = states[rng.Next() % states.size()];
+				bool cancellable = (rng.Next() % 2 == 0);
+				return Transition(state, cancellable);
+			}
+			void Cancel() { CancelTransition(); }
+			void ForceCancel() { ForceCancelTransition(); }
+			void Update(float timeMult) { _renderer.OnUpdate(timeMult); }
+			void Hitbox() { OnUpdateHitbox(); }
+			void Aabb() { UpdateAABB(); }
+
+			void Hash(MovementTestActor::Fnv64& h) {
+				h.U32((std::uint32_t)_renderer.CurrentFrame); h.F(_renderer.AnimTime); h.U32((std::uint32_t)_renderer.FirstFrame);
+				h.U32((std::uint32_t)_renderer.FrameCount); h.F(_renderer.AnimDuration); h.U32((std::uint32_t)_renderer.LoopMode);
+				h.U32(_currentAnimation != nullptr ? (std::uint32_t)_currentAnimation->State : 0xFFFFFFFFu);
+				h.U32(_currentTransition != nullptr ? (std::uint32_t)_currentTransition->State : 0xFFFFFFFFu);
+				h.U32(_currentTransitionCancellable ? 1 : 0);
+				h.U32((std::uint32_t)Finished); h.U32((std::uint32_t)Callbacks); h.U32((std::uint32_t)GetState());
+				h.F(AABBInner.L); h.F(AABBInner.T); h.F(AABBInner.R); h.F(AABBInner.B);
+				h.F(AABB.L); h.F(AABB.T); h.F(AABB.R); h.F(AABB.B);
+			}
+		};
+	}
+
+	void LevelHandler::DumpCollisionTreeForTest(std::FILE* f)
+	{
+		using Fnv = MovementTestActor::Fnv64;
+		struct Proxy { std::int32_t Id; std::uint32_t Tag; AABBf Box; };
+		struct QueryHelper {
+			const Collisions::DynamicTreeBroadPhase* Tree; Fnv* H; std::int32_t StopAfter; std::int32_t Count;
+			bool OnCollisionQuery(std::int32_t nodeId) {
+				H->U32((std::uint32_t)nodeId);
+				H->U32((std::uint32_t)(std::uintptr_t)Tree->GetUserData(nodeId));
+				Count++;
+				return (StopAfter == 0 || Count < StopAfter);
+			}
+		};
+		struct PairHelper {
+			Fnv* H; std::int32_t Count;
+			void OnPairAdded(void* a, void* b) {
+				H->U32((std::uint32_t)(std::uintptr_t)a);
+				H->U32((std::uint32_t)(std::uintptr_t)b);
+				Count++;
+			}
+		};
+
+		MovementTestActor::Lcg rng = { 4242 };
+		auto coord = [&rng](std::uint32_t range) { return (float)(rng.Next() % (range * 4)) * 0.25f; };
+		auto randomBox = [&rng, &coord]() {
+			float x = coord(1000);
+			float y = coord(500);
+			float w = 1.0f + coord(64);
+			float h = 1.0f + coord(64);
+			return AABBf(x, y, x + w, y + h);
+		};
+		Collisions::DynamicTreeBroadPhase tree;
+		SmallVector<Proxy, 0> live;
+		std::uint32_t nextTag = 1;
+		Fnv h;
+		std::int32_t queries = 0, pairs = 0;
+		for (std::int32_t op = 1; op <= 20000; op++) {
+			std::uint32_t r = rng.Next() % 100;
+			if (r < 20 || live.empty()) {
+				AABBf box = randomBox();
+				std::uint32_t tag = nextTag++;
+				std::int32_t id = tree.CreateProxy(box, (void*)(std::uintptr_t)tag);
+				live.push_back({ id, tag, box });
+				h.U32((std::uint32_t)id);
+			} else if (r < 30) {
+				std::size_t i = rng.Next() % live.size();
+				tree.DestroyProxy(live[i].Id);
+				live[i] = live.back();
+				live.pop_back();
+			} else if (r < 75) {
+				// Half of the moves small, as an actor's per-frame moves are (the tree keeps its fat box then)
+				Proxy& p = live[rng.Next() % live.size()];
+				bool small = (rng.Next() % 2 == 0);
+				float dx = (small ? (float)((std::int32_t)(rng.Next() % 9) - 4) * 0.05f : (float)((std::int32_t)(rng.Next() % 65) - 32) * 0.5f);
+				float dy = (small ? (float)((std::int32_t)(rng.Next() % 9) - 4) * 0.05f : (float)((std::int32_t)(rng.Next() % 65) - 32) * 0.5f);
+				p.Box = AABBf(p.Box.L + dx, p.Box.T + dy, p.Box.R + dx, p.Box.B + dy);
+				float vx = (small ? (float)((std::int32_t)(rng.Next() % 9) - 4) * 0.05f : (float)((std::int32_t)(rng.Next() % 33) - 16) * 0.25f);
+				float vy = (small ? (float)((std::int32_t)(rng.Next() % 9) - 4) * 0.05f : (float)((std::int32_t)(rng.Next() % 33) - 16) * 0.25f);
+				tree.MoveProxy(p.Id, p.Box, Vector2f(vx, vy));
+			} else if (r < 77) {
+				tree.TouchProxy(live[rng.Next() % live.size()].Id);
+			} else if (r < 92) {
+				AABBf box = randomBox();
+				box.R += coord(200);
+				box.B += coord(200);
+				QueryHelper helper = { &tree, &h, (std::int32_t)(rng.Next() % 8), 0 };
+				tree.Query(&helper, box);
+				queries += helper.Count;
+			} else {
+				PairHelper helper = { &h, 0 };
+				tree.UpdatePairs(&helper);
+				pairs += helper.Count;
+			}
+			if (op % 1000 == 0) {
+				Fnv fat;
+				for (auto& p : live) {
+					const AABBf& a = tree.GetFatAABB(p.Id);
+					fat.F(a.L); fat.F(a.T); fat.F(a.R); fat.F(a.B);
+				}
+				float quality = tree.GetTreeQuality();
+				std::uint32_t q;
+				std::memcpy(&q, &quality, 4);
+				std::fprintf(f, "tree %d live %d height %d balance %d quality %08x queries %d pairs %d fat %016llx ops %016llx\n", op,
+					(std::int32_t)live.size(), tree.GetTreeHeight(), tree.GetTreeBalance(), q, queries, pairs,
+					(unsigned long long)fat.H, (unsigned long long)h.H);
+			}
+		}
+	}
+
+	void LevelHandler::DumpAnimationForTest(std::FILE* f)
+	{
+		auto& resolver = ContentResolver::Get();
+		RandomGenerator savedRandom = Random();
+		Random().Init(0x853c49e6748fea9bULL ^ 11, 0xda3e39cb94b95bdbULL);
+		MovementTestActor::Lcg rng = { 777 };
+		auto timeMult = [&rng]() { return 0.5f + (float)(rng.Next() % 8) * 0.25f; };
+
+		for (auto& path : resolver.GetMetadataPathsForTest()) {
+			Metadata* m = resolver.RequestMetadata(path);
+			if (m == nullptr) {
+				continue;
+			}
+			SmallVector<AnimState, 0> states;
+			for (auto& anim : m->Animations) {
+				if (anim.Base != nullptr) {
+					states.push_back(anim.State);
+				}
+			}
+			if (states.empty()) {
+				continue;
+			}
+			MovementTestActor::Fnv64 h;
+			std::int32_t hits = 0;
+			for (std::size_t k = 0; k < states.size(); k++) {
+				AnimationTestActor a, b;
+				a.Setup(m); b.Setup(m);
+				a.Flags(Actors::ActorState::CollideWithOtherActors, true);
+				b.Flags(Actors::ActorState::CollideWithOtherActors, true);
+				float ax = 100.0f + (float)(rng.Next() % 200);
+				float ay = 100.0f + (float)(rng.Next() % 200);
+				a.Pos(ax, ay);
+				h.U32(a.Anim(states[k], rng.Next() % 2 == 0) ? 1 : 0);
+				h.U32(b.AnimRandom(states, rng) ? 1 : 0);
+				if (rng.Next() % 3 == 0) {
+					h.U32(a.TransitionRandom(states, rng) ? 1 : 0);
+				}
+				for (std::int32_t frame = 0; frame < 40; frame++) {
+					std::uint32_t r = rng.Next() % 40;
+					if (r == 0) {
+						h.U32(a.AnimRandom(states, rng) ? 1 : 0);
+					} else if (r == 1) {
+						h.U32(a.TransitionRandom(states, rng) ? 1 : 0);
+					} else if (r == 2) {
+						a.Cancel();
+					} else if (r == 3) {
+						a.ForceCancel();
+					} else if (r < 8) {
+						a.Facing(!a.IsFacingLeft());
+					}
+					float t1 = timeMult();
+					float t2 = timeMult();
+					a.Update(t1);
+					b.Update(t2);
+					a.Hitbox();
+					a.Aabb();
+					a.Hash(h);
+				}
+				// Collisions: B around A, either side, per pixel or by hitbox
+				for (std::int32_t i = 0; i < 24; i++) {
+					float bx = a.GetPos().X + (float)((std::int32_t)(rng.Next() % 161) - 80) * 0.5f;
+					float by = a.GetPos().Y + (float)((std::int32_t)(rng.Next() % 161) - 80) * 0.5f;
+					b.Pos(bx, by);
+					a.Facing(rng.Next() % 2 == 0);
+					b.Facing(rng.Next() % 2 == 0);
+					a.Flags(Actors::ActorState::SkipPerPixelCollisions, rng.Next() % 4 == 0);
+					b.Flags(Actors::ActorState::SkipPerPixelCollisions, rng.Next() % 4 == 0);
+					a.Hitbox(); b.Hitbox();
+					float x = b.GetPos().X + (float)((std::int32_t)(rng.Next() % 41) - 20);
+					float y = b.GetPos().Y + (float)((std::int32_t)(rng.Next() % 41) - 20);
+					float bw = (float)(1 + rng.Next() % 40);
+					float bh = (float)(1 + rng.Next() % 40);
+					AABBf box = AABBf(x, y, x + bw, y + bh);
+					bool c1 = a.IsCollidingWith(&b), c2 = a.IsCollidingWith(box);
+					hits += (c1 ? 1 : 0) + (c2 ? 1 : 0);
+					h.U32((c1 ? 1 : 0) | (c2 ? 2 : 0));
+					b.Update(timeMult());
+				}
+			}
+			std::fprintf(f, "anim %s %d %d %016llx\n", path.data(), (std::int32_t)states.size(), hits, (unsigned long long)h.H);
+		}
+		Random() = savedRandom;
+	}
+
+	namespace
+	{
+		struct SceneTestActor;
+
+		struct SceneTestContext {
+			LevelHandler* Handler;
+			MovementTestActor::Lcg Rng;
+			MovementTestActor::Fnv64 H;
+			SmallVector<Metadata*, 0> Metas;
+			SmallVector<SmallVector<AnimState, 0>, 0> States;
+			SmallVector<std::shared_ptr<Actors::ActorBase>, 0> Held;
+			std::uint32_t NextId = 1;
+			std::FILE* Verbose = nullptr;
+			std::int32_t Spawned = 0, SpawnCap = 0, Handled = 0, Found = 0, Floors = 0, Walls = 0, Ceilings = 0;
+		};
+
+		// The scene dump (see DumpSceneForTest()): ActorBase's update with random actions drawn in update order
+		struct SceneTestActor : public Actors::ActorBase
+		{
+			SceneTestContext* Ctx = nullptr;
+			std::uint32_t Id = 0;
+
+			static std::uint32_t IdOf(Actors::ActorBase* actor) { return static_cast<SceneTestActor*>(actor)->Id; }
+
+			static void Spawn(SceneTestContext& c, float x, float y)
+			{
+				auto a = std::make_shared<SceneTestActor>();
+				a->Ctx = &c;
+				a->Id = c.NextId++;
+				a->_levelHandler = c.Handler;
+				std::uint32_t r = c.Rng.Next();
+				Actors::ActorState s = Actors::ActorState::CollideWithTileset | Actors::ActorState::CollideWithOtherActors | Actors::ActorState::ApplyGravitation;
+				if (r % 4 == 0) s |= Actors::ActorState::IsSolidObject;
+				if ((r >> 2) % 3 == 0) s |= Actors::ActorState::CollideWithSolidObjects;
+				if ((r >> 4) % 5 == 0) s |= Actors::ActorState::CollideWithSolidObjectsBelow;
+				if ((r >> 7) % 6 == 0) s |= Actors::ActorState::ExcludeSimilar;
+				if ((r >> 10) % 2 == 0) s |= Actors::ActorState::SkipPerPixelCollisions;
+				if ((r >> 11) % 9 == 0) s |= Actors::ActorState::ForceDisableCollisions;
+				if ((r >> 15) % 3 == 0) s |= Actors::ActorState::CollideWithTilesetReduced;
+				a->SetState(s);
+				std::size_t mi = c.Rng.Next() % c.Metas.size();
+				a->_metadata = c.Metas[mi];
+				a->_pos = a->_frameStartPos = Vector2f(x, y);
+				a->SetAnimation(c.States[mi][c.Rng.Next() % c.States[mi].size()]);
+				static const float Frictions[] = { 1.5f, 0.5f, 0.1f };
+				a->_friction = Frictions[c.Rng.Next() % 3];
+				a->_speed.X = c.Rng.Half(8);
+				a->OnUpdateHitbox();
+				if (c.Rng.Next() % 4 == 0) {
+					c.Held.push_back(a);
+				}
+				c.Spawned++;
+				c.H.U32(a->Id);
+				c.Handler->AddActor(a);
+			}
+
+			void OnUpdate(float timeMult) override
+			{
+				auto& c = *Ctx;
+				c.H.U32(Id);
+				std::uint32_t r = c.Rng.Next() % 100;
+				if (r < 3) {
+					if (c.Spawned < c.SpawnCap) {
+						float dx = c.Rng.Half(32);
+						Spawn(c, _pos.X + dx, _pos.Y - 8.0f);
+					}
+				} else if (r < 5) {
+					SetState(Actors::ActorState::IsDestroyed, true);
+				} else if (r < 15) {
+					_speed.X = c.Rng.Half(8);
+				} else if (r < 18) {
+					_speed.Y = -(float)(c.Rng.Next() % 10);
+				} else if (r < 22) {
+					float radius = (float)(10 + c.Rng.Next() % 60);
+					std::int32_t stop = (std::int32_t)(c.Rng.Next() % 4), n = 0;
+					if (c.Verbose) std::fprintf(c.Verbose, "  radius %u %a %a %a\n", Id, _pos.X, _pos.Y, radius);
+					c.Handler->FindCollisionActorsByRadius(_pos.X, _pos.Y, radius, [&c, stop, &n](Actors::ActorBase* actor) {
+						if (c.Verbose) std::fprintf(c.Verbose, "   found %u\n", IdOf(actor));
+						c.H.U32(IdOf(actor));
+						c.Found++;
+						return (stop == 0 || ++n < stop);
+					});
+				} else if (r < 26) {
+					float grow = (float)(c.Rng.Next() % 40);
+					AABBf box = AABBf(AABBInner.L - grow, AABBInner.T - grow, AABBInner.R + grow, AABBInner.B + grow);
+					std::int32_t stop = (std::int32_t)(c.Rng.Next() % 4), n = 0;
+					if (c.Verbose) std::fprintf(c.Verbose, "  box %u %a %a %a %a\n", Id, box.L, box.T, box.R, box.B);
+					c.Handler->FindCollisionActorsByAABB(this, box, [&c, stop, &n](Actors::ActorBase* actor) {
+						if (c.Verbose) std::fprintf(c.Verbose, "   found %u\n", IdOf(actor));
+						c.H.U32(IdOf(actor) | 0x10000u);
+						c.Found++;
+						return (stop == 0 || ++n < stop);
+					});
+				} else if (r < 28) {
+					auto& states = c.States[(std::size_t)(std::find(c.Metas.begin(), c.Metas.end(), _metadata) - c.Metas.begin())];
+					SetAnimation(states[c.Rng.Next() % states.size()]);
+				}
+				ActorBase::OnUpdate(timeMult);
+			}
+
+			bool OnHandleCollision(Actors::ActorBase* other) override
+			{
+				auto& c = *Ctx;
+				c.H.U32(Id);
+				c.H.U32(IdOf(other) | 0x20000u);
+				c.Handled++;
+				std::uint32_t r = c.Rng.Next() % 16;
+				if (r == 0) {
+					static_cast<SceneTestActor*>(other)->SetState(Actors::ActorState::IsDestroyed, true);
+				}
+				return (r < 6);
+			}
+
+			void OnHitFloor(float timeMult) override { Ctx->Floors++; }
+			void OnHitCeiling(float timeMult) override { Ctx->Ceilings++; }
+			void OnHitWall(float timeMult) override { Ctx->Walls++; }
+		};
+	}
+
+	namespace
+	{
+		struct EventTestContext {
+			MovementTestActor::Lcg Rng;
+			MovementTestActor::Fnv64 H;
+			std::uint32_t NextId = 1;
+			std::int32_t Created = 0, Perished = 0, Kept = 0;
+		};
+
+		// The event dump (see DumpEventsForTest()): what every event spawns
+		struct EventTestActor : public Actors::ActorBase
+		{
+			static EventTestContext* Ctx;
+			std::uint32_t Id = 0;
+			bool KeepOnDeactivate = false;
+
+			static std::uint32_t IdOf(const Actors::ActorBase* actor) { return static_cast<const EventTestActor*>(actor)->Id; }
+
+			static std::shared_ptr<Actors::ActorBase> Create(const Actors::ActorActivationDetails& details)
+			{
+				std::shared_ptr<Actors::ActorBase> actor = std::make_shared<EventTestActor>();
+				actor->OnActivated(details);
+				return actor;
+			}
+
+			Task<bool> OnActivatedAsync(const Actors::ActorActivationDetails& details) override
+			{
+				auto& c = *Ctx;
+				Id = c.NextId++;
+				c.Created++;
+				c.H.U32(Id);
+				c.H.U32((std::uint32_t)details.Type);
+				c.H.U32((std::uint32_t)details.State);
+				c.H.U32((std::uint32_t)details.Pos.X); c.H.U32((std::uint32_t)details.Pos.Y);
+				for (std::int32_t i = 0; i < 16; i++) {
+					c.H.U32(details.Params != nullptr ? details.Params[i] : 0);
+				}
+				c.H.F(GetElapsedFrames());
+				// Movement but no actor collisions: this dump is about the events
+				SetState(Actors::ActorState::CollideWithOtherActors | Actors::ActorState::CanBeFrozen, false);
+				KeepOnDeactivate = (c.Rng.Next() % 4 == 0);
+				async_return true;
+			}
+
+			float GetElapsedFrames() { return _levelHandler->GetElapsedFrames(); }
+
+			void OnUpdate(float timeMult) override
+			{
+				auto& c = *Ctx;
+				std::uint32_t r = c.Rng.Next() % 200;
+				if (r < 3) {
+					c.Perished++;
+					DecreaseHealth(1);
+				} else if (r < 5) {
+					SetState(Actors::ActorState::IsDestroyed, true);
+				}
+				ActorBase::OnUpdate(timeMult);
+			}
+
+			bool OnTileDeactivated() override
+			{
+				if (KeepOnDeactivate) {
+					Ctx->Kept++;
+				}
+				return !KeepOnDeactivate;
+			}
+		};
+
+		EventTestContext* EventTestActor::Ctx = nullptr;
+	}
+
+	void LevelHandler::DumpEventsForTest(std::FILE* f)
+	{
+		RandomGenerator savedRandom = Random();
+		Random().Init(0x853c49e6748fea9bULL ^ 19, 0xda3e39cb94b95bdbULL);
+		EventTestContext c;
+		c.Rng = { 9001 };
+		bool verbose = (std::getenv("JAZZ2_SCENE_VERBOSE") != nullptr);
+		EventTestActor::Ctx = &c;
+		_eventSpawner.TestOverride = &EventTestActor::Create;
+		bool savedCheckpoint = _checkpointCreated;
+		float savedElapsed = _elapsedFrames;
+		// No checkpoint (and no script OnLevelBegin) from the first activation
+		_checkpointCreated = true;
+
+		Vector2i size = _tileMap->GetLevelBounds();
+		SmallVector<Vector2f, 2> players;
+		for (std::int32_t i = 0; i < 2; i++) {
+			float x = (float)(c.Rng.Next() % (std::uint32_t)size.X);
+			float y = (float)(c.Rng.Next() % (std::uint32_t)size.Y);
+			players.emplace_back(x, y);
+		}
+		for (std::int32_t frame = 0; frame < 600; frame++) {
+			float timeMult = 0.5f + (float)(c.Rng.Next() % 8) * 0.25f;
+			for (auto& p : players) {
+				if (c.Rng.Next() % 100 < 3) {
+					p.X = (float)(c.Rng.Next() % (std::uint32_t)size.X);
+					p.Y = (float)(c.Rng.Next() % (std::uint32_t)size.Y);
+				} else {
+					p.X = std::clamp(p.X + c.Rng.Half(40), 0.0f, (float)(size.X - 1));
+					p.Y = std::clamp(p.Y + c.Rng.Half(40), 0.0f, (float)(size.Y - 1));
+				}
+			}
+			if (frame % 50 == 25) {
+				for (std::int32_t type = 1; type <= 3; type++) {
+					Vector2f pos = _eventMap->GetSpawnPosition((PlayerType)type);
+					c.H.F(pos.X); c.H.F(pos.Y);
+				}
+				Vector2f warp = _eventMap->GetWarpTarget(c.Rng.Next() % 8);
+				c.H.F(warp.X); c.H.F(warp.Y);
+			}
+			SmallVector<Vector2f, 2> active;
+			active.push_back(players[0]);
+			if ((frame / 150) % 2 == 1) {
+				active.push_back(players[1]);
+			}
+			ProcessEventsAt(active, timeMult);
+			_rootNode->OnUpdate(timeMult);
+			ResolveCollisions(timeMult);
+			_elapsedFrames += timeMult;
+
+			for (auto& actor : _actors) {
+				c.H.U32(EventTestActor::IdOf(actor.get()));
+				c.H.F(actor->_pos.X); c.H.F(actor->_pos.Y);
+				c.H.U32((std::uint32_t)actor->_state);
+				c.H.U32((std::uint32_t)actor->_health);
+			}
+			if (verbose) {
+				std::fprintf(f, "  %d p %a %a %a %a actors %d created %d kept %d perished %d hash %016llx\n", frame, players[0].X, players[0].Y,
+					players[1].X, players[1].Y, (std::int32_t)_actors.size(), c.Created, c.Kept, c.Perished, (unsigned long long)c.H.H);
+			}
+			if (frame % 50 == 49) {
+				MovementTestActor::Fnv64 em;
+				_eventMap->HashRuntimeForTest([&em](std::uint32_t v) { em.U32(v); });
+				std::fprintf(f, "events %d actors %d nodes %d created %d perished %d kept %d weather %d %d map %016llx hash %016llx rng %08x\n",
+					frame, (std::int32_t)_actors.size(), (std::int32_t)_rootNode->children().size(), c.Created, c.Perished, c.Kept,
+					(std::int32_t)_weatherType, (std::int32_t)_weatherIntensity, (unsigned long long)em.H, (unsigned long long)c.H.H, Random().Next());
+			}
+		}
+
+		_eventMap->ResetRuntimeForTest();
+		for (auto& actor : _actors) {
+			actor->_state |= Actors::ActorState::IsDestroyed;
+		}
+		ResolveCollisions(1.0f);
+		_eventSpawner.TestOverride = nullptr;
+		EventTestActor::Ctx = nullptr;
+		_checkpointCreated = savedCheckpoint;
+		_elapsedFrames = savedElapsed;
+		Random() = savedRandom;
+	}
+
+	void LevelHandler::DumpSceneForTest(std::FILE* f)
+	{
+		auto& resolver = ContentResolver::Get();
+		RandomGenerator savedRandom = Random();
+		Random().Init(0x853c49e6748fea9bULL ^ 17, 0xda3e39cb94b95bdbULL);
+
+		SceneTestContext c;
+		c.Handler = this;
+		c.Rng = { 2024 };
+		for (auto& path : resolver.GetMetadataPathsForTest()) {
+			Metadata* m = resolver.RequestMetadata(path);
+			if (m == nullptr) {
+				continue;
+			}
+			SmallVector<AnimState, 0> states;
+			for (auto& anim : m->Animations) {
+				if (anim.Base != nullptr) {
+					states.push_back(anim.State);
+				}
+			}
+			if (!states.empty()) {
+				c.Metas.push_back(m);
+				c.States.push_back(std::move(states));
+			}
+		}
+
+		Vector2i size = _tileMap->GetLevelBounds();
+		bool verbose = (std::getenv("JAZZ2_SCENE_VERBOSE") != nullptr);
+		c.Verbose = (verbose ? f : nullptr);
+		std::fprintf(f, "scene children %d metadata %d\n", (std::int32_t)_rootNode->children().size(), (std::int32_t)c.Metas.size());
+		for (std::int32_t round = 0; round < 6; round++) {
+			c.SpawnCap = c.Spawned + 40 + 60;
+			float cx = (float)(c.Rng.Next() % (std::uint32_t)size.X);
+			float cy = (float)(c.Rng.Next() % (std::uint32_t)size.Y);
+			for (std::int32_t i = 0; i < 40; i++) {
+				float x = cx + c.Rng.Half(160);
+				float y = cy + c.Rng.Half(160);
+				SceneTestActor::Spawn(c, x, y);
+			}
+			for (std::int32_t frame = 0; frame < 120; frame++) {
+				float timeMult = 0.5f + (float)(c.Rng.Next() % 8) * 0.25f;
+				_rootNode->OnUpdate(timeMult);
+				ResolveCollisions(timeMult);
+				if (frame % 25 == 24) {
+					for (std::size_t i = 0; i < c.Held.size(); ) {
+						if (c.Rng.Next() % 2 == 0) {
+							c.Held[i] = std::move(c.Held.back());
+							c.Held.pop_back();
+						} else {
+							i++;
+						}
+					}
+				}
+				for (auto& actor : _actors) {
+					c.H.U32(SceneTestActor::IdOf(actor.get()));
+					c.H.F(actor->_pos.X); c.H.F(actor->_pos.Y); c.H.F(actor->_speed.X); c.H.F(actor->_speed.Y);
+					c.H.U32((std::uint32_t)actor->_state);
+					c.H.F(actor->AABBInner.L); c.H.F(actor->AABBInner.T); c.H.F(actor->AABBInner.R); c.H.F(actor->AABBInner.B);
+					c.H.U32((std::uint32_t)actor->_renderer.CurrentFrame);
+				}
+				if (verbose) {
+					for (auto& actor : _actors) {
+						std::fprintf(f, "  %d %d id %u pos %a %a speed %a %a state %08x inner %a %a %a %a frame %d\n", round, frame,
+							SceneTestActor::IdOf(actor.get()), actor->_pos.X, actor->_pos.Y, actor->_speed.X, actor->_speed.Y,
+							(std::uint32_t)actor->_state, actor->AABBInner.L, actor->AABBInner.T, actor->AABBInner.R, actor->AABBInner.B,
+							actor->_renderer.CurrentFrame);
+					}
+				}
+				// The scene order: the tile map, then the actors as the swap-removals left them
+				std::int32_t sceneCount = 0;
+				for (SceneNode* child : _rootNode->children()) {
+					std::uint32_t id = 0xFFFFFFFFu;
+					for (auto& actor : _actors) {
+						if (&actor->_renderer == child) id = SceneTestActor::IdOf(actor.get());
+					}
+					for (auto& actor : c.Held) {
+						if (&actor->_renderer == child) id = SceneTestActor::IdOf(actor.get());
+					}
+					c.H.U32(id);
+					sceneCount++;
+				}
+				if (frame % 20 == 19) {
+					std::fprintf(f, "scene %d %d actors %d nodes %d spawned %d handled %d found %d floors %d walls %d ceilings %d hash %016llx\n",
+						round, frame, (std::int32_t)_actors.size(), sceneCount, c.Spawned, c.Handled, c.Found, c.Floors, c.Walls, c.Ceilings,
+						(unsigned long long)c.H.H);
+				}
+			}
+			c.Held.clear();
+			for (auto& actor : _actors) {
+				actor->_state |= Actors::ActorState::IsDestroyed;
+			}
+			ResolveCollisions(1.0f);
+		}
+		Random() = savedRandom;
+	}
+
+	void LevelHandler::DumpMovementForTest(std::FILE* f)
+	{
+		float gravity = GetGravity(), water = GetWaterLevel();
+		std::uint32_t g, wl;
+		std::memcpy(&g, &gravity, 4);
+		std::memcpy(&wl, &water, 4);
+		std::fprintf(f, "gravity %08x water %08x\n", g, wl);
+		Vector2i bounds = _tileMap->GetLevelBounds();
+		MovementTestActor::Lcg rng = { 12345 };
+		float waterLevel = _waterLevel;
+		for (std::int32_t i = 0; i < 128; i++) {
+			// The second half with water up to the middle of the level
+			_waterLevel = (i < 64 ? waterLevel : (float)bounds.Y * 0.5f);
+			MovementTestActor actor;
+			std::uint64_t h = actor.Run(this, rng, (float)bounds.X, (float)bounds.Y);
+			std::fprintf(f, "move %d %f %f %d %d %d %016llx\n", i, actor.GetPos().X, actor.GetPos().Y,
+				actor.Floors, actor.Ceilings, actor.Walls, (unsigned long long)h);
+		}
+		_waterLevel = waterLevel;
+	}
+
+	Events::EventSpawner* LevelHandler::EventSpawner()
+	{
+		return &_eventSpawner;
+	}
+
+	Events::EventMap* LevelHandler::EventMap()
+	{
+		return _eventMap.get();
+	}
+
+	Tiles::TileMap* LevelHandler::TileMap()
+	{
+		return _tileMap.get();
+	}
+
+	GameDifficulty LevelHandler::GetDifficulty() const
+	{
+		return _difficulty;
+	}
+
+	bool LevelHandler::IsLocalSession() const
+	{
+		return true;
+	}
+
+	bool LevelHandler::IsServer() const
+	{
+		return true;
+	}
+
+	bool LevelHandler::IsPausable() const
+	{
+		return true;
+	}
+
+	bool LevelHandler::IsReforged() const
+	{
+		return _isReforged;
+	}
+
+	std::uint64_t LevelHandler::GetGameModes() const
+	{
+		return _gameModes;
+	}
+
+	bool LevelHandler::CanActivateSugarRush() const
+	{
+		return true;
+	}
+
+	float LevelHandler::GetGeneratorDelay(EventType eventType, std::uint8_t delaySecs) const
+	{
+		return delaySecs * FrameTimer::FramesPerSecond;
+	}
+
+	void LevelHandler::HandleEventConsumed(std::int32_t tx, std::int32_t ty)
+	{
+		// Only the multiplayer server brings consumed events back (PickupRespawnSecs)
+	}
+
+	bool LevelHandler::CanEventDisappear(EventType eventType) const
+	{
+		return true;
+	}
+
+	bool LevelHandler::CanPlayersCollide() const
+	{
+		// Enable player-vs-player physical collision (bump apart + stand on each other) in local splitscreen co-op,
+		// i.e. whenever more than one player shares the level. Online sessions override this to `false` and resolve
+		// collisions server-side (see MpLevelHandler / PlayerOnServer).
+		return (_players.size() > 1);
+	}
+
+	Recti LevelHandler::GetLevelBounds() const
+	{
+		return _levelBounds;
+	}
+
+	float LevelHandler::GetElapsedFrames() const
+	{
+		return _elapsedFrames;
+	}
+
+	float LevelHandler::GetGravity() const
+	{
+		constexpr float DefaultGravity = 0.3f;
+
+		// Higher gravity in Reforged mode
+		return (_isReforged ? DefaultGravity : DefaultGravity * 0.8f);
+	}
+
+	float LevelHandler::GetWaterLevel() const
+	{
+		return _waterLevel;
+	}
+
+	float LevelHandler::GetHurtInvulnerableTime() const
+	{
+		return 180.0f;
+	}
+
+	bool LevelHandler::GetActiveBossHealth(std::int32_t& health, std::int32_t& maxHealth) const
+	{
+		health = 0;
+		maxHealth = 0;
+
+		if (_activeBoss == nullptr) {
+			return false;
+		}
+
+		health = _activeBoss->GetHealth();
+		maxHealth = _activeBoss->GetMaxHealth();
+
+		// Bosses with unlimited health have no meaningful bar to show
+		return (maxHealth > 0 && maxHealth != INT32_MAX);
+	}
+
+	ArrayView<const std::shared_ptr<Actors::ActorBase>> LevelHandler::GetActors() const
+	{
+		return _actors;
+	}
+
+	ArrayView<Actors::Player* const> LevelHandler::GetPlayers() const
+	{
+		return _players;
+	}
+
+	Actors::ActorBase* LevelHandler::FindPlayerToStandOn(Actors::Player* player, float timeMult)
+	{
+		// Minimum horizontal overlap required to count as "on top of" the other player (not brushing its side)
+		constexpr float MinHorizontalOverlap = 4.0f;
+		// How close the feet must be to the other player's head to count as standing/landing on it
+		constexpr float StandThreshold = 6.0f;
+
+		// Only grab onto another player while falling or already resting, never while moving up (jumping off)
+		Vector2f speed = player->GetSpeed();
+		if (speed.Y < -0.1f) {
+			return nullptr;
+		}
+
+		const AABBf& self = player->AABBInner;
+		float feet = self.B;
+		float nextFeet = feet + speed.Y * timeMult;
+
+		// Treat the other player as a one-way platform: stand on it if our feet are at (or about to cross) its head
+		// this frame, with enough horizontal overlap that we're really on top of it (not just brushing its side).
+		for (auto* other : _players) {
+			if (other == player || other->GetPlayerType() == PlayerType::Spectate) {
+				continue;
+			}
+			const AABBf& o = other->AABBInner;
+			if (self.R - o.L < MinHorizontalOverlap || o.R - self.L < MinHorizontalOverlap) {
+				continue;
+			}
+			float top = o.T;
+			if (feet <= top + StandThreshold && nextFeet >= top - StandThreshold) {
+				return other;
+			}
+		}
+		return nullptr;
+	}
+
+	float LevelHandler::GetDefaultAmbientLight() const
+	{
+		return _defaultAmbientLight.W;
+	}
+
+	float LevelHandler::GetAmbientLight(Actors::Player* player) const
+	{
+		for (auto& viewport : _assignedViewports) {
+			if (viewport->_targetActor == player) {
+				return viewport->_ambientLightTarget;
+			}
+		}
+		return 0.0f;
+	}
+
+	void LevelHandler::SetAmbientLight(Actors::Player* player, float value)
+	{
+		// Remember it on the player as well, so checkpoints can restore the light they were activated in even where
+		// there is no viewport to read it back from (a dedicated server, or a server-side shadow of a remote player)
+		if (player != nullptr) {
+			player->SetCurrentAmbientLight(value);
+		}
+
+		for (auto& viewport : _assignedViewports) {
+			if (viewport->_targetActor == player) {
+				viewport->_ambientLightTarget = value;
+
+				// Skip transition if it was changed at the beginning of level
+				if (_elapsedFrames < FrameTimer::FramesPerSecond * 0.25f) {
+					viewport->_ambientLight.W = value;
+				}
+			}
+		}
+	}
+
+	void LevelHandler::InvokeAsync(Function<void()>&& callback)
+	{
+		_root->InvokeAsync(weak_from_this(), std::move(callback));
+	}
+
+	void LevelHandler::AttachComponents(LevelDescriptor&& descriptor)
+	{
+		ZoneScopedC(0x4876AF);
+
+		_levelDisplayName = std::move(descriptor.DisplayName);
+
+		LOGI("Level \"{}\" (from \"{}.j2l\") loaded", _levelDisplayName, _levelName);
+
+		if (!_levelDisplayName.empty()) {
+			theApplication().GetGfxDevice().setWindowTitle(String(NCINE_APP_NAME " - " + _levelDisplayName));
+		} else {
+			theApplication().GetGfxDevice().setWindowTitle(NCINE_APP_NAME);
+		}
+
+		_defaultNextLevel = std::move(descriptor.NextLevel);
+		_defaultSecretLevel = std::move(descriptor.SecretLevel);
+
+		_tileMap = std::move(descriptor.TileMap);
+		_tileMap->SetOwner(this);
+		_tileMap->setParent(_rootNode.get());
+
+		_eventMap = std::move(descriptor.EventMap);
+		_eventMap->SetLevelHandler(this);
+
+		Vector2i levelBounds = _tileMap->GetLevelBounds();
+		_levelBounds = Recti(0, 0, levelBounds.X, levelBounds.Y);
+		_viewBoundsTarget = _levelBounds.As<float>();
+
+		_defaultAmbientLight = descriptor.AmbientColor;
+
+		_weatherType = descriptor.Weather;
+		_weatherIntensity = descriptor.WeatherIntensity;
+		_waterLevel = descriptor.WaterLevel;
+		// Extended: the underwater mode floods the whole level (and keeps it flooded, see OnBeginFrame())
+		if ((_gameModes & PreferencesCache::GameModeUnderwater) != 0) {
+			_waterLevel = 0.0f;
+		}
+
+		// Test hook: the movement dump runs on the level as loaded, before any event (a water level modifier
+		// the player spawns on, for one) has changed it
+		if (const char* path = std::getenv("JAZZ2_DUMP_MOVEMENT")) {
+			if (std::FILE* f = std::fopen(path, "w")) {
+				DumpMovementForTest(f);
+				std::fclose(f);
+			}
+		}
+		if (const char* path = std::getenv("JAZZ2_DUMP_TREE")) {
+			if (std::FILE* f = std::fopen(path, "w")) {
+				DumpCollisionTreeForTest(f);
+				std::fclose(f);
+			}
+		}
+		if (const char* path = std::getenv("JAZZ2_DUMP_SCENE")) {
+			if (std::FILE* f = std::fopen(path, "w")) {
+				DumpSceneForTest(f);
+				std::fclose(f);
+			}
+		}
+		if (const char* path = std::getenv("JAZZ2_DUMP_EVENTS")) {
+			if (std::FILE* f = std::fopen(path, "w")) {
+				DumpEventsForTest(f);
+				std::fclose(f);
+			}
+		}
+		if (const char* path = std::getenv("JAZZ2_DUMP_ANIMATION")) {
+			if (std::FILE* f = std::fopen(path, "w")) {
+				DumpAnimationForTest(f);
+				std::fclose(f);
+			}
+		}
+
+		_musicCurrentPath = std::move(descriptor.MusicPath);
+		_musicDefaultPath = _musicCurrentPath;
+
+#if defined(WITH_AUDIO)
+		if (!_musicCurrentPath.empty()) {
+			_music = ContentResolver::Get().GetMusic(_musicCurrentPath);
+			if (_music != nullptr) {
+				_music->setLooping(true);
+				_music->setGain(PreferencesCache::MasterVolume * PreferencesCache::MusicVolume);
+				_music->setSourceRelative(true);
+				// Not started here: the rest of the level (the actors, their metadata on first sight) is
+				// still to load, and the stream is fed from the main thread once per frame, so a stream
+				// started now ran dry against that loading and came back with an audible gap after a second
+				// of playing. OnBeginFrame() starts it once the first frames are through.
+				_musicStartDelay = 2;
+			}
+		}
+#endif
+
+		_levelTexts = std::move(descriptor.LevelTexts);
+		_mlleWeapons = std::move(descriptor.MlleWeapons);
+		_originalData = std::move(descriptor.OriginalData);
+
+#if defined(WITH_ANGELSCRIPT) || defined(DEATH_TRACE)
+		// TODO: Allow script signing
+		if (PreferencesCache::AllowUnsignedScripts) {
+			const StringView foundDot = descriptor.FullPath.findLastOr('.', descriptor.FullPath.end());
+			String scriptPath = (foundDot == descriptor.FullPath.end() ? StringView(descriptor.FullPath) : descriptor.FullPath.prefix(foundDot.begin())) + ".j2as"_s;
+			if (auto scriptPathCaseInsensitive = fs::FindPathCaseInsensitive(scriptPath)) {
+				if (fs::IsReadableFile(scriptPathCaseInsensitive)) {
+#	if defined(WITH_ANGELSCRIPT)
+					_scripts = std::make_unique<Scripting::LevelScriptLoader>(this, scriptPathCaseInsensitive);
+					// Extended: JJ2+ mode (a JJ2+ script) plays with JJ2's spawn protection, whatever the options say; the
+					// JJ1 conversions' scripts (jj1to2's, which require jj1engine.asc or jj1xengine.asc) are not JJ2+ levels
+					if (_scripts->GetContextType() == Scripting::ScriptContextType::Legacy) {
+						bool jj1Conversion = false;
+						if (auto s = fs::Open(scriptPathCaseInsensitive, FileAccess::Read)) {
+							std::int64_t size = s->GetSize();
+							if (size > 0) {
+								String content(NoInit, (std::size_t)size);
+								s->Read(content.data(), size);
+								jj1Conversion = (content.contains("jj1engine.asc"_s) || content.contains("jj1xengine.asc"_s));
+							}
+						}
+						if (!jj1Conversion) {
+							_gameModes |= PreferencesCache::GameModeSpawnProtection;
+						}
+					}
+#	else
+					LOGW("Level requires scripting, but scripting support is disabled in this build");
+#	endif
+				}
+			}
+		}
+#endif
+	}
+
+	std::unique_ptr<UI::HUD> LevelHandler::CreateHUD()
+	{
+		return std::make_unique<UI::HUD>(this);
+	}
+
+	void LevelHandler::SpawnPlayers(const LevelInitialization& levelInit)
+	{
+		std::int32_t playerCount = levelInit.GetPlayerCount();
+
+		for (std::int32_t i = 0; i < std::int32_t(arraySize(levelInit.PlayerCarryOvers)); i++) {
+			if (levelInit.PlayerCarryOvers[i].Type == PlayerType::None) {
+				continue;
+			}
+
+			Vector2 spawnPosition = _eventMap->GetSpawnPosition(levelInit.PlayerCarryOvers[i].Type);
+			if (spawnPosition.X < 0.0f && spawnPosition.Y < 0.0f) {
+				spawnPosition = _eventMap->GetSpawnPosition(PlayerType::Jazz);
+				if (spawnPosition.X < 0.0f && spawnPosition.Y < 0.0f) {
+					continue;
+				}
+			}
+
+			std::shared_ptr<Actors::Player> player = std::make_shared<Actors::Player>();
+			std::uint8_t playerParams[2] = { (std::uint8_t)levelInit.PlayerCarryOvers[i].Type, (std::uint8_t)i };
+			player->OnActivated(Actors::ActorActivationDetails(
+				this,
+				Vector3i((std::int32_t)spawnPosition.X + (i * 10) - ((playerCount - 1) * 5), (std::int32_t)spawnPosition.Y - (i * 20) + ((playerCount - 1) * 5), PlayerZ - i),
+				playerParams
+			));
+
+			Actors::Player* ptr = player.get();
+			_players.push_back(ptr);
+			AddActor(player);
+			AssignViewport(ptr);
+
+			ptr->ReceiveLevelCarryOver(levelInit.LastExitType, levelInit.PlayerCarryOvers[i]);
+		}
+
+		_hud = CreateHUD();
+		_hud->BeginFadeIn((levelInit.LastExitType & ExitType::FastTransition) == ExitType::FastTransition);
+	}
+
+	std::shared_ptr<Actors::Player> LevelHandler::CreateResumablePlayer(std::int32_t index)
+	{
+		return std::make_shared<Actors::Player>();
+	}
+
+	bool LevelHandler::IsCheatingAllowed(Actors::Player* player)
+	{
+		return PreferencesCache::AllowCheats;
+	}
+
+	Vector2i LevelHandler::GetViewSize() const
+	{
+		return _viewSize;
+	}
+
+	Vector4f LevelHandler::GetCombineAmbient(const Vector4f& ambient, float targetY, bool& litAboveWater) const
+	{
+		litAboveWater = true;
+#if defined(WITH_ANGELSCRIPT)
+		// JJ2+ `jjWaterLighting`, in levels with a script only (Resurrection keeps the level's lighting with water)
+		if (_scripts != nullptr && _waterLevel < (float)(_levelBounds.Y + _levelBounds.H)) {
+			switch (_scripts->GetWaterLightMode()) {
+				case 0: {
+					// NONE: with water in the level it is shown at lighting 100
+					litAboveWater = false;
+					return Vector4f(ambient.X, ambient.Y, ambient.Z, 1.0f);
+				}
+				case 3: {
+					// LAGUNICUS: lighting 100 above the water; below it darker the deeper the player is. Measured on
+					// JJ2+ 6.6d (st201-st212): no change down to 16 tiles, about half as bright at 50 tiles
+					litAboveWater = false;
+					float depth = targetY - _waterLevel;
+					return Vector4f(ambient.X, ambient.Y, ambient.Z, std::clamp(1.0f - (depth - 512.0f) / 2048.0f, 0.0f, 1.0f));
+				}
+			}
+		}
+#endif
+		return ambient;
+	}
+
+	void LevelHandler::OnBeginFrame()
+	{
+		ZoneScopedC(0x4876AF);
+
+		float timeMult = theApplication().GetTimeMult();
+
+#if defined(WITH_AUDIO)
+		// The level music is started only after the first frames have loaded what they load (see the level
+		// loading above); it keeps playing under the pause menu, so a pause in the meantime changes nothing
+		if (_musicStartDelay > 0 && --_musicStartDelay == 0 && _music != nullptr) {
+			_music->play();
+		} else if (_musicStartDelay == 0 && _music != nullptr && _music->isStopped()) {
+			// A looping stream that reports itself stopped was stopped by something other than the game:
+			// the only in-game paths either replace it or clear the pointer, and a pause does not stop it.
+			// The audio device releases every player when it decides the output has gone away (see
+			// AudioDeviceBase::checkForStalledSources() and ALAudioDevice::checkDeviceConnection()), which
+			// frees the sources for new sounds but leaves anything long-lived stopped for good - nothing
+			// else in the game ever starts the music a second time. Rescheduling the start handles that,
+			// and costs one retry a second rather than one a frame if the device is genuinely gone.
+			_musicStartDelay = MusicRestartDelay;
+		}
+#endif
+
+		if (_pauseMenu == nullptr) {
+			_testFrame++;
+			// Extended: whatever moved the water (an event, a script), the underwater mode floods the level again
+			if ((_gameModes & PreferencesCache::GameModeUnderwater) != 0) {
+				_waterLevel = 0.0f;
+				_waterMoving = false;
+			}
+			UpdatePressedActions();
+
+			bool isGamepad;
+			if (PlayerActionHit(nullptr, PlayerAction::Menu)) {
+				if (_console->IsVisible()) {
+					HideConsole();
+				} else if (_nextLevelType == ExitType::None) {
+					PauseGame();
+				}
+			} else if (PlayerActionHit(nullptr, PlayerAction::Console, true, isGamepad)) {
+				if (_console->IsVisible()) {
+					if (isGamepad) {
+						HideConsole();
+					}
+				} else {
+					ShowConsole();
+				}
+			}
+
+			// The open console suppresses every gameplay action (see PlayerActionHit()), so its on-screen keyboard
+			// toggle has to read the raw input state instead. It's the same button the menu uses for its text fields,
+			// so a player without a hardware keyboard can type commands and chat messages here as well.
+			if (_console->IsVisible() && theApplication().CanShowScreenKeyboard()) {
+				constexpr std::uint64_t ChangeWeaponBit = (1ull << (std::int32_t)PlayerAction::ChangeWeapon);
+				const auto& rawInput = _playerInputs[0];
+				if ((rawInput.PressedActions & ChangeWeaponBit) != 0 && (rawInput.PressedActionsLast & ChangeWeaponBit) == 0) {
+					_console->ToggleScreenKeyboard();
+				}
+			}
+#if defined(DEATH_DEBUG)
+			if (IsCheatingAllowed(nullptr) && PlayerActionPressed(nullptr, PlayerAction::ChangeWeapon) && PlayerActionHit(0, PlayerAction::Jump)) {
+				_cheatsUsed = true;
+				BeginLevelChange(nullptr, ExitType::Warp | ExitType::FastTransition);
+			}
+#endif
+		}
+
+#if defined(WITH_AUDIO)
+		// Destroy stopped players and resume music after Sugar Rush
+		if (_sugarRushMusic != nullptr && _sugarRushMusic->isStopped()) {
+			_sugarRushMusic = nullptr;
+			if (_music != nullptr) {
+				_music->play();
+			}
+		}
+
+		auto it = _playingSounds.begin();
+		while (it != _playingSounds.end()) {
+			if ((*it)->isStopped()) {
+				it = _playingSounds.eraseUnordered(it);
+				continue;
+			}
+			++it;
+		}
+#endif
+
+		if (!IsPausable() || _pauseMenu == nullptr) {
+			if (_nextLevelType != ExitType::None) {
+				_nextLevelTime -= timeMult;
+				ProcessQueuedNextLevel();
+			}
+
+			ProcessEvents(timeMult);
+			ProcessWeather(timeMult);
+
+#if defined(WITH_PHYSICS_PROBE)
+			// Before the actors update, so the input it puts in takes effect this tick and the state it logs
+			// is what the previous tick left behind
+			if (PreferencesCache::PhysicsProbe) {
+				if (_physicsProbe == nullptr) {
+					_physicsProbe = std::make_unique<Tests::PhysicsProbe>(this);
+				}
+				_physicsProbe->OnUpdate(timeMult);
+			}
+#endif
+
+			// Active Boss
+			if (_activeBoss != nullptr && _activeBoss->GetHealth() <= 0) {
+				_activeBoss = nullptr;
+				BeginLevelChange(nullptr, ExitType::Boss);
+			}
+
+#if defined(WITH_ANGELSCRIPT)
+			if (_scripts != nullptr) {
+				// Extended: what scripts drew last frame goes, they draw it again if it is still there
+				_tileMap->ClearScriptSprites();
+				_scripts->OnLevelUpdate(timeMult);
+			}
+#endif
+			// Extended: the water moves for this frame's JJ2 ticks that no script loop has moved it for
+			AdvanceWaterTo((std::int32_t)(_elapsedFrames * (70.0f / 60.0f)));
+		}
+	}
+
+	void LevelHandler::AdvanceWaterTo(std::int32_t tick)
+	{
+		// Water set without "Instant" (the event or jjSetWaterLevel()) moves towards its target as in JJ2,
+		// jjWaterChangeSpeed a tick
+		for (; _waterTick < tick; _waterTick++) {
+			if (!_waterMoving) {
+				_waterTick = tick;
+				break;
+			}
+			if (_waterLevel < _waterTarget) {
+				_waterLevel = std::min(_waterLevel + _waterChangeSpeed, _waterTarget);
+			} else {
+				_waterLevel = std::max(_waterLevel - _waterChangeSpeed, _waterTarget);
+			}
+			if (_waterLevel == _waterTarget) {
+				_waterMoving = false;
+			}
+		}
+	}
+
+	void LevelHandler::OnEndFrame()
+	{
+		ZoneScopedC(0x4876AF);
+
+		float timeMult = theApplication().GetTimeMult();
+		auto& resolver = ContentResolver::Get();
+
+		_tileMap->OnEndFrame();
+
+		if (!IsPausable() || _pauseMenu == nullptr) {
+			TraceTestFrame();
+			QuitTestIfDone();
+			// Every actor applies its position to its renderer when it updates itself, but an actor can still be
+			// moved afterwards by another actor that updates later - a platform carrying it, most visibly - and
+			// would then be drawn a whole frame behind. This runs after all the updates and before the scene is
+			// visited, so the drawn position is always the final one. It has to happen before ResolveCollisions()
+			// clears `IsDirty`, which is what decides whether the position keeps its sub-pixel part.
+			if (!resolver.IsHeadless()) {
+				for (auto& actor : _actors) {
+					actor->UpdateRendererPosition();
+				}
+			}
+
+			ResolveCollisions(timeMult);
+
+			if (!resolver.IsHeadless()) {
+#if defined(NCINE_HAS_GAMEPAD_RUMBLE)
+				_rumble.OnEndFrame(timeMult);
+#endif
+
+				for (auto& viewport : _assignedViewports) {
+					viewport->UpdateCamera(timeMult);
+				}
+
+#if defined(WITH_AUDIO)
+				if (!_assignedViewports.empty()) {
+					// Update audio listener position
+					IAudioDevice& audioDevice = theServiceLocator().GetAudioDevice();
+					if (_assignedViewports.size() == 1) {
+						audioDevice.updateListener(Vector3f(_assignedViewports[0]->_cameraPos, 0.0f),
+							Vector3f(_assignedViewports[0]->_targetActor->GetSpeed(), 0.0f));
+					} else {
+						audioDevice.updateListener(Vector3f::Zero, Vector3f::Zero);
+
+						// All audio players must be updated to the nearest listener
+						for (auto& current : _playingSounds) {
+							if (auto* currentForSplitscreen = runtime_cast<AudioBufferPlayerForSplitscreen>(current.get())) {
+								currentForSplitscreen->updatePosition();
+							}
+						}
+					}
+				}
+#endif
+			}
+
+			_elapsedFrames += timeMult;
+		}
+
+		if (!resolver.IsHeadless()) {
+			for (auto& viewport : _assignedViewports) {
+				viewport->OnEndFrame();
+			}
+
+#if defined(DEATH_DEBUG) && defined(WITH_IMGUI)
+			if (PreferencesCache::ShowPerformanceMetrics && !_assignedViewports.empty()) {
+				ImDrawList* drawList = ImGui::GetBackgroundDrawList();
+				const auto& mainViewport = *_assignedViewports[0];
+
+				std::size_t actorsCount = _actors.size();
+				for (std::size_t i = 0; i < actorsCount; i++) {
+					auto* actor = _actors[i].get();
+
+					auto pos = WorldPosToScreenSpace(actor->_pos, mainViewport);
+					auto aabbMin = WorldPosToScreenSpace({ actor->AABB.L, actor->AABB.T }, mainViewport);
+					auto aabbMax = WorldPosToScreenSpace({ actor->AABB.R, actor->AABB.B }, mainViewport);
+					auto aabbInnerMin = WorldPosToScreenSpace({ actor->AABBInner.L, actor->AABBInner.T }, mainViewport);
+					auto aabbInnerMax = WorldPosToScreenSpace({ actor->AABBInner.R, actor->AABBInner.B }, mainViewport);
+
+					drawList->AddRect(ImVec2(pos.x - 2.4f, pos.y - 2.4f), ImVec2(pos.x + 2.4f, pos.y + 2.4f), ImColor(0, 0, 0, 220));
+					drawList->AddRect(ImVec2(pos.x - 1.0f, pos.y - 1.0f), ImVec2(pos.x + 1.0f, pos.y + 1.0f), ImColor(120, 255, 200, 220));
+					drawList->AddRect(aabbMin, aabbMax, ImColor(120, 200, 255, 180));
+					drawList->AddRect(aabbInnerMin, aabbInnerMax, ImColor(255, 255, 255));
+				}
+			}
+#endif
+		}
+
+		TracyPlot("Actors", static_cast<std::int64_t>(_actors.size()));
+	}
+
+	void LevelHandler::OnInitializeViewport(std::int32_t width, std::int32_t height)
+	{
+		ZoneScopedC(0x4876AF);
+
+		auto& resolver = ContentResolver::Get();
+		if (resolver.IsHeadless()) {
+			// Use only the main viewport in headless mode
+			_rootNode->setParent(&theApplication().GetRootNode());
+			return;
+		}
+
+		// The logical view, bounded by DefaultWidth/Height scaled by the rendering resolution preference
+		_viewSize = Rendering::UpscaleRenderPass::CalculateViewSize(width, height, DefaultWidth, DefaultHeight);
+		std::int32_t w = _viewSize.X;
+		std::int32_t h = _viewSize.Y;
+
+		// When zooming out in splitscreen, each player's camera shows a full-size view but their on-screen region is
+		// only a fraction of the framebuffer, so the per-player image would be minified to roughly half resolution.
+		// Supersampling the shared framebuffer restores the per-player resolution; the logical coordinate space (and
+		// thus the HUD layout) stays unchanged.
+		bool useHalfRes = (PreferencesCache::PreferZoomOut && _assignedViewports.size() >= 3);
+		std::int32_t supersample = (useHalfRes ? 2 : 1);
+		_upscalePass.Initialize(w, h, width, height, supersample);
+
+		// When the scene is supersampled, the HUD and in-game menu are rendered through a separate overlay pass at the
+		// native resolution and then composited (nearest, so clean integer scaling) into the supersampled scene buffer,
+		// on top of the player viewports. The combined buffer is then upscaled to the window by the scene pass, so the
+		// rescale/upscale effect (HQ2x etc.) applies to everything at the end. When not supersampling, the HUD stays in
+		// the scene pass directly as before. The pass can refuse to supersample (the direct tier renders straight into
+		// the screen framebuffer, and it is forced off on Vita), and there the overlay would render its UI before the
+		// scene instead of compositing on top of it, so it follows the factor the pass actually applied.
+		_hudOverlayActive = (_upscalePass.GetSupersample() > 1);
+		if (_hudOverlayActive) {
+			// The overlay renders at the logical size; its composite quad is also logical, so it fills the logical view
+			// and is rasterized into the (supersampled) scene buffer at an integer scale
+			_hudUpscalePass.Initialize(w, h, w, h, 1, true);
+			// Composite the overlay into the scene buffer (on top of the player viewports) instead of to the screen
+			_hudUpscalePass.setParent(_upscalePass.GetNode());
+		} else {
+			_hudUpscalePass.setParent(nullptr);
+		}
+
+#if defined(RHI_CAP_SHADERS) && defined(RHI_CAP_FRAMEBUFFERS)
+		// The bloom + lighting post-processing shaders are only used by the shader render path; the software
+		// backend skips the whole chain and renders the scene directly to the screen (see RhiFwd.h)
+		bool notInitialized = (_combineShader == nullptr);
+		if (notInitialized) {
+			LOGI("Acquiring required shaders");
+
+			// Every light of a viewport goes out as one mesh, so there is no per-light program to acquire
+			_lightingMeshShader = resolver.GetShader(PrecompiledShader::LightingMesh);
+			if (_lightingMeshShader == nullptr) { LOGW("PrecompiledShader::LightingMesh failed"); }
+			_blurShader = resolver.GetShader(PrecompiledShader::Blur);
+			if (_blurShader == nullptr) { LOGW("PrecompiledShader::Blur failed"); }
+			_downsampleShader = resolver.GetShader(PrecompiledShader::Downsample);
+			if (_downsampleShader == nullptr) { LOGW("PrecompiledShader::Downsample failed"); }
+			_combineShader = resolver.GetShader(PrecompiledShader::Combine);
+			if (_combineShader == nullptr) { LOGW("PrecompiledShader::Combine failed"); }
+		}
+#endif
+#if !defined(RHI_CAP_SHADERS) || !defined(RHI_CAP_FRAMEBUFFERS)
+		// Software renderer: the bloom + shader-lighting chain is capability-gated out, but the viewport compositor
+		// still needs the Combine program so the software device recognizes the draw (object label "Combine" ->
+		// SwEffect::Combine) and runs the CPU dynamic-lighting combine in its place instead of a fragment.
+		if (_combineShader == nullptr) {
+			_combineShader = resolver.GetShader(PrecompiledShader::Combine);
+			if (_combineShader == nullptr) { LOGW("PrecompiledShader::Combine failed"); }
+		}
+#endif
+
+		// Attach the HUD and console to the active overlay/scene node (re-evaluated every time, as the overlay can be
+		// toggled on or off when the player count changes)
+		SceneNode* hudParent = GetHudParentNode();
+		if (_hud != nullptr) {
+			_hud->setParent(hudParent);
+		}
+		if (_console != nullptr) {
+			_console->setParent(hudParent);
+		}
+
+		// Acquired on every tier: the console fixed-function backends need this program bound for the water
+		// description in its fixed_function block to run at all, exactly as the shader path needs it for the
+		// fragment stage. Both quality variants carry the same console block, so the preference still picks
+		// the program - there is simply nothing left for it to reduce there.
+		_combineWithWaterShader = resolver.GetShader(PreferencesCache::LowWaterQuality
+			? PrecompiledShader::CombineWithWaterLow
+			: PrecompiledShader::CombineWithWater);
+		if (_combineWithWaterShader == nullptr) {
+			if (PreferencesCache::LowWaterQuality) {
+				LOGW("PrecompiledShader::CombineWithWaterLow failed");
+			} else {
+				LOGW("PrecompiledShader::CombineWithWater failed");
+			}
+		}
+
+		for (std::size_t i = 0; i < _assignedViewports.size(); i++) {
+			Rendering::PlayerViewport& viewport = *_assignedViewports[i];
+			Recti bounds = GetPlayerViewportBounds(w, h, (std::int32_t)i);
+			if (viewport.Initialize(_rootNode.get(), _upscalePass.GetNode(), bounds, useHalfRes)) {
+				InitializeCamera(viewport);
+			}
+		}
+
+		// Viewports must be registered in reverse order (registered later = drawn earlier). The scene pass composites
+		// everything to the screen, so it is registered first; the overlay pass must render its UI texture before the
+		// scene pass reads it (to composite it into the scene buffer), so it is registered after.
+		_upscalePass.Register();
+		if (_hudOverlayActive) {
+			_hudUpscalePass.Register();
+		}
+
+		for (std::size_t i = 0; i < _assignedViewports.size(); i++) {
+			Rendering::PlayerViewport& viewport = *_assignedViewports[i];
+			viewport.Register();
+
+			if (_pauseMenu != nullptr) {
+				viewport.UpdateCamera(0.0f);	// Force update camera if game is paused
+			}
+		}
+
+		if (_tileMap != nullptr) {
+			_tileMap->OnInitializeViewport();
+		}
+
+		if (_pauseMenu != nullptr) {
+			_pauseMenu->OnInitializeViewport(_viewSize.X, _viewSize.Y);
+		}
+	}
+
+	bool LevelHandler::OnConsoleCommand(StringView line)
+	{
+		if (line == "/help"_s) {
+			_console->WriteLine(UI::MessageLevel::Echo, line);
+			_console->WriteLine(UI::MessageLevel::Confirm, _("For more information, visit the official website:") + " \f[w:80]\f[c:#707070]https://de4th.dev/jazz2/help\f[/c]\f[/w]"_s);
+			return true;
+		}
+
+		return TryInvokeCheat(line);
+	}
+
+	void LevelHandler::OnKeyPressed(const KeyboardEvent& event)
+	{
+		_pressedKeys.set((std::size_t)event.sym);
+
+		if (_pauseMenu != nullptr) {
+			_pauseMenu->OnKeyPressed(event);
+		} else if (_console->IsVisible()) {
+			_console->OnKeyPressed(event);
+		}
+	}
+
+	void LevelHandler::OnKeyReleased(const KeyboardEvent& event)
+	{
+		_pressedKeys.reset((std::size_t)event.sym);
+
+		if (_pauseMenu != nullptr) {
+			_pauseMenu->OnKeyReleased(event);
+		}
+	}
+
+	void LevelHandler::OnTextInput(const TextInputEvent& event)
+	{
+		if (_console->IsVisible()) {
+			_console->OnTextInput(event);
+		}
+	}
+
+	void LevelHandler::OnTouchEvent(const  TouchEvent& event)
+	{
+		if (_pauseMenu != nullptr) {
+			_pauseMenu->OnTouchEvent(event);
+		} else {
+			if (_console->IsVisible()) {
+				_console->OnTouchEvent(event, _viewSize);
+			}
+			_hud->OnTouchEvent(event, _overrideActions, _overrideMovement);
+		}
+	}
+
+	void LevelHandler::AddActor(std::shared_ptr<Actors::ActorBase> actor)
+	{
+		actor->SetParent(_rootNode.get());
+
+		if (!actor->GetState(Actors::ActorState::ForceDisableCollisions)) {
+			actor->UpdateAABB();
+			actor->_collisionProxyID = _collisions.CreateProxy(actor->AABB, actor.get());
+		}
+
+		_actors.push_back(std::move(actor));
+	}
+
+	std::shared_ptr<AudioBufferPlayer> LevelHandler::PlaySfx(Actors::ActorBase* self, StringView identifier, AudioBuffer* buffer, const Vector3f& pos, bool sourceRelative, float gain, float pitch)
+	{
+#if defined(WITH_AUDIO)
+		if (buffer != nullptr) {
+			auto& player = _playingSounds.emplace_back(_assignedViewports.size() > 1
+				? std::make_shared<AudioBufferPlayerForSplitscreen>(buffer, _assignedViewports)
+				: std::make_shared<AudioBufferPlayer>(buffer));
+			player->setPosition(Vector3f(pos.X, pos.Y, 100.0f));
+			player->setGain(gain * PreferencesCache::MasterVolume * PreferencesCache::SfxVolume);
+			player->setSourceRelative(sourceRelative);
+
+			if (pos.Y >= _waterLevel) {
+				player->setLowPass(0.05f);
+				player->setPitch(pitch * 0.7f);
+			} else {
+				player->setPitch(pitch);
+			}
+
+			player->play();
+			return player;
+		}
+#endif
+		return nullptr;
+	}
+
+	std::shared_ptr<AudioBufferPlayer> LevelHandler::PlayCommonSfx(StringView identifier, const Vector3f& pos, float gain, float pitch)
+	{
+#if defined(WITH_AUDIO)
+		auto it = _commonResources->Sounds.find(String::nullTerminatedView(identifier));
+		if (it != _commonResources->Sounds.end() && ContentResolver::Get().ResolveSound(it->second)) {
+			std::int32_t idx = (it->second.Buffers.size() > 1 ? Random().Next(0, (std::int32_t)it->second.Buffers.size()) : 0);
+			auto* buffer = &it->second.Buffers[idx]->Buffer;
+			auto& player = _playingSounds.emplace_back(_assignedViewports.size() > 1
+				? std::make_shared<AudioBufferPlayerForSplitscreen>(buffer, _assignedViewports)
+				: std::make_shared<AudioBufferPlayer>(buffer));
+			player->setPosition(Vector3f(pos.X, pos.Y, 100.0f));
+			player->setGain(gain * PreferencesCache::MasterVolume * PreferencesCache::SfxVolume);
+
+			if (pos.Y >= _waterLevel) {
+				player->setLowPass(0.05f);
+				player->setPitch(pitch * 0.7f);
+			} else {
+				player->setPitch(pitch);
+			}
+
+			player->play();
+			return player;
+		}	
+#endif
+		return nullptr;
+	}
+
+	void LevelHandler::WarpCameraToTarget(Actors::ActorBase* actor, bool fast)
+	{
+		for (auto& viewport : _assignedViewports) {
+			if (viewport->_targetActor == actor) {
+				viewport->WarpCameraToTarget(fast);
+			}
+		}
+	}
+
+	bool LevelHandler::IsPositionEmpty(Actors::ActorBase* self, const AABBf& aabb, TileCollisionParams& params, Actors::ActorBase** collider)
+	{
+		*collider = nullptr;
+
+		if (self->GetState(Actors::ActorState::CollideWithTileset)) {
+			if (_tileMap != nullptr) {
+				if (self->GetState(Actors::ActorState::CollideWithTilesetReduced) && aabb.B - aabb.T >= 20.0f) {
+					// If hitbox height is larger than 20px, check bottom and top separately (and top only if going upwards)
+					AABBf aabbTop = aabb;
+					aabbTop.B = aabbTop.T + 6.0f;
+					AABBf aabbBottom = aabb;
+					aabbBottom.T = aabbBottom.B - std::max(14.0f, (aabb.B - aabb.T) - 10.0f);
+					if (!_tileMap->IsTileEmpty(aabbBottom, params)) {
+						return false;
+					}
+					if (!params.Downwards) {
+						params.Downwards = false;
+						if (!_tileMap->IsTileEmpty(aabbTop, params)) {
+							return false;
+						}
+					}
+				} else {
+					if (!_tileMap->IsTileEmpty(aabb, params)) {
+						return false;
+					}
+				}
+			}
+		}
+
+		// Check for solid objects
+		if (self->GetState(Actors::ActorState::CollideWithSolidObjects)) {
+			Actors::ActorBase* colliderActor = nullptr;
+			FindCollisionActorsByAABB(self, aabb, [self, &colliderActor, &params](Actors::ActorBase* actor) -> bool {
+				if ((actor->GetState() & (Actors::ActorState::IsSolidObject | Actors::ActorState::IsDestroyed)) != Actors::ActorState::IsSolidObject) {
+					return true;
+				}
+				if (self->GetState(Actors::ActorState::ExcludeSimilar) && actor->GetState(Actors::ActorState::ExcludeSimilar)) {
+					// If both objects have ExcludeSimilar, ignore it
+					return true;
+				}
+				if (self->GetState(Actors::ActorState::CollideWithSolidObjectsBelow) &&
+					self->AABBInner.B > (actor->AABBInner.T + actor->AABBInner.B) * 0.5f) {
+					return true;
+				}
+
+				auto* solidObject = runtime_cast<Actors::SolidObjectBase>(actor);
+				if (solidObject == nullptr || !solidObject->IsOneWay || params.Downwards) {
+					if (!self->OnHandleCollision(actor) && !actor->OnHandleCollision(self)) {
+						colliderActor = actor;
+						return false;
+					}
+				}
+
+				return true;
+			});
+
+			*collider = colliderActor;
+		}
+
+		return (*collider == nullptr);
+	}
+
+	void LevelHandler::FindCollisionActorsByAABB(const Actors::ActorBase* self, const AABBf& aabb, Function<bool(Actors::ActorBase*)>&& callback)
+	{
+		struct QueryHelper {
+			const LevelHandler* Handler;
+			const Actors::ActorBase* Self;
+			const AABBf& AABB;
+			Function<bool(Actors::ActorBase*)>& Callback;
+
+			bool OnCollisionQuery(std::int32_t nodeId) {
+				Actors::ActorBase* actor = (Actors::ActorBase*)Handler->_collisions.GetUserData(nodeId);
+				if (Self == actor || (actor->GetState() & (Actors::ActorState::CollideWithOtherActors | Actors::ActorState::IsDestroyed)) != Actors::ActorState::CollideWithOtherActors) {
+					return true;
+				}
+				if (actor->IsCollidingWith(AABB)) {
+					return Callback(actor);
+				}
+				return true;
+			}
+		};
+
+		QueryHelper helper = { this, self, aabb, callback };
+		_collisions.Query(&helper, aabb);
+	}
+
+	void LevelHandler::FindCollisionActorsByRadius(float x, float y, float radius, Function<bool(Actors::ActorBase*)>&& callback)
+	{
+		AABBf aabb = AABBf(x - radius, y - radius, x + radius, y + radius);
+		float radiusSquared = (radius * radius);
+
+		struct QueryHelper {
+			const LevelHandler* Handler;
+			const float x, y;
+			const float RadiusSquared;
+			Function<bool(Actors::ActorBase*)>& Callback;
+
+			bool OnCollisionQuery(std::int32_t nodeId) {
+				Actors::ActorBase* actor = (Actors::ActorBase*)Handler->_collisions.GetUserData(nodeId);
+				if ((actor->GetState() & (Actors::ActorState::CollideWithOtherActors | Actors::ActorState::IsDestroyed)) != Actors::ActorState::CollideWithOtherActors) {
+					return true;
+				}
+
+				// Find the closest point to the circle within the rectangle
+				float closestX = std::clamp(x, actor->AABB.L, actor->AABB.R);
+				float closestY = std::clamp(y, actor->AABB.T, actor->AABB.B);
+
+				// Calculate the distance between the circle's center and this closest point
+				float distanceX = (x - closestX);
+				float distanceY = (y - closestY);
+
+				// If the distance is less than the circle's radius, an intersection occurs
+				float distanceSquared = (distanceX * distanceX) + (distanceY * distanceY);
+				if (distanceSquared < RadiusSquared) {
+					return Callback(actor);
+				}
+
+				return true;
+			}
+		};
+
+		QueryHelper helper = { this, x, y, radiusSquared, callback };
+		_collisions.Query(&helper, aabb);
+	}
+
+	void LevelHandler::GetCollidingPlayers(const AABBf& aabb, Function<bool(Actors::ActorBase*)>&& callback)
+	{
+		for (auto& player : _players) {
+			if (aabb.Overlaps(player->AABB)) {
+				if (!callback(player)) {
+					break;
+				}
+			}
+		}
+	}
+
+	void LevelHandler::BroadcastTriggeredEvent(Actors::ActorBase* initiator, EventType eventType, std::uint8_t* eventParams)
+	{
+		switch (eventType) {
+			case EventType::AreaActivateBoss: {
+				if (_activeBoss == nullptr && _nextLevelType == ExitType::None) {
+					for (auto& actor : _actors) {
+						_activeBoss = runtime_cast<Actors::Bosses::BossBase>(actor);
+						if (_activeBoss != nullptr) {
+							break;
+						}
+					}
+
+					if (_activeBoss == nullptr) {
+						// No boss was found, it's probably a bug in the level, so go to the next level
+						LOGW("No boss was found, skipping to the next level");
+						BeginLevelChange(nullptr, ExitType::Boss);
+						return;
+					}
+
+					if (_activeBoss->OnActivatedBoss()) {
+						HandleBossActivated(_activeBoss.get(), initiator);
+
+						if (eventParams != nullptr) {
+							size_t musicPathLength = strnlen((const char*)eventParams, 16);
+							StringView musicPath((const char*)eventParams, musicPathLength);
+							BeginPlayMusic(musicPath);
+						}
+					}
+				}
+				break;
+			}
+			case EventType::AreaCallback: {
+#if defined(WITH_ANGELSCRIPT)
+				if (_scripts != nullptr) {
+					_scripts->OnLevelCallback(initiator, eventParams);
+				}
+#endif
+				break;
+			}
+			case EventType::ModifierSetWater: {
+				// Lighting is not implemented; without "Instant" the water moves there a bit a frame (OnBeginFrame())
+				float level = Actors::EventParamsReader(eventParams).GetUint16(0);
+				if (eventParams[2] != 0) {
+					_waterLevel = level;
+					_waterMoving = false;
+				} else {
+					_waterTarget = level;
+					_waterMoving = (level != _waterLevel);
+				}
+				break;
+			}
+		}
+
+		for (auto& actor : _actors) {
+			actor->OnTriggeredEvent(eventType, eventParams);
+		}
+	}
+
+	void LevelHandler::BeginLevelChange(Actors::ActorBase* initiator, ExitType exitType, StringView nextLevel)
+	{
+		if (_nextLevelType != ExitType::None) {
+			return;
+		}
+
+		_nextLevelName = nextLevel;
+		_nextLevelType = exitType;
+		
+		if ((exitType & ExitType::FastTransition) == ExitType::FastTransition) {
+			ExitType exitTypeMasked = (exitType & ExitType::TypeMask);
+			if (exitTypeMasked == ExitType::Warp || exitTypeMasked == ExitType::Bonus || exitTypeMasked == ExitType::Boss) {
+				_nextLevelTime = 70.0f;
+			} else {
+				_nextLevelTime = 0.0f;
+			}
+		} else {
+			_nextLevelTime = 360.0f;
+
+			if (_hud != nullptr) {
+				_hud->BeginFadeOut(_nextLevelTime - 40.0f);
+			}
+
+#if defined(WITH_AUDIO)
+			if (_sugarRushMusic != nullptr) {
+				_sugarRushMusic->stop();
+				_sugarRushMusic = nullptr;
+			}
+			if (_music != nullptr) {
+				_music->stop();
+				_music = nullptr;
+			}
+#endif
+		}
+
+		for (auto player : _players) {
+			player->OnLevelChanging(initiator, exitType);
+		}
+	}
+
+	void LevelHandler::SendPacket(const Actors::ActorBase* self, ArrayView<const std::uint8_t> data)
+	{
+		// Packet cannot be sent anywhere in local sessions
+	}
+
+	void LevelHandler::HandleBossActivated(Actors::Bosses::BossBase* boss, Actors::ActorBase* initiator)
+	{
+		// Used only in derived classes
+	}
+
+	namespace
+	{
+		bool TraceTestLevelChange(const LevelInitialization& levelInit);
+	}
+
+	void LevelHandler::HandleLevelChange(LevelInitialization&& levelInit)
+	{
+		// Extended: a traced test run ends here, the frame's trace line naming the level that would come next
+		if (TraceTestLevelChange(levelInit)) {
+			return;
+		}
+		_root->ChangeLevel(std::move(levelInit));
+	}
+
+	void LevelHandler::HandleGameOver(Actors::Player* player)
+	{
+		LevelInitialization levelInit;
+		PrepareNextLevelInitialization(levelInit);
+		levelInit.LevelName = ":gameover"_s;
+		HandleLevelChange(std::move(levelInit));
+	}
+
+	bool LevelHandler::HandlePlayerDied(Actors::Player* player)
+	{
+#if defined(WITH_ANGELSCRIPT)
+		if (_scripts != nullptr) {
+			// TODO: killer
+			_scripts->OnPlayerDied(player, nullptr);
+		}
+#endif
+
+		if (_activeBoss != nullptr) {
+			if (_activeBoss->OnPlayerDied()) {
+				_activeBoss = nullptr;
+			}
+
+			// Warp all other players to checkpoint without transition to avoid issues
+			for (auto* otherPlayer : _players) {
+				if (otherPlayer != player) {
+					otherPlayer->WarpToCheckpoint();
+				}
+			}
+		}
+
+		RollbackToCheckpoint(player);
+
+		// Single player can respawn immediately
+		return true;
+	}
+
+	void LevelHandler::HandlePlayerWarped(Actors::Player* player, Vector2f prevPos, WarpFlags flags)
+	{
+		if ((flags & WarpFlags::Fast) == WarpFlags::Fast) {
+			WarpCameraToTarget(player, true);
+		} else {
+			Vector2f pos = player->GetPos();
+			if ((prevPos - pos).Length() > 250.0f) {
+				WarpCameraToTarget(player);
+			}
+		}
+	}
+
+	void LevelHandler::HandlePlayerCoins(Actors::Player* player, std::int32_t prevCount, std::int32_t newCount)
+	{
+		// Coins are shared in cooperation, add it also to all other local players
+		if (prevCount < newCount) {
+			std::int32_t increment = (newCount - prevCount);
+			for (auto current : _players) {
+				if (current != player) {
+					current->AddCoinsInternal(increment);
+				}
+			}
+		}
+
+		_hud->ShowCoins(newCount);
+	}
+
+	void LevelHandler::HandlePlayerGems(Actors::Player* player, std::uint8_t gemType, std::int32_t prevCount, std::int32_t newCount)
+	{
+		_hud->ShowGems(gemType, newCount);
+	}
+
+	void LevelHandler::SetCheckpoint(Actors::Player* player, Vector2f pos)
+	{
+		_checkpointFrames = GetElapsedFrames();
+
+		// All players will be respawned at the checkpoint, so also set the same ambient light. It's taken from the
+		// activating player rather than from its viewport, so it's correct on a dedicated server too.
+		float ambientLight = (player != nullptr ? player->GetCurrentAmbientLight() : _defaultAmbientLight.W);
+
+		for (auto& player : _players) {
+			player->SetCheckpoint(pos, ambientLight);
+		}
+
+		if (IsLocalSession()) {
+			_eventMap->CreateCheckpointForRollback();
+			_tileMap->CreateCheckpointForRollback();
+		}
+	}
+
+	void LevelHandler::RollbackToCheckpoint(Actors::Player* player)
+	{
+		// Reset the camera
+		LimitCameraView(player, player->_pos, 0, 0);
+
+		WarpCameraToTarget(player);
+
+		if (IsLocalSession()) {
+			for (auto& actor : _actors) {
+				// Despawn all actors that were created after the last checkpoint
+				if (actor->_spawnFrames > _checkpointFrames && !actor->GetState(Actors::ActorState::PreserveOnRollback)) {
+					if ((actor->_state & (Actors::ActorState::IsCreatedFromEventMap | Actors::ActorState::IsFromGenerator)) != Actors::ActorState::None) {
+						Vector2i originTile = actor->_originTile;
+						if ((actor->_state & Actors::ActorState::IsFromGenerator) == Actors::ActorState::IsFromGenerator) {
+							_eventMap->ResetGenerator(originTile.X, originTile.Y);
+						}
+
+						_eventMap->Deactivate(originTile.X, originTile.Y);
+					}
+
+					actor->_state |= Actors::ActorState::IsDestroyed;
+				}
+			}
+
+			_eventMap->RollbackToCheckpoint();
+			// Don't rollback the tilemap in local sessions for now
+			//_tileMap->RollbackToCheckpoint();
+			_elapsedFrames = _checkpointFrames;
+		}
+
+		BeginPlayMusic(_musicDefaultPath);
+
+#if defined(WITH_ANGELSCRIPT)
+		if (_scripts != nullptr) {
+			_scripts->OnLevelReload();
+		}
+#endif
+	}
+
+	void LevelHandler::HandleActivateSugarRush(Actors::Player* player)
+	{
+#if defined(WITH_AUDIO)
+		if (_sugarRushMusic != nullptr) {
+			return;
+		}
+
+		auto it = _commonResources->Sounds.find(String::nullTerminatedView("SugarRush"_s));
+		if (it != _commonResources->Sounds.end() && ContentResolver::Get().ResolveSound(it->second)) {
+			std::int32_t idx = (it->second.Buffers.size() > 1 ? Random().Next(0, (std::int32_t)it->second.Buffers.size()) : 0);
+			_sugarRushMusic = _playingSounds.emplace_back(std::make_shared<AudioBufferPlayer>(&it->second.Buffers[idx]->Buffer));
+			_sugarRushMusic->setPosition(Vector3f(0.0f, 0.0f, 100.0f));
+			_sugarRushMusic->setGain(PreferencesCache::MasterVolume * PreferencesCache::MusicVolume);
+			_sugarRushMusic->setSourceRelative(true);
+			_sugarRushMusic->play();
+
+			if (_music != nullptr) {
+				_music->pause();
+			}
+		}
+#endif
+	}
+
+	void LevelHandler::HandleCreateParticleDebrisOnPerish(const Actors::ActorBase* self, Actors::ParticleDebrisEffect effect, Vector2f speed)
+	{
+		// Used only in derived classes
+	}
+
+	void LevelHandler::HandleCreateSpriteDebris(const Actors::ActorBase* self, AnimState state, std::int32_t count)
+	{
+		// Used only in derived classes
+	}
+
+	void LevelHandler::ShowLevelText(StringView text, Actors::ActorBase* initiator, float scale)
+	{
+		_hud->ShowLevelText(text, scale);
+	}
+
+	StringView LevelHandler::GetLevelText(std::uint32_t textId, std::int32_t index, std::uint32_t delimiter)
+	{
+		if (textId >= _levelTexts.size()) {
+			return {};
+		}
+
+		StringView text = _levelTexts[textId];
+		std::int32_t textSize = (std::int32_t)text.size();
+
+		if (textSize > 0 && index >= 0) {
+			std::int32_t delimiterCount = 0;
+			std::int32_t start = 0;
+			std::int32_t idx = 0;
+			do {
+				Pair<char32_t, std::size_t> cursor = Death::Utf8::NextChar(text, idx);
+
+				if (cursor.first() == delimiter) {
+					if (delimiterCount == index - 1) {
+						start = idx + 1;
+					} else if (delimiterCount == index) {
+						return StringView(text.data() + start, idx - start);
+					}
+					delimiterCount++;
+				}
+
+				idx = (std::int32_t)cursor.second();
+			} while (idx < textSize);
+
+			if (delimiterCount == index) {
+				return StringView(text.data() + start, text.size() - start);
+			} else {
+				return {};
+			}
+		}
+
+		return _x(_levelName, text.data());
+	}
+
+	void LevelHandler::OverrideLevelText(std::uint32_t textId, StringView value)
+	{
+		if (textId >= _levelTexts.size()) {
+			if (value.empty()) {
+				return;
+			}
+
+			_levelTexts.resize(textId + 1);
+		}
+
+		_levelTexts[textId] = value;
+	}
+
+	bool LevelHandler::PlayerActionPressed(Actors::Player* player, PlayerAction action, bool includeGamepads)
+	{
+		bool isGamepad;
+		return PlayerActionPressed(player, action, includeGamepads, isGamepad);
+	}
+
+	bool LevelHandler::PlayerActionPressed(Actors::Player* player, PlayerAction action, bool includeGamepads, bool& isGamepad)
+	{
+		if (_console->IsVisible() && action != PlayerAction::Menu && action != PlayerAction::Console) {
+			return false;
+		}
+
+		isGamepad = false;
+		std::int32_t playerIndex = (player ? player->GetPlayerIndex() : 0);
+		auto& input = _playerInputs[playerIndex];
+		if ((input.PressedActions & (1ull << (std::int32_t)action)) != 0) {
+			isGamepad = (input.PressedActions & (1ull << (32 + (std::int32_t)action))) != 0;
+			return true;
+		}
+
+		return false;
+	}
+
+	bool LevelHandler::PlayerActionHit(Actors::Player* player, PlayerAction action, bool includeGamepads)
+	{
+		bool isGamepad;
+		return PlayerActionHit(player, action, includeGamepads, isGamepad);
+	}
+
+	bool LevelHandler::PlayerActionHit(Actors::Player* player, PlayerAction action, bool includeGamepads, bool& isGamepad)
+	{
+		if (_console->IsVisible() && action != PlayerAction::Menu && action != PlayerAction::Console) {
+			return false;
+		}
+
+		isGamepad = false;
+		std::int32_t playerIndex = (player ? player->GetPlayerIndex() : 0);
+		auto& input = _playerInputs[playerIndex];
+		if ((input.PressedActions & (1ull << (std::int32_t)action)) != 0 && (input.PressedActionsLast & (1ull << (std::int32_t)action)) == 0) {
+			isGamepad = (input.PressedActions & (1ull << (32 + (std::int32_t)action))) != 0;
+			return true;
+		}
+
+		return false;
+	}
+
+	float LevelHandler::PlayerHorizontalMovement(Actors::Player* player)
+	{
+		if (_console->IsVisible()) {
+			return 0.0f;
+		}
+
+		auto& input = _playerInputs[player->GetPlayerIndex()];
+		return (input.Frozen ? input.FrozenMovement.X : input.RequiredMovement.X);
+	}
+
+	float LevelHandler::PlayerVerticalMovement(Actors::Player* player)
+	{
+		if (_console->IsVisible()) {
+			return 0.0f;
+		}
+
+		auto& input = _playerInputs[player->GetPlayerIndex()];
+		return (input.Frozen ? input.FrozenMovement.Y : input.RequiredMovement.Y);
+	}
+
+	void LevelHandler::PlayerExecuteRumble(Actors::Player* player, StringView rumbleEffect)
+	{
+#if defined(NCINE_HAS_GAMEPAD_RUMBLE)
+		auto it = _rumbleEffects.find(String::nullTerminatedView(rumbleEffect));
+		if (it == _rumbleEffects.end()) {
+			return;
+		}
+
+		std::int32_t joyIdx = ControlScheme::GetGamepadForPlayer(player->GetPlayerIndex());
+		if (joyIdx >= 0) {
+			_rumble.ExecuteEffect(joyIdx, it->second);
+		}
+#endif
+	}
+
+	bool LevelHandler::SerializeResumableToStream(Stream& dest)
+	{
+		std::uint8_t flags = 0;
+		if (_isReforged) flags |= 0x01;
+		if (_cheatsUsed) flags |= 0x02;
+		dest.WriteValue<std::uint8_t>(flags);
+
+		auto p = _levelName.partition('/');
+
+		dest.WriteValue<std::uint8_t>((std::uint8_t)p[0].size());
+		dest.Write(p[0].data(), (std::uint32_t)p[0].size());
+		dest.WriteValue<std::uint8_t>((std::uint8_t)p[2].size());
+		dest.Write(p[2].data(), (std::uint32_t)p[2].size());
+
+		dest.WriteValue<std::uint8_t>((std::uint8_t)_difficulty);
+		dest.WriteVariableUint64(_elapsedMillisecondsBegin);
+		dest.WriteValueAsLE<float>(_checkpointFrames);
+		dest.WriteValueAsLE<float>(_waterLevel);
+		dest.WriteValue<std::uint8_t>((std::uint8_t)_weatherType);
+		dest.WriteValue<std::uint8_t>(_weatherIntensity);
+
+		_tileMap->SerializeResumableToStream(dest, true);
+		_eventMap->SerializeResumableToStream(dest, true);
+
+		std::size_t playerCount = _players.size();
+		dest.WriteValue<std::uint8_t>((std::uint8_t)playerCount);
+		for (std::size_t i = 0; i < playerCount; i++) {
+			_players[i]->SerializeResumableToStream(dest);
+		}
+
+		return true;
+	}
+
+	void LevelHandler::OnTileFrozen(std::int32_t x, std::int32_t y)
+	{
+		bool iceBlockFound = false;
+		FindCollisionActorsByAABB(nullptr, AABBf(x - 1.0f, y - 1.0f, x + 1.0f, y + 1.0f), [&iceBlockFound](Actors::ActorBase* actor) -> bool {
+			if ((actor->GetState() & Actors::ActorState::IsDestroyed) != Actors::ActorState::None) {
+				return true;
+			}
+
+			auto* iceBlock = runtime_cast<Actors::Environment::IceBlock>(actor);
+			if (iceBlock != nullptr) {
+				iceBlock->ResetTimeLeft();
+				iceBlockFound = true;
+				return false;
+			}
+
+			return true;
+		});
+
+		if (!iceBlockFound) {
+			std::shared_ptr<Actors::Environment::IceBlock> iceBlock = std::make_shared<Actors::Environment::IceBlock>();
+			iceBlock->OnActivated(Actors::ActorActivationDetails(
+				this,
+				Vector3i(x - 1, y - 2, ILevelHandler::MainPlaneZ)
+			));
+			AddActor(iceBlock);
+		}
+	}
+
+	void LevelHandler::BeforeActorDestroyed(Actors::ActorBase* actor)
+	{
+		// Nothing to do here
+	}
+
+	void LevelHandler::ProcessEvents(float timeMult)
+	{
+		ZoneScopedC(0x4876AF);
+
+		SmallVector<Vector2f, ControlScheme::MaxSupportedPlayers> positions;
+		for (auto* player : _players) {
+			positions.push_back(player->GetPos());
+		}
+		ProcessEventsAt(positions, timeMult);
+	}
+
+	void LevelHandler::ProcessEventsAt(const SmallVectorImpl<Vector2f>& playerPositions, float timeMult)
+	{
+		if (!playerPositions.empty()) {
+			std::size_t playerCount = playerPositions.size();
+			SmallVector<AABBi, ControlScheme::MaxSupportedPlayers * 2> playerZones;
+			playerZones.reserve(playerCount * 2);
+			for (std::size_t i = 0; i < playerCount; i++) {
+				auto pos = playerPositions[i];
+				std::int32_t tx = (std::int32_t)pos.X / TileSet::DefaultTileSize;
+				std::int32_t ty = (std::int32_t)pos.Y / TileSet::DefaultTileSize;
+
+				const auto& activationRange = playerZones.emplace_back(tx - ActivateTileRange, ty - ActivateTileRange, tx + ActivateTileRange, ty + ActivateTileRange);
+				playerZones.emplace_back(activationRange.L - 4, activationRange.T - 4, activationRange.R + 4, activationRange.B + 4);
+			}
+
+			for (auto& actor : _actors) {
+				if ((actor->_state & (Actors::ActorState::IsCreatedFromEventMap | Actors::ActorState::IsFromGenerator)) != Actors::ActorState::None) {
+					Vector2i originTile = actor->_originTile;
+					bool isInside = false;
+					for (std::size_t i = 1; i < playerZones.size(); i += 2) {
+						if (playerZones[i].Contains(originTile)) {
+							isInside = true;
+							break;
+						}
+					}
+
+					if (!isInside && actor->OnTileDeactivated()) {
+						if ((actor->_state & Actors::ActorState::IsFromGenerator) == Actors::ActorState::IsFromGenerator) {
+							_eventMap->ResetGenerator(originTile.X, originTile.Y);
+						}
+
+						_eventMap->Deactivate(originTile.X, originTile.Y);
+						actor->_state |= Actors::ActorState::IsDestroyed;
+					}
+				}
+			}
+
+			for (std::size_t i = 0; i < playerZones.size(); i += 2) {
+				const auto& activationZone = playerZones[i];
+				_eventMap->ActivateEvents(activationZone.L, activationZone.T, activationZone.R, activationZone.B, true);
+			}
+
+			if (!_checkpointCreated) {
+				// Create checkpoint after first call to ActivateEvents() to avoid duplication of objects that are spawned near player spawn
+				_checkpointCreated = true;
+				_eventMap->CreateCheckpointForRollback();
+				_tileMap->CreateCheckpointForRollback();
+#if defined(WITH_ANGELSCRIPT)
+				if (_scripts != nullptr) {
+					_scripts->OnLevelBegin();
+				}
+#endif
+			}
+		}
+
+		_eventMap->ProcessGenerators(timeMult);
+	}
+
+	void LevelHandler::ProcessQueuedNextLevel()
+	{
+		bool playersReady = true;
+		for (auto player : _players) {
+			// Exit type was already provided in BeginLevelChange()
+			playersReady &= player->OnLevelChanging(nullptr, ExitType::None);
+		}
+
+		if (playersReady && _nextLevelTime <= 0.0f) {
+			LevelInitialization levelInit;
+			PrepareNextLevelInitialization(levelInit);
+			HandleLevelChange(std::move(levelInit));
+		}
+	}
+
+	void LevelHandler::PrepareNextLevelInitialization(LevelInitialization& levelInit)
+	{
+		StringView realNextLevel;
+		if (!_nextLevelName.empty()) {
+			realNextLevel = _nextLevelName;
+		} else {
+			realNextLevel = ((_nextLevelType & ExitType::TypeMask) == ExitType::Bonus ? _defaultSecretLevel : _defaultNextLevel);
+		}
+
+		auto p = _levelName.partition('/');
+		if (!realNextLevel.empty()) {
+			if (realNextLevel.contains('/')) {
+				levelInit.LevelName = realNextLevel;
+			} else {
+				levelInit.LevelName = p[0] + '/' + realNextLevel;
+			}
+		}
+
+		levelInit.Difficulty = _difficulty;
+		levelInit.IsReforged = _isReforged;
+		levelInit.CheatsUsed = _cheatsUsed;
+		levelInit.LastExitType = _nextLevelType;
+		levelInit.LastEpisodeName = p[0];
+		levelInit.ElapsedMilliseconds = _elapsedMillisecondsBegin + (std::uint64_t)(_elapsedFrames * FrameTimer::SecondsPerFrame * 1000.0f);
+
+		std::int32_t playerCount = (std::int32_t)std::min(_players.size(), arraySize(levelInit.PlayerCarryOvers));
+		for (std::int32_t i = 0; i < playerCount; i++) {
+			levelInit.PlayerCarryOvers[i] = _players[i]->PrepareLevelCarryOver();
+		}
+	}
+
+	Recti LevelHandler::GetPlayerViewportBounds(std::int32_t w, std::int32_t h, std::int32_t index)
+	{
+		std::int32_t count = (std::int32_t)_assignedViewports.size();
+
+		switch (count) {
+			default:
+			case 1: {
+				return Recti(0, 0, w, h);
+			}
+			case 2: {
+				if (PreferencesCache::PreferVerticalSplitscreen) {
+					std::int32_t halfW = w / 2;
+					return Recti(index * halfW, 0, halfW, h);
+				} else {
+					std::int32_t halfH = h / 2;
+					return Recti(0, index * halfH, w, halfH);
+				}
+			}
+			case 3:
+			case 4: {
+				std::int32_t halfW = (w + 1) / 2;
+				std::int32_t halfH = (h + 1) / 2;
+				return Recti((index % 2) * halfW, (index / 2) * halfH, halfW, halfH);
+			}
+		}
+	}
+
+	void LevelHandler::ProcessWeather(float timeMult)
+	{
+		// Weather is by far the busiest particle producer (it respawns every frame), so the particle quality
+		// preference reaches it too: none of it when particles are off, half the density at the low quality.
+		// A headless server has no viewport to spawn the debris around and loads no textures to size it by,
+		// so none of the work below applies there - and the weather type turns non-empty as soon as the first
+		// player activates an `AreaWeather` tile.
+		if (_weatherType == WeatherType::None || PreferencesCache::Particles == ParticleQuality::Off ||
+			ContentResolver::Get().IsHeadless()) {
+			return;
+		}
+
+		std::size_t playerCount = _assignedViewports.size();
+		SmallVector<Rectf, ControlScheme::MaxSupportedPlayers> playerZones;
+		playerZones.reserve(playerCount);
+		for (std::size_t i = 0; i < playerCount; i++) {
+			Rectf cullingRect = _assignedViewports[i]->_view->GetCullingRect();
+
+			bool found = false;
+			for (std::size_t j = 0; j < playerZones.size(); j++) {
+				if (playerZones[j].Overlaps(cullingRect)) {
+					playerZones[j].Union(cullingRect);
+					found = true;
+					break;
+				}
+			}
+
+			if (!found) {
+				playerZones.push_back(std::move(cullingRect));
+			}
+		}
+
+		float effectiveIntensity = (PreferencesCache::Particles == ParticleQuality::Low ? _weatherIntensity * 0.5f : (float)_weatherIntensity);
+		std::int32_t weatherIntensity = std::max<std::int32_t>((std::int32_t)(effectiveIntensity * timeMult), 1);
+
+		bool isRain = ((_weatherType & ~WeatherType::OutdoorsOnly) == WeatherType::Rain);
+		auto* res = _commonResources->FindAnimation(isRain ? Rain : Snow);
+		if (res == nullptr) {
+			return;
+		}
+
+		auto& resBase = res->Base;
+		Vector2i texSize = resBase->TextureDiffuse->GetSize();
+		// The weather sprite is loaded indexed now, so the debris must recolor through its palette offset (-1 = baked)
+		std::int32_t paletteOffset = (((resBase->Flags & GenericGraphicResourceFlags::Indexed) == GenericGraphicResourceFlags::Indexed) ? (std::int32_t)res->PaletteOffset : -1);
+
+		for (auto& zone : playerZones) {
+			for (std::int32_t i = 0; i < weatherIntensity; i++) {
+				// Weather respawns every frame while its particles live for about three seconds, so it settles at
+				// a few hundred live particles - on the consoles that is the whole debris budget, and a death
+				// burst (the effect that actually matters) would find nothing left. Give it its own smaller share.
+				if (TileMap::MaxWeatherDebrisCount > 0 && _tileMap->GetDebrisCount() >= TileMap::MaxWeatherDebrisCount) {
+					return;
+				}
+
+				TileMap::DebrisFlags debrisFlags;
+				if ((_weatherType & WeatherType::OutdoorsOnly) == WeatherType::OutdoorsOnly) {
+					debrisFlags = TileMap::DebrisFlags::Disappear;
+				} else {
+					debrisFlags = (Random().FastFloat() > 0.7f
+						? TileMap::DebrisFlags::None
+						: TileMap::DebrisFlags::Disappear);
+				}
+
+				Vector2f debrisPos = Vector2f(zone.X + Random().FastFloat(zone.W * -1.0f, zone.W * 2.0f),
+					zone.Y + Random().NextFloat(zone.H * -1.0f, zone.H * 2.0f));
+
+				float scale = Random().FastFloat(0.4f, 1.1f);
+
+				std::uint32_t curAnimFrame = res->FrameOffset + Random().Next(0, res->FrameCount);
+				Recti frameRect = resBase->GetFrameRect(curAnimFrame);
+				Vector2i frameOffset = resBase->GetFrameOffset(curAnimFrame);
+
+				TileMap::DestructibleDebris debris = { };
+				debris.Pos = debrisPos;
+				debris.Depth = MainPlaneZ - 100 + (std::uint16_t)(200 * scale);
+				// Sized by the frame's own area rather than the logical cell: with trimmed frames the two
+				// differ per frame, and stretching a trimmed frame over the whole cell visibly distorts it
+				debris.Size = Vector2f((float)frameRect.W, (float)frameRect.H);
+				debris.FrameOffset = Vector2f(frameOffset.X + (frameRect.W - resBase->FrameDimensions.X) * 0.5f,
+					frameOffset.Y + (frameRect.H - resBase->FrameDimensions.Y) * 0.5f);
+
+				if (isRain) {
+					float speedX = Random().FastFloat(2.2f, 2.7f) * scale;
+					float speedY = Random().FastFloat(7.6f, 8.6f) * scale;
+					debris.Speed = Vector2f(speedX, speedY);
+					debris.Acceleration = Vector2f(0.0f, 0.0f);
+					debris.Angle = atan2f(speedY, speedX);
+					debris.AngleSpeed = 0.0f;
+				} else {
+					float speedX = Random().FastFloat(-1.6f, -1.2f) * scale;
+					float speedY = Random().FastFloat(3.0f, 4.0f) * scale;
+					float accel = Random().FastFloat(-0.008f, 0.008f) * scale;
+					debris.Speed = Vector2f(speedX, speedY);
+					debris.Acceleration = Vector2f(accel, -std::abs(accel));
+					debris.Angle = Random().FastFloat(0.0f, fTwoPi);
+					debris.AngleSpeed = speedX * 0.02f;
+				}
+
+				debris.Scale = scale;
+				debris.ScaleSpeed = 0.0f;
+				debris.Alpha = 1.0f;
+				debris.AlphaSpeed = 0.0f;
+
+				debris.Time = 180.0f;
+
+				debris.TexScaleX = (float(frameRect.W) / float(texSize.X));
+				debris.TexBiasX = (float(frameRect.X) / float(texSize.X));
+				debris.TexScaleY = (float(frameRect.H) / float(texSize.Y));
+				debris.TexBiasY = (float(frameRect.Y) / float(texSize.Y));
+
+				debris.DiffuseTexture = resBase->TextureDiffuse.get();
+				debris.PaletteOffset = paletteOffset;
+				debris.Flags = debrisFlags;
+
+				_tileMap->CreateDebris(debris);
+			}
+		}
+	}
+
+	void LevelHandler::ResolveCollisions(float timeMult)
+	{
+		ZoneScopedC(0x4876AF);
+
+		auto it = _actors.begin();
+		while (it != _actors.end()) {
+			Actors::ActorBase* actor = it->get();
+			if (actor->GetState(Actors::ActorState::IsDestroyed)) {
+				BeforeActorDestroyed(actor);
+				if (actor->_collisionProxyID != Collisions::NullNode) {
+					_collisions.DestroyProxy(actor->_collisionProxyID);
+					actor->_collisionProxyID = Collisions::NullNode;
+				}
+				it = _actors.eraseUnordered(it);
+				continue;
+			}
+			
+			if (actor->GetState(Actors::ActorState::IsDirty) && actor->_collisionProxyID != Collisions::NullNode) {
+				actor->UpdateAABB();
+
+				// The proxy has to cover the path the actor took, not just where it ended up. The tree only
+				// extends a proxy *forwards* (it predicts the next step from the speed), so a small object the
+				// actor passed over during this frame ends up behind the proxy and the pair is never reported
+				// to UpdatePairs() at all - no amount of testing in OnPairAdded() can recover it then. Stretching
+				// the box back over the path only widens the candidate set; both the pair handler and
+				// FindCollisionActorsByAABB() still decide with a precise test. A warp or any other forced
+				// relocation is not a path and resets it (see Actors::ActorBase::ResetPathTracking()), so the
+				// box stays as small as the actor's own movement.
+				AABBf sweptAABB = actor->AABB;
+				Vector2f delta = actor->_pos - actor->_frameStartPos;
+				if (delta.X > 0.0f) {
+					sweptAABB.L -= delta.X;
+				} else {
+					sweptAABB.R -= delta.X;
+				}
+				if (delta.Y > 0.0f) {
+					sweptAABB.T -= delta.Y;
+				} else {
+					sweptAABB.B -= delta.Y;
+				}
+
+				_collisions.MoveProxy(actor->_collisionProxyID, sweptAABB, actor->_speed * timeMult);
+				actor->SetState(Actors::ActorState::IsDirty, false);
+			}
+			++it;
+		}
+
+		struct UpdatePairsHelper {
+			bool Deflect;
+
+			// Extended: the deflect-projectiles game mode, ahead of both actors' own handlers - some projectiles
+			// destroy themselves on touching a player in theirs. `true` when the pair is dealt with.
+			static bool HandleDeflectPair(Actors::ActorBase* a, Actors::ActorBase* b) {
+				auto* e = runtime_cast<Actors::Enemies::EnemyBase>(b);
+				if (e == nullptr) {
+					return false;
+				}
+				if (auto* player = runtime_cast<Actors::Player>(a)) {
+					if (e->GetDeflectedBy() != nullptr) {
+						// A knocked-back projectile passes players by
+						return true;
+					}
+					if (e->IsDeflectable() && player->CanDeflect()) {
+						e->Deflect(player);
+						return true;
+					}
+					return false;
+				}
+				auto* d = runtime_cast<Actors::Enemies::EnemyBase>(a);
+				if (d != nullptr && d->GetDeflectedBy() != nullptr && e->GetDeflectedBy() == nullptr) {
+					// It hits the first enemy it meets (an invulnerable one, another projectile included, is passed)
+					if (!e->IsInvulnerable()) {
+						e->DecreaseHealth(DeflectDamage, d->GetDeflectedBy());
+						d->DecreaseHealth(INT32_MAX);
+					}
+					return true;
+				}
+				return false;
+			}
+
+			void OnPairAdded(void* proxyA, void* proxyB) {
+				Actors::ActorBase* actorA = (Actors::ActorBase*)proxyA;
+				Actors::ActorBase* actorB = (Actors::ActorBase*)proxyB;
+				if (((actorA->GetState() | actorB->GetState()) & (Actors::ActorState::CollideWithOtherActors | Actors::ActorState::IsDestroyed)) != Actors::ActorState::CollideWithOtherActors) {
+					return;
+				}
+
+				// The swept tests catch the pair that a fast object skipped over between two frames, which
+				// the plain overlap test at the end positions cannot see (a spring or another small object
+				// is easy to jump clean over at a low frame rate)
+				// Extended: the deflect-projectiles mode goes by the hitboxes alone - a projectile's flame is mostly
+				// see-through, so the per-pixel test can let one pass right through the enemy it hits
+				if (Deflect && actorA->AABBInner.Overlaps(actorB->AABBInner) &&
+					(HandleDeflectPair(actorA, actorB) || HandleDeflectPair(actorB, actorA))) {
+					return;
+				}
+
+				if (actorA->IsCollidingWith(actorB) || actorA->HasCrossedOver(actorB) || actorB->HasCrossedOver(actorA)) {
+					if (!actorA->OnHandleCollision(actorB)) {
+						actorB->OnHandleCollision(actorA);
+					}
+				}
+			}
+		};
+		UpdatePairsHelper helper{(_gameModes & PreferencesCache::GameModeDeflectProjectiles) != 0};
+		_collisions.UpdatePairs(&helper);
+	}
+
+	void LevelHandler::AssignViewport(Actors::Player* player)
+	{
+		_assignedViewports.push_back(std::make_unique<Rendering::PlayerViewport>(this, player));
+
+#if defined(WITH_AUDIO)
+		for (auto& current : _playingSounds) {
+			if (auto* currentForSplitscreen = runtime_cast<AudioBufferPlayerForSplitscreen>(current.get())) {
+				currentForSplitscreen->updateViewports(_assignedViewports);
+			}
+		}
+#endif
+	}
+
+	void LevelHandler::UnassignViewport(Actors::Player* player)
+	{
+		bool success = false;
+		for (std::size_t i = 0; i < _assignedViewports.size(); i++) {
+			if (_assignedViewports[i]->_targetActor == player) {
+				_assignedViewports.eraseUnordered(i);
+				success = true;
+				break;
+			}
+		}
+		
+#if defined(WITH_AUDIO)
+		if (success) {
+			for (auto& current : _playingSounds) {
+				if (auto* currentForSplitscreen = runtime_cast<AudioBufferPlayerForSplitscreen>(current.get())) {
+					currentForSplitscreen->updateViewports(_assignedViewports);
+				}
+			}
+		}
+#endif
+	}
+
+	void LevelHandler::CommitViewports()
+	{
+		Viewport::GetChain().clear();
+		Vector2i res = theApplication().GetResolution();
+		OnInitializeViewport(res.X, res.Y);
+	}
+
+	Rendering::UpscaleRenderPassWithClipping& LevelHandler::GetActiveOverlayPass()
+	{
+		// When the scene is supersampled, the HUD and in-game menu live in a separate native-resolution overlay pass;
+		// otherwise they are drawn into the scene pass as usual
+		return (_hudOverlayActive ? _hudUpscalePass : _upscalePass);
+	}
+
+	SceneNode* LevelHandler::GetHudParentNode()
+	{
+		return GetActiveOverlayPass().GetNode();
+	}
+
+	void LevelHandler::InitializeCamera(Rendering::PlayerViewport& viewport)
+	{
+		if (viewport._targetActor == nullptr) {
+			return;
+		}
+
+		viewport._viewBounds = _viewBoundsTarget;
+
+		// The position to focus on
+		Vector2f focusPos = viewport._targetActor->_pos;
+		Vector2i halfView = viewport._view->GetSize() / 2;
+
+		// Clamp camera position to level bounds
+		if (viewport._viewBounds.W > halfView.X * 2) {
+			viewport._cameraPos.X = std::round(std::clamp(focusPos.X, viewport._viewBounds.X + halfView.X, viewport._viewBounds.X + viewport._viewBounds.W - halfView.X));
+		} else {
+			viewport._cameraPos.X = std::round(viewport._viewBounds.X + viewport._viewBounds.W * 0.5f);
+		}
+		if (viewport._viewBounds.H > halfView.Y * 2) {
+			viewport._cameraPos.Y = std::round(std::clamp(focusPos.Y, viewport._viewBounds.Y + halfView.Y, viewport._viewBounds.Y + viewport._viewBounds.H - halfView.Y));
+		} else {
+			viewport._cameraPos.Y = std::round(viewport._viewBounds.Y + viewport._viewBounds.H * 0.5f);
+		}
+
+		viewport._cameraLastPos = viewport._cameraPos;
+		viewport._camera->SetView(viewport._cameraPos, 0.0f, 1.0f);
+	}
+
+	Vector2f LevelHandler::GetCameraPos(Actors::Player* player) const
+	{
+		for (auto& viewport : _assignedViewports) {
+			if (viewport->_targetActor == player) {
+				return viewport->_cameraPos;
+			}
+		}
+		return {};
+	}
+
+	void LevelHandler::LimitCameraView(Actors::Player* player, Vector2f playerPos, std::int32_t left, std::int32_t width)
+	{
+		_levelBounds.X = left;
+		if (width > 0.0f) {
+			_levelBounds.W = width;
+		} else {
+			_levelBounds.W = _tileMap->GetLevelBounds().X - left;
+		}
+
+		Rectf bounds = _levelBounds.As<float>();
+		if (left == 0 && width == 0) {
+			for (auto& viewport : _assignedViewports) {
+				viewport->_viewBounds = bounds;
+			}
+			_viewBoundsTarget = bounds;
+		} else {
+			Rendering::PlayerViewport* currentViewport = nullptr;
+			float maxViewWidth = 0.0f;
+			for (auto& viewport : _assignedViewports) {
+				auto size = viewport->GetViewportSize();
+				if (maxViewWidth < size.X) {
+					maxViewWidth = (float)size.X;
+				}
+				if (viewport->_targetActor == player) {
+					currentViewport = viewport.get();
+				}
+			}
+
+			if (bounds.W < maxViewWidth) {
+				bounds.X -= (maxViewWidth - bounds.W);
+				bounds.W = maxViewWidth;
+			}
+
+			if (_viewBoundsTarget != bounds) {
+				_viewBoundsTarget = bounds;
+
+				if (currentViewport != nullptr) {
+					float limit = currentViewport->_cameraPos.X - (maxViewWidth * 0.6f);
+					if (currentViewport->_viewBounds.X < limit) {
+						currentViewport->_viewBounds.W += (currentViewport->_viewBounds.X - limit);
+						currentViewport->_viewBounds.X = limit;
+					}
+				}
+
+				// Warp all other distant players to this player
+				for (auto& viewport : _assignedViewports) {
+					if (viewport->_targetActor != player) {
+						float limit = viewport->_cameraPos.X - (maxViewWidth * 0.6f);
+						if (viewport->_viewBounds.X < limit) {
+							viewport->_viewBounds.W += (viewport->_viewBounds.X - limit);
+							viewport->_viewBounds.X = limit;
+						}
+
+						auto pos = viewport->_targetActor->_pos;
+						if ((pos.X < bounds.X || pos.X >= bounds.X + bounds.W) && (pos - playerPos).Length() > 100.0f) {
+							if (auto* otherPlayer = runtime_cast<Actors::Player>(viewport->_targetActor)) {
+								otherPlayer->WarpToPosition(playerPos, WarpFlags::SkipWarpIn);
+								if (currentViewport != nullptr) {
+									viewport->_ambientLight = currentViewport->_ambientLight;
+									viewport->_ambientLightTarget = currentViewport->_ambientLightTarget;
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	void LevelHandler::OverrideCameraView(Actors::Player* player, float x, float y, bool topLeft, bool instant)
+	{
+		for (auto& viewport : _assignedViewports) {
+			if (viewport->_targetActor == player) {
+				viewport->OverrideCamera(x, y, topLeft, instant);
+			}
+		}
+	}
+
+	void LevelHandler::ShakeCameraView(Actors::Player* player, float duration)
+	{
+		for (auto& viewport : _assignedViewports) {
+			if (viewport->_targetActor == player) {
+				viewport->ShakeCameraView(duration);
+			}
+		}
+
+		PlayerExecuteRumble(player, "Shake"_s);
+	}
+
+	void LevelHandler::ShakeCameraViewNear(Vector2f pos, float duration)
+	{
+		constexpr float MaxDistance = 800.0f;
+
+		for (auto& viewport : _assignedViewports) {
+			if ((viewport->_targetActor->_pos - pos).Length() <= MaxDistance) {
+				viewport->ShakeCameraView(duration);
+
+				if (auto* player = runtime_cast<Actors::Player>(viewport->_targetActor)) {
+					PlayerExecuteRumble(player, "Shake"_s);
+				}
+			}
+		}
+	}
+
+	bool LevelHandler::GetTrigger(std::uint8_t triggerId)
+	{
+		return _tileMap->GetTrigger(triggerId);
+	}
+
+	void LevelHandler::SetTrigger(std::uint8_t triggerId, bool newState)
+	{
+		_tileMap->SetTrigger(triggerId, newState);
+	}
+
+	void LevelHandler::SetWeather(WeatherType type, std::uint8_t intensity)
+	{
+		_weatherType = type;
+		_weatherIntensity = intensity;
+	}
+
+	bool LevelHandler::BeginPlayMusic(StringView path, bool setDefault, bool forceReload)
+	{
+		bool result = false;
+
+#if defined(WITH_AUDIO)
+		if (_sugarRushMusic != nullptr) {
+			_sugarRushMusic->stop();
+		}
+
+		if (!forceReload && _musicCurrentPath == path) {
+			// Music is already playing or is paused
+			if (_music != nullptr) {
+				_music->play();
+			}
+			if (setDefault) {
+				_musicDefaultPath = path;
+			}
+			return false;
+		}
+
+		if (_music != nullptr) {
+			_music->stop();
+		}
+
+		if (!path.empty()) {
+			_music = ContentResolver::Get().GetMusic(path);
+			if (_music != nullptr) {
+				_music->setLooping(true);
+				_music->setGain(PreferencesCache::MasterVolume * PreferencesCache::MusicVolume);
+				_music->setSourceRelative(true);
+				_music->play();
+				result = true;
+			}
+		} else {
+			_music = nullptr;
+		}
+
+		_musicCurrentPath = path;
+		if (setDefault) {
+			_musicDefaultPath = path;
+		}
+#endif
+
+		return result;
+	}
+
+	// Extended: test hooks, off unless the environment variables are set.
+	//   JAZZ2_INPUT=FILE  lines "FROM TO action[,action...]" (frames counted from level start,
+	//                     inclusive); the actions are added to player 1's input.
+	//                     Actions: left right up down buttstomp fire jump run weapon (a line starting with # is a comment);
+	//                     "@ FRAME X Y" moves player 1 to (X, Y) pixels at that frame;
+	//                     "+ FRAME WEAPON COUNT [UPGRADE]" gives player 1 ammo (AddAmmo) and an upgrade at that frame
+	//   JAZZ2_TRACE=FILE  one line per frame: frame, R random state, [B boss health/max], P player pos/health, then per enemy
+	//                     S|E (script object / built-in) pos and health
+	//   JAZZ2_GOD=1       player 1 cannot be hurt
+	//   JAZZ2_FRAMES=N    quit after frame N
+	//   (with JAZZ2_TRACE, a level change ends the run: that frame's line gets " L NEXT_LEVEL EXIT_TYPE")
+	//   JAZZ2_LEVELS=N    instead follow up to N level changes (not to the menu or a ':' target); frames, input spans,
+	//                     warps and gives count on across levels, and JAZZ2_FRAMES is the total
+	namespace
+	{
+		struct TestInputSpan { std::int32_t From, To; std::uint64_t Actions; };
+		struct TestWarp { std::int32_t Frame; float X, Y; };
+		struct TestGive { std::int32_t Frame, Weapon, Count, Upgrade; };
+
+		struct TestHarness
+		{
+			bool Loaded = false;
+			SmallVector<TestInputSpan, 0> Spans;
+			SmallVector<TestWarp, 0> Warps;
+			SmallVector<TestGive, 0> Gives;
+			FILE* Trace = nullptr;
+			bool God = false;
+			std::int32_t QuitAtFrame = 0;
+			String LevelChange;
+			std::int32_t FollowLevels = 0;
+			// the frames run before the current level (JAZZ2_LEVELS); a change is pending while Following
+			std::int32_t FrameBase = 0;
+			bool Following = false;
+
+			void Load()
+			{
+				Loaded = true;
+				if (const char* path = std::getenv("JAZZ2_INPUT")) {
+					if (FILE* f = std::fopen(path, "r")) {
+						char line[256], acts[200];
+						while (std::fgets(line, sizeof(line), f)) {
+							TestWarp warp{};
+							if (line[0] == '@') {
+								if (std::sscanf(line + 1, "%d %f %f", &warp.Frame, &warp.X, &warp.Y) == 3) Warps.push_back(warp);
+								continue;
+							}
+							if (line[0] == '+') {
+								TestGive give{};
+								std::int32_t n = std::sscanf(line + 1, "%d %d %d %d", &give.Frame, &give.Weapon, &give.Count, &give.Upgrade);
+								if (n >= 3) Gives.push_back(give);
+								continue;
+							}
+							TestInputSpan span{};
+							if (line[0] == '#' || std::sscanf(line, "%d %d %199s", &span.From, &span.To, acts) != 3) continue;
+							for (char* t = std::strtok(acts, ","); t != nullptr; t = std::strtok(nullptr, ",")) {
+								// "pad_ACTION": pressed on a gamepad (the bit 32 up as well), for the weapon wheel
+								bool pad = (std::strncmp(t, "pad_", 4) == 0);
+								if (pad) t += 4;
+								static const struct { const char* Name; PlayerAction Action; } names[] = {
+									{ "left", PlayerAction::Left }, { "right", PlayerAction::Right }, { "up", PlayerAction::Up },
+									{ "down", PlayerAction::Down }, { "fire", PlayerAction::Fire }, { "jump", PlayerAction::Jump },
+									{ "run", PlayerAction::Run }, { "weapon", PlayerAction::ChangeWeapon },
+									{ "buttstomp", PlayerAction::Buttstomp }, { "menu", PlayerAction::Menu }
+								};
+								// "switch0".."switch9": the weapon keys (SwitchToBlaster..SwitchToThunderbolt)
+								if (std::strncmp(t, "switch", 6) == 0 && t[6] >= '0' && t[6] <= '9' && t[7] == '\0') {
+									span.Actions |= (1ull << ((std::int32_t)PlayerAction::SwitchToBlaster + (t[6] - '0')));
+								}
+								for (auto& n : names) {
+									if (std::strcmp(t, n.Name) == 0) {
+										span.Actions |= (1ull << (std::int32_t)n.Action);
+										if (pad) span.Actions |= (1ull << (32 + (std::int32_t)n.Action));
+									}
+								}
+							}
+							Spans.push_back(span);
+						}
+						std::fclose(f);
+					} else {
+						LOGE("JAZZ2_INPUT: cannot open \"{}\"", path);
+					}
+				}
+				God = (std::getenv("JAZZ2_GOD") != nullptr);
+				if (const char* frames = std::getenv("JAZZ2_FRAMES")) {
+					QuitAtFrame = std::atoi(frames);
+				}
+				if (const char* levels = std::getenv("JAZZ2_LEVELS")) {
+					FollowLevels = std::atoi(levels);
+				}
+				if (const char* path = std::getenv("JAZZ2_TRACE")) {
+					Trace = std::fopen(path, "w");
+				}
+			}
+
+			std::uint64_t ActionsAt(std::int32_t frame) const
+			{
+				std::uint64_t r = 0;
+				for (auto& s : Spans) {
+					if (frame >= s.From && frame <= s.To) r |= s.Actions;
+				}
+				return r;
+			}
+		};
+
+		TestHarness& GetTestHarness()
+		{
+			static TestHarness h;
+			if (!h.Loaded) h.Load();
+			return h;
+		}
+
+		std::int32_t TestLevelStartFrame()
+		{
+			auto& h = GetTestHarness();
+			h.Following = false;
+			return h.FrameBase;
+		}
+
+		bool TraceTestLevelChange(const LevelInitialization& levelInit)
+		{
+			auto& h = GetTestHarness();
+			if (h.Trace == nullptr) return false;
+			char exitType[8];
+			std::snprintf(exitType, sizeof(exitType), " %d", (std::int32_t)levelInit.LastExitType);
+			if (h.Following) {
+				// the change is already on its way
+				return true;
+			}
+			h.LevelChange = (levelInit.LevelName.empty() ? "-"_s : StringView(levelInit.LevelName)) + StringView(exitType);
+			if (h.FollowLevels > 0 && !levelInit.LevelName.empty() && !levelInit.LevelName.contains(':')) {
+				h.FollowLevels--;
+				h.Following = true;
+				return false;
+			}
+			return true;
+		}
+	}
+
+	void LevelHandler::TraceTestFrame()
+	{
+		auto& h = GetTestHarness();
+		if (h.Trace == nullptr) return;
+		std::fprintf(h.Trace, "%d R %08x", _testFrame, (std::uint32_t)(Random().GetState() >> 32));
+		std::int32_t bossHealth, bossMaxHealth;
+		if (_activeBoss != nullptr) {
+			GetActiveBossHealth(bossHealth, bossMaxHealth);
+			std::fprintf(h.Trace, " B %d %d", _activeBoss->GetHealth(), _activeBoss->GetMaxHealth());
+			if (_testFrame % 60 == 0) {
+				auto& box = _activeBoss->AABBInner;
+				std::fprintf(h.Trace, " box %.0f %.0f %.0f %.0f", box.L, box.T, box.R, box.B);
+			}
+		}
+		for (auto* p : _players) {
+			Vector2f pos = p->GetPos();
+			std::fprintf(h.Trace, " P %.2f %.2f %d", pos.X, pos.Y, p->GetHealth());
+		}
+		// JAZZ2_TRACE_BITS: the players' state bit for bit, for the Rust port's lockstep check
+		static const bool traceBits = (std::getenv("JAZZ2_TRACE_BITS") != nullptr);
+		if (traceBits) {
+			auto bits = [](float v) { std::uint32_t u; std::memcpy(&u, &v, 4); return u; };
+			for (auto* p : _players) {
+				std::fprintf(h.Trace, " p %08x %08x %08x %08x %08x %08x %08x %x %x %x", bits(p->_pos.X), bits(p->_pos.Y),
+					bits(p->_speed.X), bits(p->_speed.Y), bits(p->_externalForce.X), bits(p->_externalForce.Y),
+					bits(p->_internalForceY), (std::uint32_t)p->_state,
+					p->_currentAnimation != nullptr ? (std::uint32_t)p->_currentAnimation->State : 0xFFFFFFFFu,
+					p->_currentTransition != nullptr ? (std::uint32_t)p->_currentTransition->State : 0xFFFFFFFFu);
+				// the inventory: score, lives, food, gems, weapon, its ammo, the upgrades of the blaster, invulnerability
+				std::fprintf(h.Trace, " i %d %d %d %d,%d,%d,%d %d %x %x %08x c %08x %08x", p->_score, p->_lives, p->_inventory.FoodEaten,
+					p->_inventory.Gems[0], p->_inventory.Gems[1], p->_inventory.Gems[2], p->_inventory.Gems[3],
+					(std::int32_t)p->_currentWeapon, p->_inventory.WeaponAmmo[(std::int32_t)p->_currentWeapon],
+					p->_inventory.WeaponUpgrades[0], bits(p->_invulnerableTime), bits(p->_checkpointPos.X), bits(p->_checkpointPos.Y));
+				// the camera (headless: only moved by WarpCameraToTarget) and the view size, which scripts read
+				Vector2f cam = GetCameraPos(p);
+				std::fprintf(h.Trace, " v %08x %08x %d %d", bits(cam.X), bits(cam.Y), _viewSize.X, _viewSize.Y);
+			}
+			std::fprintf(h.Trace, " n %d w %08x", (std::int32_t)_actors.size(), bits(_waterLevel));
+		}
+		for (auto& a : _actors) {
+			if (auto* e = runtime_cast<Actors::Enemies::EnemyBase>(a.get())) {
+				Vector2f pos = e->GetPos();
+				// S = a script object (JJ2+ jjOBJ), E = a built-in enemy
+#if defined(WITH_ANGELSCRIPT)
+				bool isScript = Scripting::LevelScriptLoader::IsScriptObject(a.get());
+#else
+				bool isScript = false;
+#endif
+				std::fprintf(h.Trace, " %c %.2f %.2f %d", isScript ? 'S' : 'E', pos.X, pos.Y, e->GetHealth());
+				if (_testFrame == 1 && !isScript) {
+					std::fprintf(h.Trace, "(%s)", e->_metadata != nullptr ? e->_metadata->Path.data() : "-");
+				}
+			}
+		}
+		if (!h.LevelChange.empty()) {
+			std::fprintf(h.Trace, " L %s", h.LevelChange.data());
+		}
+		std::fputc('\n', h.Trace);
+		std::fflush(h.Trace);
+	}
+
+	void LevelHandler::QuitTestIfDone()
+	{
+		auto& h = GetTestHarness();
+		if (h.Following && !h.LevelChange.empty()) {
+			// JAZZ2_LEVELS: the next level goes on counting from here
+			h.FrameBase = _testFrame;
+			h.LevelChange = {};
+		}
+		if ((h.QuitAtFrame > 0 && _testFrame >= h.QuitAtFrame) || !h.LevelChange.empty()) {
+			theApplication().Quit();
+		}
+	}
+
+	void LevelHandler::UpdatePressedActions()
+	{
+		ZoneScopedC(0x4876AF);
+
+		auto& input = theApplication().GetInputManager();
+
+		const JoyMappedState* joyStates[ControlScheme::MaxConnectedGamepads];
+		std::int32_t joyStatesCount = 0;
+		for (std::int32_t i = 0; i < JoyMapping::MaxNumJoysticks && joyStatesCount < std::int32_t(arraySize(joyStates)); i++) {
+			if (input.isJoyMapped(i)) {
+				joyStates[joyStatesCount++] = &input.joyMappedState(i);
+			}
+		}
+
+		for (std::int32_t i = 0; i < ControlScheme::MaxSupportedPlayers; i++) {
+			auto& input = _playerInputs[i];
+			auto processedInput = ControlScheme::FetchProcessedInput(i,
+				_pressedKeys, ArrayView(joyStates, joyStatesCount), input.PressedActions,
+				_hud == nullptr || !_hud->IsWeaponWheelVisible(i));
+
+			input.PressedActionsLast = input.PressedActions;
+			input.PressedActions = processedInput.PressedActions;
+			input.RequiredMovement = processedInput.Movement;
+		}
+
+		// Also apply overriden actions (by touch controls)
+		{
+			auto& input = _playerInputs[0];
+			input.PressedActions |= _overrideActions;
+			// Extended: scripted test input
+			input.PressedActions |= GetTestHarness().ActionsAt(_testFrame);
+			// Extended: "@ FRAME X Y" lines of JAZZ2_INPUT move player 1 (tests)
+			for (auto& w : GetTestHarness().Warps) {
+				if (w.Frame == _testFrame && IsLocalSession() && !_players.empty()) {
+					_players[0]->WarpToPosition(Vector2f(w.X, w.Y), WarpFlags::Fast);
+				}
+			}
+			// Extended: "+ FRAME WEAPON COUNT [UPGRADE]" lines of JAZZ2_INPUT give player 1 ammo (tests)
+			for (auto& g : GetTestHarness().Gives) {
+				if (g.Frame == _testFrame && IsLocalSession() && !_players.empty()) {
+					_players[0]->AddAmmo((WeaponType)g.Weapon, (std::int16_t)g.Count);
+					if (g.Upgrade != 0) {
+						_players[0]->AddWeaponUpgrade((WeaponType)g.Weapon, (std::uint8_t)g.Upgrade);
+					}
+				}
+			}
+			// Extended: JAZZ2_GOD=1 keeps player 1 invulnerable (tests)
+			if (GetTestHarness().God && IsLocalSession() && !_players.empty()) {
+				_players[0]->SetInvulnerability(10.0f, Actors::Player::InvulnerableType::Transient);
+			}
+
+			// overrideMovement is non-zero when a floating joystick is active - use it directly
+			if (_overrideMovement.X != 0.0f || _overrideMovement.Y != 0.0f) {
+				input.RequiredMovement = _overrideMovement;
+			} else {
+				// Fallback: derive movement from D-pad override actions
+				std::uint64_t overrideActions = _overrideActions | GetTestHarness().ActionsAt(_testFrame);
+				if ((overrideActions & (1 << (std::int32_t)PlayerAction::Right)) != 0) {
+					input.RequiredMovement.X = 1.0f;
+				} else if ((overrideActions & (1 << (std::int32_t)PlayerAction::Left)) != 0) {
+					input.RequiredMovement.X = -1.0f;
+				}
+				if ((overrideActions & (1 << (std::int32_t)PlayerAction::Down)) != 0) {
+					input.RequiredMovement.Y = 1.0f;
+				} else if ((overrideActions & (1 << (std::int32_t)PlayerAction::Up)) != 0) {
+					input.RequiredMovement.Y = -1.0f;
+				}
+			}
+		}
+	}
+
+	void LevelHandler::UpdateRichPresence()
+	{
+#if (defined(DEATH_TARGET_WINDOWS) && !defined(DEATH_TARGET_WINDOWS_RT)) || defined(DEATH_TARGET_UNIX)
+		if (!PreferencesCache::EnableDiscordIntegration || !UI::DiscordRpcClient::Get().IsSupported()) {
+			return;
+		}
+
+		auto p = _levelName.partition('/');
+
+		UI::DiscordRpcClient::RichPresence richPresence;
+		if (p[0] == "prince"_s) {
+			if (p[2] == "01_castle1"_s || p[2] == "02_castle1n"_s) {
+				richPresence.LargeImage = "level-prince-01"_s;
+			} else if (p[2] == "03_carrot1"_s || p[2] == "04_carrot1n"_s) {
+				richPresence.LargeImage = "level-prince-02"_s;
+			} else if (p[2] == "05_labrat1"_s || p[2] == "06_labrat2"_s || p[2] == "bonus_labrat3"_s) {
+				richPresence.LargeImage = "level-prince-03"_s;
+			}
+		} else if (p[0] == "rescue"_s) {
+			if (p[2] == "01_colon1"_s || p[2] == "02_colon2"_s) {
+				richPresence.LargeImage = "level-rescue-01"_s;
+			} else if (p[2] == "03_psych1"_s || p[2] == "04_psych2"_s || p[2] == "bonus_psych3"_s) {
+				richPresence.LargeImage = "level-rescue-02"_s;
+			} else if (p[2] == "05_beach"_s || p[2] == "06_beach2"_s) {
+				richPresence.LargeImage = "level-rescue-03"_s;
+			}
+		} else if (p[0] == "flash"_s) {
+			if (p[2] == "01_diam1"_s || p[2] == "02_diam3"_s) {
+				richPresence.LargeImage = "level-flash-01"_s;
+			} else if (p[2] == "03_tube1"_s || p[2] == "04_tube2"_s || p[2] == "bonus_tube3"_s) {
+				richPresence.LargeImage = "level-flash-02"_s;
+			} else if (p[2] == "05_medivo1"_s || p[2] == "06_medivo2"_s || p[2] == "bonus_garglair"_s) {
+				richPresence.LargeImage = "level-flash-03"_s;
+			}
+		} else if (p[0] == "monk"_s) {
+			if (p[2] == "01_jung1"_s || p[2] == "02_jung2"_s) {
+				richPresence.LargeImage = "level-monk-01"_s;
+			} else if (p[2] == "03_hell"_s || p[2] == "04_hell2"_s) {
+				richPresence.LargeImage = "level-monk-02"_s;
+			} else if (p[2] == "05_damn"_s || p[2] == "06_damn2"_s) {
+				richPresence.LargeImage = "level-monk-03"_s;
+			}
+		} else if (p[0] == "secretf"_s) {
+			if (p[2] == "01_easter1"_s || p[2] == "02_easter2"_s || p[2] == "03_easter3"_s) {
+				richPresence.LargeImage = "level-secretf-01"_s;
+			} else if (p[2] == "04_haunted1"_s || p[2] == "05_haunted2"_s || p[2] == "06_haunted3"_s) {
+				richPresence.LargeImage = "level-secretf-02"_s;
+			} else if (p[2] == "07_town1"_s || p[2] == "08_town2"_s || p[2] == "09_town3"_s) {
+				richPresence.LargeImage = "level-secretf-03"_s;
+			}
+		} else if (p[0] == "xmas98"_s || p[0] == "xmas99"_s) {
+			richPresence.LargeImage = "level-xmas"_s;
+		} else if (p[0] == "share"_s) {
+			richPresence.LargeImage = "level-share"_s;
+		}
+
+		if (richPresence.LargeImage.empty()) {
+			richPresence.Details = "Playing"_s;
+			richPresence.LargeImage = "main-transparent"_s;
+
+			if (!_players.empty())
+				switch (_players[0]->GetPlayerType()) {
+					default:
+					case PlayerType::Jazz: richPresence.SmallImage = "playing-jazz"_s; break;
+					case PlayerType::Spaz: richPresence.SmallImage = "playing-spaz"_s; break;
+					case PlayerType::Lori: richPresence.SmallImage = "playing-lori"_s; break;
+				}
+		} else {
+			richPresence.Details = "Playing episode"_s;
+		}
+
+		if (!_players.empty()) {
+			switch (_players[0]->GetPlayerType()) {
+				default:
+				case PlayerType::Jazz: richPresence.Details += " as Jazz"_s; break;
+				case PlayerType::Spaz: richPresence.Details += " as Spaz"_s; break;
+				case PlayerType::Lori: richPresence.Details += " as Lori"_s; break;
+			}
+		}
+
+		UI::DiscordRpcClient::Get().SetRichPresence(richPresence);
+#endif
+	}
+
+	void LevelHandler::InitializeRumbleEffects()
+	{
+#if defined(NCINE_HAS_GAMEPAD_RUMBLE)
+		if (auto* breakTile = RegisterRumbleEffect("BreakTile"_s)) {
+			breakTile->AddToTimeline(10, 1.0f, 0.0f);
+		}
+
+		if (auto* hurt = RegisterRumbleEffect("Hurt"_s)) {
+			hurt->AddToTimeline(4, 0.15f, 0.0f);
+			hurt->AddToTimeline(8, 0.45f, 0.0f);
+			hurt->AddToTimeline(12, 0.15f, 0.0f);
+		}
+
+		if (auto* die = RegisterRumbleEffect("Die"_s)) {
+			die->AddToTimeline(4, 0.9f, 0.3f);
+			die->AddToTimeline(8, 0.3f, 0.9f);
+			die->AddToTimeline(12, 0.0f, 0.9f);
+		}
+
+		if (auto* land = RegisterRumbleEffect("Land"_s)) {
+			land->AddToTimeline(4, 0.0f, 0.525f);
+		}
+
+		if (auto* spring = RegisterRumbleEffect("Spring"_s)) {
+			spring->AddToTimeline(10, 0.0f, 0.8f);
+		}
+
+		if (auto* fire = RegisterRumbleEffect("Fire"_s)) {
+			fire->AddToTimeline(4, 0.0f, 0.0f, 0.0f, 0.3f);
+		}
+
+		if (auto* fireWeak = RegisterRumbleEffect("FireWeak"_s)) {
+			fireWeak->AddToTimeline(16, 0.0f, 0.0f, 0.0f, 0.04f);
+		}
+
+		if (auto* warp = RegisterRumbleEffect("Warp"_s)) {
+			warp->AddToTimeline(2, 0.0f, 0.0f, 0.02f, 0.01f);
+			warp->AddToTimeline(6, 0.3f, 0.0f, 0.04f, 0.02f);
+			warp->AddToTimeline(10, 0.2f, 0.0f, 0.08f, 0.02f);
+			warp->AddToTimeline(13, 0.1f, 0.0f, 0.04f, 0.04f);
+			warp->AddToTimeline(16, 0.0f, 0.0f, 0.02f, 0.08f);
+			warp->AddToTimeline(20, 0.0f, 0.0f, 0.0f, 0.04f);
+			warp->AddToTimeline(22, 0.0f, 0.0f, 0.0f, 0.02f);
+		}
+
+		if (auto* shake = RegisterRumbleEffect("Shake"_s)) {
+			shake->AddToTimeline(20, 1.0f, 1.0f);
+			shake->AddToTimeline(20, 0.6f, 0.6f);
+			shake->AddToTimeline(30, 0.2f, 0.2f);
+			shake->AddToTimeline(40, 0.2f, 0.0f);
+		}
+#endif
+	}
+
+	RumbleDescription* LevelHandler::RegisterRumbleEffect(StringView name)
+	{
+#if defined(NCINE_HAS_GAMEPAD_RUMBLE)
+		auto it = _rumbleEffects.emplace(name, std::make_shared<RumbleDescription>());
+		return (it.second ? it.first->second.get() : nullptr);
+#else
+		return nullptr;
+#endif
+	}
+
+	void LevelHandler::PauseGame()
+	{
+		// Show in-game pause menu
+		_pauseMenu = std::make_shared<UI::Menu::InGameMenu>(this);
+		if (IsPausable()) {
+			// Prevent updating of all level objects
+			_rootNode->setUpdateEnabled(false);
+#if defined(NCINE_HAS_GAMEPAD_RUMBLE)
+			_rumble.CancelAllEffects();
+#endif
+		}
+
+#if defined(WITH_AUDIO)
+		// Use low-pass filter on music and pause all SFX
+		if (_music != nullptr) {
+			_music->setLowPass(0.1f);
+		}
+		if (IsPausable()) {
+			for (auto& sound : _playingSounds) {
+				if (sound->isPlaying()) {
+					sound->pause();
+				}
+			}
+			// If Sugar Rush music is playing, pause it and play normal music instead
+			if (_sugarRushMusic != nullptr && _music != nullptr) {
+				_music->play();
+			}
+		}
+#endif
+	}
+
+	void LevelHandler::ResumeGame()
+	{
+		// Resume all level objects
+		_rootNode->setUpdateEnabled(true);
+		// Hide in-game pause menu
+		_pauseMenu = nullptr;
+
+#if defined(WITH_AUDIO)
+		// If Sugar Rush music was playing, resume it and pause normal music again
+		if (_sugarRushMusic != nullptr && _music != nullptr) {
+			_music->pause();
+		}
+		// Resume all SFX
+		for (auto& sound : _playingSounds) {
+			if (sound->isPaused()) {
+				sound->play();
+			}
+		}
+		if (_music != nullptr) {
+			_music->setLowPass(1.0f);
+		}
+#endif
+
+		// Mark Menu button as already pressed to avoid some issues
+		for (auto& input : _playerInputs) {
+			input.PressedActions |= (1ull << (std::int32_t)PlayerAction::Menu);
+			input.PressedActionsLast |= (1ull << (std::int32_t)PlayerAction::Menu);
+		}
+	}
+
+	void LevelHandler::ShowConsole()
+	{
+		_console->Show();
+	}
+
+	void LevelHandler::HideConsole()
+	{
+		_console->Hide();
+	}
+
+	bool LevelHandler::TryInvokeCheat(StringView line)
+	{
+		if (!ApplyCheat(line, {})) {
+			return false;
+		}
+
+		_console->WriteLine(UI::MessageLevel::Echo, line);
+		if (IsCheatingAllowed(nullptr) && !_players.empty()) {
+			_cheatsUsed = true;
+			ApplyCheat(line, _players);
+		} else {
+			_console->WriteLine(UI::MessageLevel::Error, _("Cheats are not allowed in current context"));
+		}
+		return true;
+	}
+
+	bool LevelHandler::ApplyCheat(StringView line, ArrayView<Actors::Player* const> targets)
+	{
+		struct CheatCommand {
+			StringView Command;
+			StringView Alias;
+			void (LevelHandler::*Handler)(ArrayView<Actors::Player* const> targets);
+		};
+
+		static const CheatCommand CheatCommands[] = {
+			{ "jjkill"_s, "jjk"_s, &LevelHandler::CheatKill },
+			{ "jjgod"_s, {}, &LevelHandler::CheatGod },
+			{ "jjnext"_s, {}, &LevelHandler::CheatNext },
+			{ "jjguns"_s, "jjammo"_s, &LevelHandler::CheatGuns },
+			{ "jjrush"_s, {}, &LevelHandler::CheatRush },
+			{ "jjgems"_s, {}, &LevelHandler::CheatGems },
+			{ "jjbird"_s, {}, &LevelHandler::CheatBird },
+			{ "jjlife"_s, {}, &LevelHandler::CheatLife },
+			{ "jjpower"_s, {}, &LevelHandler::CheatPower },
+			{ "jjcoins"_s, {}, &LevelHandler::CheatCoins },
+			{ "jjmorph"_s, {}, &LevelHandler::CheatMorph },
+			{ "jjshield"_s, {}, &LevelHandler::CheatShield },
+			{ "jjfly"_s, {}, &LevelHandler::CheatFly },
+		};
+
+		for (const auto& cheat : CheatCommands) {
+			if (line == cheat.Command || (!cheat.Alias.empty() && line == cheat.Alias)) {
+				if (!targets.empty()) {
+					(this->*cheat.Handler)(targets);
+				}
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	void LevelHandler::CheatKill(ArrayView<Actors::Player* const> targets)
+	{
+		for (auto* player : targets) {
+			player->TakeDamage(INT32_MAX, 0.0f, true);
+		}
+	}
+
+	void LevelHandler::CheatGod(ArrayView<Actors::Player* const> targets)
+	{
+		for (auto* player : targets) {
+			player->GrantInvulnerability(36000.0f, Actors::Player::InvulnerableType::Shielded);
+		}
+	}
+
+	void LevelHandler::CheatNext(ArrayView<Actors::Player* const> targets)
+	{
+		// The invoking player acts as the initiator, so in multiplayer the active game mode can decide what
+		// reaching the level exit means for them
+		BeginLevelChange(targets[0], ExitType::Warp | ExitType::FastTransition);
+	}
+
+	void LevelHandler::CheatGuns(ArrayView<Actors::Player* const> targets)
+	{
+		for (auto* player : targets) {
+			for (std::int32_t i = 0; i < (std::int32_t)WeaponType::Count; i++) {
+				player->AddAmmo((WeaponType)i, 99);
+			}
+		}
+	}
+
+	void LevelHandler::CheatRush(ArrayView<Actors::Player* const> targets)
+	{
+		for (auto* player : targets) {
+			player->ActivateSugarRush(1300.0f);
+		}
+	}
+
+	void LevelHandler::CheatGems(ArrayView<Actors::Player* const> targets)
+	{
+		for (auto* player : targets) {
+			player->AddGems(0, 5);
+		}
+	}
+
+	void LevelHandler::CheatBird(ArrayView<Actors::Player* const> targets)
+	{
+		for (auto* player : targets) {
+			player->SpawnBird(0, player->GetPos());
+		}
+	}
+
+	void LevelHandler::CheatLife(ArrayView<Actors::Player* const> targets)
+	{
+		for (auto* player : targets) {
+			player->AddLives(5);
+		}
+	}
+
+	void LevelHandler::CheatPower(ArrayView<Actors::Player* const> targets)
+	{
+		for (auto* player : targets) {
+			for (std::int32_t i = 0; i < (std::int32_t)WeaponType::Count; i++) {
+				player->AddWeaponUpgrade((WeaponType)i, 0x01);
+			}
+		}
+	}
+
+	void LevelHandler::CheatCoins(ArrayView<Actors::Player* const> targets)
+	{
+		// Coins are synchronized automatically
+		targets[0]->AddCoins(5);
+	}
+
+	void LevelHandler::CheatMorph(ArrayView<Actors::Player* const> targets)
+	{
+		PlayerType newType;
+		switch (targets[0]->GetPlayerType()) {
+			case PlayerType::Jazz: newType = PlayerType::Spaz; break;
+			case PlayerType::Spaz: newType = PlayerType::Lori; break;
+			default: newType = PlayerType::Jazz; break;
+		}
+
+		if (!targets[0]->MorphTo(newType)) {
+			targets[0]->MorphTo(PlayerType::Jazz);
+		}
+	}
+
+	void LevelHandler::CheatShield(ArrayView<Actors::Player* const> targets)
+	{
+		for (auto* player : targets) {
+			ShieldType shieldType = (ShieldType)(((std::int32_t)player->GetActiveShield() + 1) % (std::int32_t)ShieldType::Count);
+			player->SetShield(shieldType, 40.0f * FrameTimer::FramesPerSecond);
+		}
+	}
+
+
+	void LevelHandler::CheatFly(ArrayView<Actors::Player* const> targets)
+	{
+		for (auto* player : targets) {
+			PlayerType playerType = player->GetPlayerType();
+			if (playerType != PlayerType::Jazz &&
+				playerType != PlayerType::Spaz &&
+				playerType != PlayerType::Lori) {
+				continue;
+			}
+
+			if (player->IsInWater()) {
+				player->EnableFlyCheat(false);
+				continue;
+			}
+
+			Actors::Player::Modifier nextModifier;
+			switch (player->GetModifier()) {
+				case Actors::Player::Modifier::None:    nextModifier = Actors::Player::Modifier::Copter;   break;
+				case Actors::Player::Modifier::Copter:  nextModifier = Actors::Player::Modifier::Airboard; break;
+				default:                                nextModifier = Actors::Player::Modifier::None;     break;
+			}
+			if (nextModifier == Actors::Player::Modifier::Copter) {
+				player->EnableFlyCheat(true);
+			}
+			player->SetModifier(nextModifier);
+		}
+	}
+
+#if defined(WITH_IMGUI)
+	ImVec2 LevelHandler::WorldPosToScreenSpace(Vector2f pos, const Rendering::PlayerViewport& viewport)
+	{
+		Rectf bounds = viewport.GetBounds();
+		Vector2i originalSize = viewport._view->GetSize();
+		Vector2f upscaledSize = _upscalePass.GetTargetSize();
+		Vector2f halfView = bounds.Center();
+		return ImVec2(
+			(pos.X - viewport._cameraPos.X + halfView.X) * upscaledSize.X / originalSize.X,
+			(pos.Y - viewport._cameraPos.Y + halfView.Y) * upscaledSize.Y / originalSize.Y
+		);
+	}
+#endif
+
+	LevelHandler::PlayerInput::PlayerInput()
+		: PressedActions(0), PressedActionsLast(0), Frozen(false)
+	{
+	}
+}

@@ -1,0 +1,10 @@
+[package]
+name = "jj1to2"
+version = "0.5.0"
+license = "GPL-3.0-only"
+edition = "2021"
+description = "Convert Jazz Jackrabbit 1 levels to Jazz Jackrabbit 2 (.j2l/.j2t/.j2e)"
+
+[dependencies]
+flate2 = "1"
+crc32fast = "1"

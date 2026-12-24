@@ -1,0 +1,5 @@
+# Extra mask for bonus-stage logic comparisons (JAZZ_MASK_EXTRA), on top of
+# tests/logic_mask.txt. Derived from bonus 4/6/20: original vs port, and the
+# original at 20 vs 45 ns/insn.
+c552-c942/10  # object-type animation counters (16-byte records at C54Ch, +6): advanced by gE200 in seg3:13a4; which type gets the first tick before the first bonus frame depends on timing, in the original too
+2ca0-2e9f     # visible-object list (8-byte entries) rebuilt each frame by seg3:13a4; entries past the current count keep stale values from earlier frames

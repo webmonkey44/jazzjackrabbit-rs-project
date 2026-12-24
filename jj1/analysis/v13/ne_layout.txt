@@ -1,0 +1,35 @@
+{'ne': '0xe3e', 'entry_tab': '0xf03', 'entry_len': '0x4', 'flags': '0x30a', 'autodata': '0xb', 'heap': '0x0', 'stack': '0x0', 'csip': '0x10002', 'sssp': '0xc4000', 'seg_tab': '0xe7e', 'res_tab': '0xede', 'resname_tab': '0xee2', 'modref_tab': '0xeea', 'impname_tab': '0xef0', 'nonres_tab': '0xf07', 'align': '0x8'}
+modules ['KERNEL', 'KERNEL', 'RTM']
+seg  1 foff=001000 flen=03ffd min=03ffd flags=1d10 CODE relocs=482 {(3, 1): 14, (3, 0): 464, (2, 0): 4}
+seg  2 foff=006000 flen=079d0 min=079d0 flags=1d10 CODE relocs=722 {(3, 0): 722}
+seg  3 foff=00f100 flen=0550c min=0550c flags=1d10 CODE relocs=207 {(3, 0): 207}
+seg  4 foff=014d00 flen=03f82 min=03f82 flags=1d10 CODE relocs=262 {(3, 0): 262}
+seg  5 foff=019500 flen=08fdf min=08fdf flags=0d50 CODE relocs=353 {(3, 0): 337, (2, 0): 16}
+seg  6 foff=023000 flen=03d2f min=03d2f flags=0d50 CODE relocs=181 {(3, 0): 177, (2, 0): 4}
+seg  7 foff=027300 flen=03cbb min=03cbb flags=1d10 CODE relocs=344 {(3, 0): 339, (2, 0): 5}
+seg  8 foff=02bb00 flen=06ccc min=06ccc flags=1d10 CODE relocs=242 {(3, 0): 242}
+seg  9 foff=033000 flen=03d9a min=03d9a flags=1d10 CODE relocs=176 {(3, 0): 160, (3, 1): 15, (2, 0): 1}
+seg 10 foff=037400 flen=01be7 min=01be7 flags=0d40 CODE relocs=21 {(2, 0): 9, (5, 1): 8, (3, 1): 4}
+seg 11 foff=039100 flen=01678 min=0f70c flags=0d41 DATA relocs=1 {(3, 0): 1}
+seg 12 foff=000000 flen=00000 min=04000 flags=0c41 DATA relocs=0 {}
+import ('KERNEL', 'ord', 114) 4
+import ('KERNEL', 'ord', 132) 4
+import ('KERNEL', 'ord', 15) 1
+import ('KERNEL', 'ord', 17) 1
+import ('KERNEL', 'ord', 171) 3
+import ('KERNEL', 'ord', 174) 1
+import ('KERNEL', 'ord', 175) 1
+import ('KERNEL', 'ord', 176) 4
+import ('KERNEL', 'ord', 177) 1
+import ('KERNEL', 'ord', 18) 1
+import ('KERNEL', 'ord', 181) 1
+import ('KERNEL', 'ord', 182) 1
+import ('KERNEL', 'ord', 184) 5
+import ('KERNEL', 'ord', 185) 5
+import ('KERNEL', 'ord', 19) 1
+import ('KERNEL', 'ord', 193) 1
+import ('KERNEL', 'ord', 21) 1
+import ('KERNEL', 'ord', 91) 1
+import ('RTM', 'ord', 21) 2
+import ('RTM', 'ord', 5) 1
+import ('RTM', 'ord', 6) 1

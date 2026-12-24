@@ -1,0 +1,14 @@
+# Workspace: src/shared (code both sides use), src/baseline (the emulator:
+# runs the original JAZZ.EXE, the reference everything is verified against)
+# and src/final (the Rust game; links baseline only while the port is still
+# verified against the original in the same process).
+[workspace]
+members = ["src/shared", "src/baseline", "src/final"]
+exclude = ["jj2"]
+resolver = "3"
+
+[profile.release]
+debug = 1
+codegen-units = 1
+lto = "thin"
+panic = "abort"

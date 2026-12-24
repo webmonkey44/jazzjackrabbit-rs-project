@@ -1,0 +1,71 @@
+#pragma once
+
+#if defined(WITH_MULTIPLAYER) || defined(DOXYGEN_GENERATING_OUTPUT)
+
+#include "MpPlayer.h"
+
+using namespace Jazz2::Multiplayer;
+
+namespace Jazz2::Actors::Multiplayer
+{
+	/**
+		@brief Player on the server in online session
+		
+		Server-side base for a player simulated on the host, adding server-authoritative behavior on top of @ref
+		MpPlayer. It handles damage, lives and morphing as the authority, and player-vs-player collisions (keeping
+		overlapping players apart and applying bump impulses).
+	*/
+	class PlayerOnServer : public MpPlayer
+	{
+		DEATH_RUNTIME_OBJECT(MpPlayer);
+
+		friend class Jazz2::Multiplayer::MpLevelHandler;
+
+	public:
+		/** @brief Creates a new instance */
+		PlayerOnServer();
+
+		bool OnHandleCollision(ActorBase* other) override;
+		bool CanCauseDamage(ActorBase* collider) override;
+		bool TakeDamage(std::int32_t amount, float pushForce = 0.0f, bool ignoreInvulnerable = false) override;
+		bool AddLives(std::int32_t count) override;
+		bool MorphTo(PlayerType type) override;
+		bool SetShield(ShieldType shieldType, float timeLeft) override;
+		bool IncreaseShieldTime(float timeLeft) override;
+		void DecreaseShieldTime(float time) override;
+		/** @brief Extended: hurt by a blast of @p attacker (a script's `jjOBJ::blast()` or TNT), as a hit of their weapon
+		           would (the same team only with friendly fire); returns `true` if it took the hit */
+		bool HitByBlast(PlayerOnServer* attacker);
+		/** @brief Extended: lets go of the attackers dropped during the frame; call outside the scene update */
+		static void ReleaseDroppedAttackers();
+
+	protected:
+		/** @brief Actor that last attacked this player (cleared once @ref _lastAttackerTimeout elapses) */
+		std::shared_ptr<ActorBase> _lastAttacker;
+		/** @brief Remaining time before the last attacker reference is cleared */
+		float _lastAttackerTimeout;
+		/** @brief Whether the player can currently take damage */
+		bool _canTakeDamage;
+		/** @brief Whether the player has just warped (consumed once by the outgoing broadcast to flag interpolation reset) */
+		bool _justWarped;
+		/** @brief Remaining cooldown before this player can be bumped by another player again */
+		float _bumpCooldown;
+		/** @brief Whether player-vs-player collision dispatch has been enabled (done lazily after activation) */
+		bool _bumpInitialized;
+		/** @brief Encoded light block last broadcast for this player, so an unchanged one isn't resent */
+		SmallVector<std::uint8_t, 0> _lastRemotedLights;
+
+		void OnUpdate(float timeMult) override;
+		/** @brief Sets @ref _lastAttacker; the old one is let go at the end of the frame */
+		void SetLastAttacker(std::shared_ptr<ActorBase> attacker);
+
+		/** @brief Returns `true` if the player is currently performing a damaging move */
+		bool IsAttacking() const;
+
+	private:
+		/** @brief Minimum number of frames between knockback resyncs to clients (throttles network traffic only) */
+		static constexpr float BumpSyncIntervalFrames = 6.0f;
+	};
+}
+
+#endif

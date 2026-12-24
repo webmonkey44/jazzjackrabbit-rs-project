@@ -1,0 +1,9 @@
+[package]
+name = "lockstep"
+description = "Runs the C++ oracle headless and compares traces frame by frame"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+jazz2-core = { path = "../jazz2-core" }

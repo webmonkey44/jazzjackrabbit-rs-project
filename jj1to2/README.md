@@ -1,0 +1,222 @@
+# jj1to2
+
+Converts Jazz Jackrabbit 1 levels (v1.3 / Holiday Hare) to Jazz Jackrabbit 2
+files: `.j2l` levels, `.j2t` tilesets and `.j2e` episodes. The output works in
+JJ2 and in Jazz² Resurrection.
+
+The JJ1 formats are read the way the game's own loaders read them. See the
+jazz14Sdl decompile: seg1:1370 LoadLevel, seg1:19C9 LoadTileset and seg6:225B
+the RLE reader.
+
+## Usage
+
+    jj1to2 convert JJ1_DIR OUT_DIR --jj2 JJ2_DIR [--prefix jj1]
+    jj1to2 census JJ1_DIR     object classes / behaviours used
+    jj1to2 info JJ1_DIR       level headers
+
+- Output names are `<prefix>wWWlN.j2l/.j2t` and `<prefix>epNN.j2e`.
+- With `--jj2`, the converter refuses to write a name that the JJ2 folder
+  already uses.
+- Each JJ1 release needs its own prefix so the sets can be installed side by
+  side. For example, `jj1` for JazzHH and `jj1x` for the jj95 Christmas
+  levels, whose worlds 50/51 differ from JazzHH's.
+- Copy the outputs into the JJ2 (or Resurrection Source/) folder. The
+  episodes then appear in the episode list.
+
+## What is converted
+
+- The 256×64 tile map, with flagged-cell tile variants.
+- Tiles and masks, 1:1, with JJ1 tile t as JJ2 tile t+1.
+- The palette. JJ1 colours go into entries 96..245, and entries 0..95 and
+  246..255 keep JJ2's sprite colours.
+- The raster sky gradient, as a parallax layer.
+- Start position, pickups, ammo, gems, checkpoints, warps, exit and secret
+  level links.
+- The next-level chains, written as episodes, with JJ1's own names (JAZZ.EXE) and episode pictures
+  (MENU.000). The pictures are in JJ2 menu colours, plus a true-colour trailer that Extended uses.
+- Level titles as JJ1 shows them, from PLANET.www: "Diamondus Level 1", "Medivo Secret Level",
+  "Boss Level: Turtle Terror".
+- Each level's song (.psm), copied next to the level.
+- Enemies, in JJ2+ only. Each level gets a `.j2as` script and a `.j2a`
+  with its 128 JJ1 animations (plus animation 128: every raw sprite, for
+  the parts drawn straight from the sprite list). The shared `<prefix>engine.asc` is a
+  translation of JJ1's actor code: it keeps the original 42-byte actor
+  record, so it can be checked against the jazz14Sdl decompile line by
+  line. Behaviours translated so far: 0, 1, 2, 3, 4, 6 (path), 7 (chain
+  along a path), 8 (aiming shooter, seg9:0A48), 11 (fall), 12, 13 (climb), 15, 16, 20, 21/25 (in front),
+  26, 27 (floater), 28 (sagging bridge), 29/30 (turning / swinging
+  chain), 31 (loop), 32 (pendulum), 33, 34, 35, 36, 39 (falling
+  block), 53 (swimmer), 57 (lurker). Others animate in place.
+  Platforms (class 6) carry the player as JJ1 does: the stand test of
+  seg5:369D, the motion of seg8:63BF and the pixel-by-pixel ride of
+  seg5:876F (`jj1Player`, called from each level's `onPlayer`); unlike
+  JJ1, the player can jump off (the test applies only while not moving
+  up). SineMul/CosMul use the game's own sine table.
+  Jazz² Resurrection does not load custom animation sets from scripts,
+  so there the JJ2 stand-in enemies placed in the map stay.
+- Water (level types 3..7, 0Bh): the level's water line, moving towards
+  its target and bobbing by SineMul(0Fh, tick * 8) as in seg5:0292,
+  through `jjSetWaterLevel`. JJ1's darkened rows below the line are left
+  to JJ2's own water look. On death the water goes back to its start
+  height (E17Eh).
+- Water-level pickups (class 1Fh, in LEVEL0/1.014 and .038): no JJ2 event;
+  the script spawns, animates and draws them, and touching one while the
+  level has water sets the water's target (363Ch) to the pickup's height.
+  Not as JJ1: a pickup is not used up. It is hidden while the water is at
+  its height and back once another pickup or a death moved the water. In
+  JJ1, Dreempipes 2's drain pickup can be taken from the hidden bottom pipe
+  after the shaft's pickups, leaving a dry shaft and a softlock.
+  The touch is a rectangle test (the original tests the sprite), and the
+  sound is JJ2's weapon pick-up. Without the script (Jazz2 Resurrection)
+  they are not there.
+- Palette parallax (level type 8): JJ1 shows an 8 x 8 block of colours
+  80h..BFh through pixels of those colours, moving at 3/4 of the camera's
+  speed by rewriting the palette each frame (seg6:0002). The pixels'
+  colours encode their map position (80h + (y & 7) * 8 + (x & 7)), so the
+  converter makes them transparent and puts the 8 x 8 block, tiled, in
+  layer 8 at speed 0.75. Layer 5, at the main layer's speed, keeps the sky
+  colour (7Fh) behind the tiles' clear pixels.
+- Enemy and water-pickup sounds (JJ2+ script): each level names 32
+  sound slots (sample names at DS:E4B2, playback rates at DS:DD6C), and a
+  template's byte 15h is the slot played when its object is killed
+  (seg5:369D, seg9:1442) or picked up. The converter reads the samples
+  from the episode's SOUNDS.00e (the episode starting world 0, 3, 6, 9,
+  12, 15, 30, 33, 36 or 50, followed along the level links; a negative
+  directory offset is in SOUNDS.000), drops the 80-byte header some
+  carry, and writes each (episode, name, rate) once as an 8-bit .wav
+  (`<prefix>s<e>_<name>_<rate>.wav`). The script loads them with
+  jjSampleLoad over JJ2's intro sounds (INTRO_BLOW and the 31 after it)
+  and plays them at the object.
+- Ripple overlays (behaviours 42 / 43; class 7 in LEVEL0/1.004): the
+  original copies screen rows from above into a 32 x 16 block, recoloured
+  into colours 20h / 30h. A script cannot read the screen, so the script
+  draws a translucent 32 x 16 block of colour 28h / 38h in its place.
+
+- Enemy shots (JJ2+ script): the level's 32 weapon records (DE4Ch) go
+  into the script. Enemies with a shooting animation fire every obj[0Dh]
+  frames (seg8:3D69), through FireWeapon (seg9:0D72): its modes, facing
+  rules and gravity shots. The 16 bullets move as seg9:1442 moves
+  enemy bullets, hurt the player, and burst at walls into the weapon's
+  effect animation with its sound. Two approximations: the hit test is the
+  sprites' boxes (the original tests pixels), and mode-4 drift uses
+  JJ2's player speed. Kind 4 projectiles spawn their actor.
+  `tools/ascheck` compile-checks the generated scripts against the
+  JJ2+ API (see below).
+
+- Palette cycles (JJ2+ script), as seg6:0002 PaletteEffects: the 70h..7Eh
+  cycles of every level (8 steps every second frame, seg1:371C's tables:
+  4, 8 and 3 colours), their underwater twins F0h..FEh while the water
+  line is in view, and the rotating 32-colour bands of types 8 (C0h),
+  9 (A0h, C0h; 80h placed by the camera) and 10 (80h, A0h, C0h). Every
+  cycled colour a level uses gets a JJ2 palette entry of its own, and the
+  script rewrites those entries through jjPalette. The formulas were
+  checked against the decompile's working palette (5CF8h) in a type 8, 9
+  and 10 level. Type 11's darkening by depth touches colours 80h..EFh,
+  which no type 11 level's tiles use, so there is nothing to convert.
+
+- Bosses (JJ2+ script): class 8 objects are script enemies (stand-in
+  turtle, made the JJ2 boss so its energy bar shows). Behaviours 41, 44,
+  46, 48, 49, 52, 59, 60, 61, 62 and 63 are translated from seg8, with the
+  actors they spawn (seg9:01C2 / seg8:2DA0) and the falling debris
+  (seg9:045C). A hit flashes the boss. The last hit starts the dying
+  sequence (seg8:3D69): 7Eh page frames of blinking, sparks and falling,
+  then the boss's sound and the level's end (jjNxt in place of the score
+  screen). Boss 48's hits only clear its guard while it still carries
+  things. Approximations: no screen shake (JJ2's camera follows the
+  player); the pulls of 46 and 62 move the player a pixel a frame; the
+  machine boss (60) ends with the generic dying sequence, not its own;
+  spawned actors keep their template in obj[14h] (the original puts the
+  slot number there). The behaviours only spawned children use are in
+  too: 47 (roller), 50 (bouncing shell), 51 (the egg boss 48 carries:
+  falls, hatches, follows and then circles the boss) and 58 (bubble);
+  42/43 (a special draw mode) draw normally. Behaviours 51 and 58 spread
+  their copies by slot number; the JJ2 object number stands in for it.
+  Played in Jazz² Resurrection Extended with scripted input: all nine
+  bosses show the boss bar and take hits; w20 and w39 were beaten to the
+  level's end.
+- Score items become JJ2 food from a table of 14 food events (JJ2's
+  event numbers between the foods hold other objects: 0x97 is the Queen
+  boss).
+- Springs (object classes 1Dh and 2Bh, 879 in JazzHH) become JJ2
+  red/green/blue springs by the height of the JJ1 bounce (template byte 8
+  is the impulse; the rise is 2 * sum(min(i, 12) + 1) px). The script runs
+  the JJ1 springs: it pushes the player to the JJ1 height, holding the
+  push for rises above what jjPLAYER.spring() gives (630 px). Class 1Dh
+  springs with byte 1Bh = 1 go after one use. Plain Resurrection, without
+  the script, drops floating springs to the ground.
+- Jump pickups (class 5, 96 in JazzHH; they were gems) are run by the
+  script on a silver-coin stand-in: score, sound and jjPLAYER.jumpStrength
+  one stronger until the player dies, as JJ1's ApplyPickup.
+- Harmless objects (class 7, about 1300 in JazzHH; they were left out)
+  are run by the script on a moth stand-in: drawn and moving as in JJ1,
+  neither hurting nor shootable. Those with hit points below 0 are left
+  out: JJ1 counts them as touching and clears them at once.
+- Template byte 14h is set to the template's number, as JJ1's level init
+  does (the file's byte is stale in some levels).
+- Platforms (class 6, about 280 in JazzHH; they were not placed) are run
+  and ridden by the script on a moth stand-in. Those with hit points can
+  be shot.
+- The hurt-blink pickup (class 1, 140; left out before) is run by the
+  script on a silver coin: score, sound, and the blink (E204h) for obj[16h]
+  seconds as a negative jjPLAYER.invincibility, with obj[15h] played as
+  the warning at 2 and 1 seconds left.
+- Shields (class 33, 40; they were airboards, and class 36, 28; they were
+  blaster power-ups): boxes to shoot, on a silver coin. A shot box gives
+  its shield at once, as JJ1 counts its hit points of 9Dh as touching.
+  The two-ball shield takes one hit, the four-ball one four; while not
+  blinking an enemy touched loses a hit point a frame, does not hurt and
+  takes a ball when it dies; enemy shots take a ball and start the blink
+  (seg9:0056). The balls turn on JJ1's circle table (DS:05D8) with the
+  animations the level header names (E454h, E20Eh). Left out: the bird
+  goes before the shields in JJ1, after them here; JJ2's own hurts
+  (spikes) skip the shields; the balls ignore the push back (E46Ch).
+- Airboard pickups (class 35) are JJ2 airboards; class 38 takes the
+  airboard away (the script; JJ1's falling board is not drawn).
+- Cells that hurt (map value 7Eh, 1648 in JazzHH; they did nothing): the
+  script tests them as seg5:4AF6 does, four points of the player against
+  the hazard cells, and hurts through the shields. It runs even where the
+  JJ1 animations did not load. Cells of value 7Ah (3420), which the player
+  rises through (3618h / 3642h), are JJ2's one-way event, except under
+  a wall: a JJ2 player that rises into the tile there stops inside it
+  and is stuck (LEVEL0.003).
+- The player starts where JJ1 puts him (E184h = x * 32, E188h = y * 32 +
+  2 of the start cell; JJ2 places him 12 pixels left and 20 higher), so a
+  start under a hazard does not hurt. JJ1's E188h is JJ2's yPos less 10
+  (measured at rest in both games; it was taken as 13h before).
+- Class 0 objects without hit points are collected for their score
+  (seg5:369D's default): food. Every object class in JazzHH and Holiday
+  Hare '95 is now converted.
+- Currents (seg5:5d30): cells of behaviour 25h / 26h (tubes, 1775 in
+  JazzHH), class 20h (wind, 1422) and class 1Ch (belts, 255) push the
+  player by template bytes 8 (x) and 16h / 17h (y). They were front
+  tiles only, and 20h / 1Ch cells were food. Forced speeds (byte 18h)
+  are JJ2 tubes at JJ1's speeds (x at most 10, up 13, down 9 pixels a
+  frame; 6 up with jump held is not done), without the axis that points
+  into a solid cell (JJ1 pushes the rider into the pipe wall to no
+  effect and he falls on; a JJ2 tube holds him). Class 1Ch are belts, class 20h wind.
+  Rising class 20h cells are left out: JJ2's float-up pins the player
+  at the top of the column and JJ1's way out there is often too low for
+  him (LEVEL0.003 lost half its area with it). The pipe ways out of LEVEL0.001 / LEVEL1.001 work again.
+  JJ1's steering against wind (seg5:7B9E) is JJ2's own.
+- Touches (pickups, springs) are seg4:3beb's sprite test: the frame at
+  its offsets and its linked parts against the player's box, 6 columns
+  from E186h + 1 and 34 pixels from E188h (measured; it was 8 x 20h from
+  E186h). Level init's sprite FEh (8 x 20h, no pixels) is the frame of
+  invisible springs (class 1Dh, behaviour 1Ah); it was 1 x 1, so the
+  spring under LEVEL1.001's first pipe never threw.
+
+## Not yet converted
+
+- The bosses' fine details (see Bosses above).
+- The knock-off when a rising platform pushes the player into a ceiling
+  is approximated (a push back and 0Dh pixels down; no stun or sound).
+- Other sounds the actor code plays itself (for example behaviour 34's
+  leap) and the player's sounds (JJ2's own play instead).
+
+`tools/ascheck/`: a compile-only checker for the level scripts. `gen.py`
+turns Jazz2 Resurrection's LevelScriptLoader.cpp into `api.cpp` (the
+JJ2+ API registered against dummies); build it with `check.cpp`, the
+AngelScript SDK and its add-ons, then `ascheck OUT/*.j2as`.
+
+`tools/render.py LEVEL.j2l OUT.png X Y W H` renders a converted level from the
+files alone, as a check.

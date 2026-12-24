@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Jazz Jackrabbit
+Comment=Jazz Jackrabbit 1 (v1.3), Rust port (needs your own game files)
+Exec=jazzsdl
+Icon=jazz
+Categories=Game;ActionGame;
+Terminal=true

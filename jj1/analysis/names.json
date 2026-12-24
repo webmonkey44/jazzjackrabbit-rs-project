@@ -1,0 +1,10 @@
+{
+ "seg10_058a": "IOResult", "seg10_0e3d": "StrLoad", "seg10_0e57": "StrStore", "seg10_0ebc": "StrConcat",
+ "seg10_0f59": "CharToStr", "seg10_1b9c": "Move", "seg10_1bc0": "FillChar", "seg10_1bd4": "UpCase",
+ "seg10_0271": "Halt", "seg10_0c88": "ParamStr", "seg10_0cd7": "ParamCount", "seg10_1adf": "Val",
+ "seg10_0f2e": "StrCompare", "seg10_0e7b": "Copy", "seg10_0fe5": "Delete",
+ "seg4_329d": "PanelUpdate", "seg5_6828": "PlayLevel", "seg2_13dc": "GameLoop", "seg2_75d9": "MainMenu?",
+ "seg1_3ebc": "TimerISR",
+ "g_0x1640": "InOutRes", "g_0xe18c": "Score/10", "g_0xe18e": "Score/10.hi", "g_0x3e48": "TickDown70", "g_0x3e4a": "LevelTimeSec",
+ "g_0x164a": "SegA000", "g_0x1648": "Seg0040", "g_0x1646": "AHIncr"
+}

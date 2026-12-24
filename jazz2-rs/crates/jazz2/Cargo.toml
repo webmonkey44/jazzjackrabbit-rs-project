@@ -1,0 +1,26 @@
+[package]
+name = "jazz2"
+description = "The windowed game: the ported logic drawn and played through SDL2"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "jazz2-rs"
+path = "src/main.rs"
+
+[dependencies]
+jazz2-core = { path = "../jazz2-core" }
+# Extended: the original JJ2 / JJ2+ network protocol (online play, std only)
+jj2net = { path = "../jj2net" }
+# Extended: Jazz² Resurrection's own protocol (the Rust game server, res_server.rs)
+resnet = { path = "../resnet" }
+enet = { path = "../enet" }
+# the JJ1 level converter (its own tree, ../../../jj1to2), built in
+jj1to2 = { path = "../../../jj1to2" }
+# the module music player (a port of libopenmpt's playback engine)
+modplay = { path = "../modplay" }
+# the config file's deflate (already a dependency of jazz2-core)
+miniz_oxide = "0.9"
+# SDL2 built from its bundled source and linked statically (as the JJ1 port in this repository ships it)
+sdl2 = { version = "0.39.0", features = ["bundled", "static-link"] }

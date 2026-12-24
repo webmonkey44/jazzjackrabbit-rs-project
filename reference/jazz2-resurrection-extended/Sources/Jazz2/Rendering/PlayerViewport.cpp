@@ -1,0 +1,367 @@
+﻿#include "PlayerViewport.h"
+#include "../PreferencesCache.h"
+#include "../Actors/Player.h"
+
+#include "../../nCine/tracy.h"
+#include "../../nCine/Base/Random.h"
+#include "../../nCine/Graphics/RenderQueue.h"
+
+namespace Jazz2::Rendering
+{
+	PlayerViewport::PlayerViewport(LevelHandler* levelHandler, Actors::ActorBase* targetActor)
+		: _levelHandler(levelHandler), _targetActor(targetActor),
+#if defined(RHI_CAP_POSTPROCESSING)
+			_downsamplePass(this), _blurPass1(this), _blurPass2(this), _blurPass3(this), _blurPass4(this),
+#endif
+			_cameraViewCenterY(0.0f), _shakeDuration(0.0f)
+	{
+		_ambientLight = levelHandler->_defaultAmbientLight;
+		_ambientLightTarget = _ambientLight.W;
+		_combineAmbient = _ambientLight;
+	}
+
+	bool PlayerViewport::Initialize(SceneNode* sceneNode, SceneNode* outputNode, Recti bounds, bool useHalfRes)
+	{
+		bool notInitialized = (_view == nullptr);
+
+		std::int32_t w = bounds.W;
+		std::int32_t h = bounds.H;
+
+		if (useHalfRes) {
+			w *= 2;
+			h *= 2;
+		}
+
+		if (notInitialized) {
+#if !defined(RHI_CAP_POSTPROCESSING)
+			// Direct tier (no shaders or no framebuffers): the scene is rasterized straight into the screen
+			// buffer via a textureless viewport (no intermediate FBO); the combine and rescale shader passes
+			// are skipped downstream. The viewport rect keeps the on-screen position so splitscreen players
+			// land in their own region (on the shader tier the position comes from the CombineRenderer quad
+			// instead), and the scissor clips sprites overhanging the region into a neighbouring player's view
+			_view = std::make_unique<Viewport>();
+			_view->SetViewportRect(bounds);
+			_view->SetScissorRect(bounds);
+			// The device clear of a screen pass covers the whole screen, which would wipe the other
+			// players' already-drawn regions in splitscreen; the screen buffer is cleared once per frame
+			// by the backend instead
+			_view->SetClearMode(Viewport::ClearMode::Never);
+#else
+			_viewTexture = std::make_unique<Texture>(nullptr, Texture::ColorTargetFormat, w, h);
+			_view = std::make_unique<Viewport>(_viewTexture.get(), Viewport::DepthStencilFormat::None);
+#endif
+
+			_camera = std::make_unique<Camera>();
+
+			_view->SetCamera(_camera.get());
+			_view->SetRootNode(sceneNode);
+		} else {
+#if !defined(RHI_CAP_POSTPROCESSING)
+			_view->SetViewportRect(bounds);
+			_view->SetScissorRect(bounds);
+#else
+			_view->RemoveAllTextures();
+			_viewTexture->Init(nullptr, Texture::ColorTargetFormat, w, h);
+			_view->SetTexture(_viewTexture.get());
+#endif
+		}
+
+		_camera->SetOrthoProjection(0.0f, (float)w, (float)h, 0.0f);
+
+#if defined(RHI_CAP_POSTPROCESSING)
+		_viewTexture->SetMagFiltering(SamplerFilter::Nearest);
+		_viewTexture->SetWrap(SamplerWrapping::ClampToEdge);
+
+#if defined(RHI_GL_PROFILE_ES2) || defined(DEATH_TARGET_EMSCRIPTEN)
+		// OpenGL|ES 2.0 cannot render into a two-channel texture (GL_RG8 is ES 3.0 and the profile's RG8
+		// substitute LUMINANCE_ALPHA is not color-renderable), so the lighting buffer is a full RGBA target
+		// there - the lighting shader writes all four channels and Combine only reads .r/.g either way.
+		// WebGL 2.0 substitutes RG8 the same way and for the same reason (it has no texture swizzle, see
+		// GLTextureFormat::Resolve()), so it inherits the substitution here as well
+		constexpr Texture::Format LightingBufferFormat = Texture::Format::RGBA8;
+#else
+		constexpr Texture::Format LightingBufferFormat = Texture::Format::RG8;
+#endif
+		if (notInitialized) {
+			_lightingRenderer = std::make_unique<LightingRenderer>(this);
+			_lightingBuffer = std::make_unique<Texture>(nullptr, LightingBufferFormat,
+				w * PreferencesCache::LightingResolutionPercent / 100, h * PreferencesCache::LightingResolutionPercent / 100);
+			_lightingView = std::make_unique<Viewport>(_lightingBuffer.get(), Viewport::DepthStencilFormat::None);
+			_lightingView->SetRootNode(_lightingRenderer.get());
+			_lightingView->SetCamera(_camera.get());
+		} else {
+			_lightingView->RemoveAllTextures();
+			_lightingBuffer->Init(nullptr, LightingBufferFormat,
+				w * PreferencesCache::LightingResolutionPercent / 100, h * PreferencesCache::LightingResolutionPercent / 100);
+			_lightingView->SetTexture(_lightingBuffer.get());
+		}
+
+		_lightingBuffer->SetMagFiltering(SamplerFilter::Nearest);
+		_lightingBuffer->SetWrap(SamplerWrapping::ClampToEdge);
+
+		if (PreferencesCache::BlurEffects) {
+			// The blur targets are sized to the displayed (logical) viewport size rather than the (possibly
+			// supersampled) texture size, so the blur strength - and the in-game bloom - stay consistent in splitscreen
+			// zoom-out. Otherwise the larger per-player texture makes the blur cover a smaller fraction of the view
+			_downsamplePass.Initialize(_viewTexture.get(), w / 2, h / 2, Vector2f(0.0f, 0.0f));
+			_blurPass1.Initialize(_downsamplePass.GetTarget(), bounds.W / 2, bounds.H / 2, Vector2f(1.0f, 0.0f));
+			_blurPass2.Initialize(_blurPass1.GetTarget(), bounds.W / 2, bounds.H / 2, Vector2f(0.0f, 1.0f));
+			_blurPass3.Initialize(_blurPass2.GetTarget(), bounds.W / 4, bounds.H / 4, Vector2f(1.0f, 0.0f));
+			_blurPass4.Initialize(_blurPass3.GetTarget(), bounds.W / 4, bounds.H / 4, Vector2f(0.0f, 1.0f));
+		} else {
+			_downsamplePass.Dispose();
+			_blurPass1.Dispose();
+			_blurPass2.Dispose();
+			_blurPass3.Dispose();
+			_blurPass4.Dispose();
+		}
+#endif
+		// On the direct tier no lighting render target exists at all: lighting is composited on the CPU by
+		// CombineRenderer (the former inert _lightingView stub is gone)
+
+		if (notInitialized) {
+			_combineRenderer = std::make_unique<CombineRenderer>(this);
+			_combineRenderer->setParent(outputNode);
+		}
+
+		_combineRenderer->Initialize(bounds.X, bounds.Y, bounds.W, bounds.H);
+
+		return notInitialized;
+	}
+
+	void PlayerViewport::Register()
+	{
+#if defined(RHI_CAP_POSTPROCESSING)
+		if (PreferencesCache::BlurEffects) {
+			_blurPass4.Register();
+			_blurPass3.Register();
+			_blurPass2.Register();
+			_blurPass1.Register();
+			_downsamplePass.Register();
+		}
+#endif
+
+		auto& chain = Viewport::GetChain();
+#if !defined(RHI_CAP_POSTPROCESSING)
+		// Direct tier: only the scene view exists (no lighting render target; the CPU lightmap composite
+		// runs inside the draw phase instead), rendering straight into the screen buffer
+		chain.push_back(_view.get());
+#else
+		chain.push_back(_lightingView.get());
+		chain.push_back(_view.get());
+#endif
+	}
+
+	Rectf PlayerViewport::GetBounds() const
+	{
+		return _combineRenderer->GetBounds();
+	}
+
+	Vector2i PlayerViewport::GetViewportSize() const
+	{
+		// A headless run never initializes the view (LimitCameraView() asks for its size)
+		if (_view == nullptr) {
+			return Vector2i::Zero;
+		}
+#if !defined(RHI_CAP_POSTPROCESSING)
+		Recti viewportRect = _view->GetViewportRect();
+		return Vector2i(viewportRect.W, viewportRect.H);
+#else
+		return _viewTexture->GetSize();
+#endif
+	}
+
+	Actors::ActorBase* PlayerViewport::GetTargetActor() const
+	{
+		return _targetActor;
+	}
+
+	void PlayerViewport::OnEndFrame()
+	{
+#if defined(RHI_CAP_POSTPROCESSING)
+		_lightingView->SetClearColor(_combineAmbient.W, 0.0f, 0.0f, 1.0f);
+#endif
+	}
+
+	void PlayerViewport::UpdateCamera(float timeMult)
+	{
+		ZoneScopedC(0x4876AF);
+
+		// Ambient Light Transition
+		if (_ambientLight.W != _ambientLightTarget) {
+			float step = timeMult * 0.012f;
+			if (std::abs(_ambientLight.W - _ambientLightTarget) < step) {
+				_ambientLight.W = _ambientLightTarget;
+			} else {
+				_ambientLight.W += step * ((_ambientLightTarget < _ambientLight.W) ? -1.0f : 1.0f);
+			}
+		}
+		_combineAmbient = _levelHandler->GetCombineAmbient(_ambientLight, _targetActor->GetPos().Y, _litAboveWater);
+
+		// Viewport bounds animation
+		if (_viewBounds != _levelHandler->_viewBoundsTarget) {
+			if (std::abs(_viewBounds.X - _levelHandler->_viewBoundsTarget.X) < 2.0f) {
+				_viewBounds = _levelHandler->_viewBoundsTarget;
+			} else {
+				constexpr float TransitionSpeed = 0.02f;
+				float dx = (_levelHandler->_viewBoundsTarget.X - _viewBounds.X) * TransitionSpeed * timeMult;
+				_viewBounds.X += dx;
+				_viewBounds.W -= dx;
+			}
+		}
+
+		// The position to focus on
+		Vector2i halfView = GetViewportSize() / 2;
+		Vector2f focusPos = _targetActor->GetPos();
+
+		// (a frozen axis gets no look-ahead; see the end for where it is held)
+		bool overridePosX = !std::isinf(_freezeFrom.X), overridePosY = !std::isinf(_freezeFrom.Y);
+
+		// Smooth, cumulative look-ahead. The camera base is locked to the player (see the clamp below), so the camera
+		// never lags behind - this is purely a lead in the direction of travel. The lead eases toward a target that is
+		// proportional to how much the player's speed exceeds CameraStickSpeed (so it builds up and decays gradually),
+		// and is applied rounded to whole pixels (clamp below) so the player never shimmers - only clean 1px steps.
+		// A player that has speed but didn't actually move (pushing into a wall) gets no lead.
+		Vector2f focusSpeed = _targetActor->GetSpeed();
+		Vector2f actualMovement = focusPos - _cameraLastPos;
+		_cameraLastPos = focusPos;
+		if (overridePosX || std::abs(actualMovement.X) < 0.01f) {
+			focusSpeed.X = 0.0f;
+		}
+		if (overridePosY || std::abs(actualMovement.Y) < 0.01f) {
+			focusSpeed.Y = 0.0f;
+		}
+
+		Vector2f focusVelocity = Vector2f(std::abs(focusSpeed.X), std::abs(focusSpeed.Y));
+		float maxLookAheadX = halfView.X * MaxLookAheadFraction;
+		float maxLookAheadY = halfView.Y * MaxLookAheadFraction;
+		float targetLookAheadX = (focusVelocity.X > CameraStickSpeed
+			? (focusSpeed.X < 0.0f ? -1.0f : 1.0f) * std::min((focusVelocity.X - CameraStickSpeed) * LookAheadFactorX, maxLookAheadX) : 0.0f);
+		float targetLookAheadY = (focusVelocity.Y > CameraStickSpeed
+			? (focusSpeed.Y < 0.0f ? -1.0f : 1.0f) * std::min((focusVelocity.Y - CameraStickSpeed) * LookAheadFactorY, maxLookAheadY) : 0.0f);
+		// Ease the look-ahead toward its target, but once the player has stopped (target zero) and the remaining lead
+		// is small, freeze it instead of crawling all the way to zero: the camera is pixel-snapped, so easing through
+		// the last few pixels shows up as visible 1px jumps. Holding a small constant lead avoids that; easing resumes
+		// the moment the player moves again (target != 0).
+		static constexpr float LookAheadFreezeThreshold = 4.0f;
+		if (targetLookAheadX != 0.0f || std::abs(_cameraDistanceFactor.X) >= LookAheadFreezeThreshold) {
+			_cameraDistanceFactor.X = lerpByTime(_cameraDistanceFactor.X, targetLookAheadX, LookAheadSmoothing, timeMult);
+		}
+		if (targetLookAheadY != 0.0f || std::abs(_cameraDistanceFactor.Y) >= LookAheadFreezeThreshold) {
+			_cameraDistanceFactor.Y = lerpByTime(_cameraDistanceFactor.Y, targetLookAheadY, LookAheadSmoothing, timeMult);
+		}
+
+		// Vertical deadzone: hold the camera's vertical anchor while the player stays within +-VerticalDeadzone of it,
+		// so small bumps on uneven ground (steps, slopes, landing jitter) don't make the view bob. Snap to follow once
+		// the player leaves the band, and recenter slowly within it (freezing when nearly centered, to avoid a 4px
+		// crawl) so the camera doesn't stay offset after a jump. The anchor stays whole-pixel and is floored downstream,
+		// so the player itself stays crisp - this only desensitizes the vertical follow, it doesn't smear it.
+		float verticalOffset = focusPos.Y - _cameraViewCenterY;
+		if (verticalOffset > VerticalDeadzone) {
+			_cameraViewCenterY = focusPos.Y - VerticalDeadzone;
+		} else if (verticalOffset < -VerticalDeadzone) {
+			_cameraViewCenterY = focusPos.Y + VerticalDeadzone;
+		} else if (std::abs(verticalOffset) >= VerticalRecenterThreshold) {
+			_cameraViewCenterY = lerpByTime(_cameraViewCenterY, focusPos.Y, VerticalRecenter, timeMult);
+		}
+
+		if (_shakeDuration > 0.0f) {
+			_shakeDuration -= timeMult;
+
+			if (_shakeDuration <= 0.0f) {
+				_shakeOffset = Vector2f::Zero;
+			} else {
+				float shakeFactor = 0.1f * timeMult;
+				_shakeOffset.X = lerp(_shakeOffset.X, nCine::Random().NextFloat(-0.2f, 0.2f) * halfView.X, shakeFactor) * std::min(_shakeDuration * 0.1f, 1.0f);
+				_shakeOffset.Y = lerp(_shakeOffset.Y, nCine::Random().NextFloat(-0.2f, 0.2f) * halfView.Y, shakeFactor) * std::min(_shakeDuration * 0.1f, 1.0f);
+			}
+		}
+
+		// The camera base is the player's position plus the look-ahead rounded to a whole pixel: a constant integer
+		// offset between the floored player sprite and the floored camera is what keeps the player pixel-crisp (it does
+		// clean 1px steps as the lead grows/shrinks, never sub-pixel shimmer). Then clamp to the level bounds.
+		if (_viewBounds.W > halfView.X * 2) {
+			_cameraPos.X = std::clamp(focusPos.X + std::round(_cameraDistanceFactor.X), _viewBounds.X + halfView.X, _viewBounds.X + _viewBounds.W - halfView.X) + _shakeOffset.X;
+			if (!PreferencesCache::UnalignedViewport) {
+				_cameraPos.X = std::floor(_cameraPos.X);
+			}
+		} else {
+			_cameraPos.X = std::floor(_viewBounds.X + _viewBounds.W * 0.5f + _shakeOffset.X);
+		}
+		if (_viewBounds.H > halfView.Y * 2) {
+			_cameraPos.Y = std::clamp(_cameraViewCenterY + std::round(_cameraDistanceFactor.Y), _viewBounds.Y + halfView.Y - 1.0f, _viewBounds.Y + _viewBounds.H - halfView.Y - 2.0f) + _shakeOffset.Y;
+			if (!PreferencesCache::UnalignedViewport) {
+				_cameraPos.Y = std::floor(_cameraPos.Y);
+			}
+		} else {
+			_cameraPos.Y = std::floor(_viewBounds.Y + _viewBounds.H * 0.5f + _shakeOffset.Y);
+		}
+
+		// Extended: jjPLAYER::cameraFreeze() (Resurrection had it switched off): a frozen axis is held where the script
+		// said; unless told to jump it gets there, or back to where the player would be (not limited to the level), in a
+		// straight line in 32 ticks, as JJ2+ (measured). Then it is kept within the level, as the camera always is.
+		// (The old code marked a top-left position by making it negative, which broke at 0.)
+		auto hold = [&](float& from, float target, float& progress, float follow, float& pos, float shake, float lo, float hi, bool fits) {
+			if (std::isinf(from)) {
+				return;
+			}
+			progress = std::min(progress + timeMult / CameraFreezeTime, 1.0f);
+			if (std::isinf(target) && progress >= 1.0f) {
+				from = INFINITY;	// back on the player
+				return;
+			}
+			if (!fits) {
+				return;	// (the level is smaller than the view: centred)
+			}
+			float goal = (std::isinf(target) ? follow : target);
+			float v = std::clamp(from + (goal - from) * progress, lo, hi);
+			pos = (PreferencesCache::UnalignedViewport ? v + shake : std::floor(v + shake));
+		};
+		hold(_freezeFrom.X, _freezeTarget.X, _freezeProgress.X, focusPos.X + std::round(_cameraDistanceFactor.X), _cameraPos.X, _shakeOffset.X,
+			_viewBounds.X + halfView.X, _viewBounds.X + _viewBounds.W - halfView.X, _viewBounds.W > halfView.X * 2);
+		hold(_freezeFrom.Y, _freezeTarget.Y, _freezeProgress.Y, _cameraViewCenterY + std::round(_cameraDistanceFactor.Y), _cameraPos.Y, _shakeOffset.Y,
+			_viewBounds.Y + halfView.Y - 1.0f, _viewBounds.Y + _viewBounds.H - halfView.Y - 2.0f, _viewBounds.H > halfView.Y * 2);
+
+		_camera->SetView(_cameraPos - halfView.As<float>(), 0.0f, 1.0f);
+	}
+
+	void PlayerViewport::ShakeCameraView(float duration)
+	{
+		if (_shakeDuration < duration) {
+			_shakeDuration = duration;
+		}
+	}
+
+	void PlayerViewport::OverrideCamera(float x, float y, bool topLeft, bool instant)
+	{
+		Vector2i halfView = GetViewportSize() / 2;
+		auto set = [&](float v, float half, float& target, float& from, float& progress, float now) {
+			if (std::isnan(v) || (std::isinf(v) && std::isinf(from))) {
+				return;	// (this axis stays as it is)
+			}
+			target = (std::isinf(v) ? INFINITY : topLeft ? v + half : v);
+			if (instant) {
+				from = target;
+				progress = 1.0f;
+			} else {
+				from = now;	// (from where the view is)
+				progress = 0.0f;
+			}
+		};
+		set(x, (float)halfView.X, _freezeTarget.X, _freezeFrom.X, _freezeProgress.X, _cameraPos.X - _shakeOffset.X);
+		set(y, (float)halfView.Y, _freezeTarget.Y, _freezeFrom.Y, _freezeProgress.Y, _cameraPos.Y - _shakeOffset.Y);
+	}
+
+	void PlayerViewport::WarpCameraToTarget(bool fast)
+	{
+		// The camera base is locked to the player, so warping just means placing it on the player and resetting the
+		// movement-tracking reference. A non-fast (hard) warp also clears the look-ahead so it starts centered.
+		Vector2f focusPos = _targetActor->GetPos();
+		_cameraPos = focusPos;
+		_cameraLastPos = focusPos;
+		_cameraViewCenterY = focusPos.Y;
+		if (!fast) {
+			_cameraDistanceFactor = Vector2f(0.0f, 0.0f);
+		}
+	}
+}

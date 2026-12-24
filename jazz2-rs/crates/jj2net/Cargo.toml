@@ -1,0 +1,8 @@
+[package]
+name = "jj2net"
+description = "The original JJ2 1.24 / JJ2+ network protocol: framing, checksum, packet codec (std only; see jj2/PROTOCOL.md)"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]

@@ -1,0 +1,498 @@
+﻿#pragma once
+
+#include "ILevelHandler.h"
+#include "IResumable.h"
+#include "IStateHandler.h"
+#include "IRootController.h"
+#include "LevelDescriptor.h"
+#include "WeatherType.h"
+#include "Events/EventMap.h"
+#include "Events/EventSpawner.h"
+#include "Tiles/ITileMapOwner.h"
+#include "Tiles/TileMap.h"
+#include "Collisions/DynamicTreeBroadPhase.h"
+#include "Input/RumbleProcessor.h"
+#include "Input/ControlScheme.h"
+#include "Rendering/UpscaleRenderPass.h"
+
+#include "../nCine/Graphics/Shader.h"
+#include "../nCine/Audio/AudioBufferPlayer.h"
+#include "../nCine/Audio/AudioStreamPlayer.h"
+
+#if defined(WITH_IMGUI)
+#	include <imgui.h>
+#endif
+
+using namespace Jazz2::Input;
+
+namespace Jazz2
+{
+	namespace Actors
+	{
+		class Player;
+	}
+
+	namespace Actors::Bosses
+	{
+		class BossBase;
+	}
+
+	namespace Rendering
+	{
+		class LightingRenderer;
+		class BlurRenderPass;
+		class CombineRenderer;
+		class PlayerViewport;
+	}
+
+#if defined(WITH_ANGELSCRIPT)
+	namespace Scripting
+	{
+		class LevelScriptLoader;
+	}
+#endif
+
+	namespace UI
+	{
+		class HUD;
+		class InGameConsole;
+	}
+
+	namespace UI::Menu
+	{
+		class InGameMenu;
+	}
+
+#if defined(WITH_PHYSICS_PROBE)
+	namespace Tests
+	{
+		class PhysicsProbe;
+	}
+#endif
+
+	/**
+		@brief Level handler of a local game session
+		
+		Concrete state handler that runs a single-player or local-multiplayer level: it loads the level descriptor,
+		owns the tile map, event map and collision broad-phase, spawns and updates actors and players, drives
+		rendering, lighting and audio, and serializes resumable state.
+	*/
+	class LevelHandler : public ILevelHandler, public IStateHandler, public IResumable, public Tiles::ITileMapOwner
+	{
+		DEATH_RUNTIME_OBJECT(ILevelHandler, IStateHandler);
+
+		friend class Rendering::LightingRenderer;
+		friend class Rendering::BlurRenderPass;
+		friend class Rendering::CombineRenderer;
+		friend class Rendering::PlayerViewport;
+#if defined(WITH_ANGELSCRIPT)
+		friend class Scripting::LevelScriptLoader;
+#endif
+		friend class UI::HUD;
+		friend class UI::Menu::InGameMenu;
+#if defined(WITH_PHYSICS_PROBE)
+		friend class Tests::PhysicsProbe;
+#endif
+
+	public:
+		/** @brief Makes the given actor the active boss, or ends the active boss without ending the level (Extended, for script bosses) */
+		void SetActiveBoss(std::shared_ptr<Actors::Bosses::BossBase> boss) {
+			_activeBoss = std::move(boss);
+		}
+#if defined(WITH_ANGELSCRIPT)
+		/** @brief Returns the level's script, if any (Extended) */
+		Scripting::LevelScriptLoader* GetScripts() const {
+			return _scripts.get();
+		}
+#endif
+
+		/** @{ @name Constants */
+
+		/** @brief Default width of viewport (see @ref Rendering::UpscaleRenderPass::DefaultViewWidth) */
+		static constexpr std::int32_t DefaultWidth = Rendering::UpscaleRenderPass::DefaultViewWidth;
+		/** @brief Default height of viewport */
+		static constexpr std::int32_t DefaultHeight = Rendering::UpscaleRenderPass::DefaultViewHeight;
+		/** @brief Range of tile activation */
+		static constexpr std::int32_t ActivateTileRange = 26;
+
+		/** @} */
+
+		/**
+		 * @brief Creates a new instance
+		 *
+		 * @param root	Root controller that owns the handler
+		 */
+		LevelHandler(IRootController* root);
+		~LevelHandler() override;
+
+		bool Initialize(const LevelInitialization& levelInit) override;
+		bool Initialize(Stream& src, std::uint16_t version) override;
+
+		Events::EventSpawner* EventSpawner() override;
+		Events::EventMap* EventMap() override;
+		Tiles::TileMap* TileMap() override;
+
+		GameDifficulty GetDifficulty() const override;
+		bool IsLocalSession() const override;
+		bool IsServer() const override;
+		bool IsPausable() const override;
+		bool IsReforged() const override;
+		std::uint64_t GetGameModes() const override;
+		bool CanActivateSugarRush() const override;
+		bool CanEventDisappear(EventType eventType) const override;
+		float GetGeneratorDelay(EventType eventType, std::uint8_t delaySecs) const override;
+		void HandleEventConsumed(std::int32_t tx, std::int32_t ty) override;
+		bool CanPlayersCollide() const override;
+		Recti GetLevelBounds() const override;
+		float GetElapsedFrames() const override;
+		float GetGravity() const override;
+		float GetWaterLevel() const override;
+		/** @brief Extended: moves the water towards its target for JJ2's ticks up to @p tick, @ref _waterChangeSpeed
+		           a tick (the script loop does it before each tick's objects and onMain(), as JJ2 does) */
+		void AdvanceWaterTo(std::int32_t tick);
+		float GetHurtInvulnerableTime() const override;
+		bool GetActiveBossHealth(std::int32_t& health, std::int32_t& maxHealth) const override;
+
+		ArrayView<const std::shared_ptr<Actors::ActorBase>> GetActors() const override;
+		ArrayView<Actors::Player* const> GetPlayers() const override;
+		Actors::ActorBase* FindPlayerToStandOn(Actors::Player* player, float timeMult) override;
+
+		/** @brief Returns the internal name (path) of the current level */
+		StringView GetLevelName() const {
+			return _levelName;
+		}
+		/** @brief Returns the display (title) name of the current level */
+		StringView GetLevelDisplayName() const {
+			return _levelDisplayName;
+		}
+		/** @brief Overrides the display (title) name of the current level */
+		void SetLevelDisplayName(StringView value) {
+			_levelDisplayName = value;
+		}
+
+		float GetDefaultAmbientLight() const override;
+		float GetAmbientLight(Actors::Player* player) const override;
+		void SetAmbientLight(Actors::Player* player, float value) override;
+
+		Vector2i GetViewSize() const override;
+		/** @brief Whether the water is drawn: `jjWaterLayer` names one of the layers 1-8 (JJ2+ draws none for 99) */
+		bool IsWaterDrawn() const {
+			return (_waterLayer >= 1 && _waterLayer <= 8);
+		}
+		/**
+		 * @brief The ambient light a viewport's lighting pass uses: its own, or as `jjWaterLighting` says in a level with
+		 *        a JJ2+ script. @p litAboveWater is set to whether that light applies above the water too
+		 */
+		Vector4f GetCombineAmbient(const Vector4f& ambient, float targetY, bool& litAboveWater) const;
+
+		void OnBeginFrame() override;
+		void OnEndFrame() override;
+		void OnInitializeViewport(std::int32_t width, std::int32_t height) override;
+		/** @brief Called when a console command is entered */
+		virtual bool OnConsoleCommand(StringView line);
+
+		void OnKeyPressed(const KeyboardEvent& event) override;
+		void OnKeyReleased(const KeyboardEvent& event) override;
+		void OnTextInput(const TextInputEvent& event) override;
+		void OnTouchEvent(const TouchEvent& event) override;
+
+		void AddActor(std::shared_ptr<Actors::ActorBase> actor) override;
+
+		std::shared_ptr<AudioBufferPlayer> PlaySfx(Actors::ActorBase* self, StringView identifier, AudioBuffer* buffer, const Vector3f& pos, bool sourceRelative, float gain, float pitch) override;
+		std::shared_ptr<AudioBufferPlayer> PlayCommonSfx(StringView identifier, const Vector3f& pos, float gain = 1.0f, float pitch = 1.0f) override;
+		void WarpCameraToTarget(Actors::ActorBase* actor, bool fast = false) override;
+		bool IsPositionEmpty(Actors::ActorBase* self, const AABBf& aabb, Tiles::TileCollisionParams& params, Actors::ActorBase** collider) override;
+		void FindCollisionActorsByAABB(const Actors::ActorBase* self, const AABBf& aabb, Function<bool(Actors::ActorBase*)>&& callback) override;
+		void FindCollisionActorsByRadius(float x, float y, float radius, Function<bool(Actors::ActorBase*)>&& callback) override;
+		void GetCollidingPlayers(const AABBf& aabb, Function<bool(Actors::ActorBase*)>&& callback) override;
+
+		void BroadcastTriggeredEvent(Actors::ActorBase* initiator, EventType eventType, std::uint8_t* eventParams) override;
+		void BeginLevelChange(Actors::ActorBase* initiator, ExitType exitType, StringView nextLevel = {}) override;
+
+		void SendPacket(const Actors::ActorBase* self, ArrayView<const std::uint8_t> data) override;
+
+		void HandleBossActivated(Actors::Bosses::BossBase* boss, Actors::ActorBase* initiator = nullptr) override;
+		void HandleLevelChange(LevelInitialization&& levelInit) override;
+		void HandleGameOver(Actors::Player* player) override;
+		bool HandlePlayerDied(Actors::Player* player) override;
+		void HandlePlayerWarped(Actors::Player* player, Vector2f prevPos, WarpFlags flags) override;
+		void HandlePlayerCoins(Actors::Player* player, std::int32_t prevCount, std::int32_t newCount) override;
+		void HandlePlayerGems(Actors::Player* player, std::uint8_t gemType, std::int32_t prevCount, std::int32_t newCount) override;
+		void SetCheckpoint(Actors::Player* player, Vector2f pos) override;
+		void RollbackToCheckpoint(Actors::Player* player) override;
+		void HandleActivateSugarRush(Actors::Player* player) override;
+		void HandleCreateParticleDebrisOnPerish(const Actors::ActorBase* self, Actors::ParticleDebrisEffect effect, Vector2f speed) override;
+		void HandleCreateSpriteDebris(const Actors::ActorBase* self, AnimState state, std::int32_t count) override;
+		void ShowLevelText(StringView text, Actors::ActorBase* initiator = nullptr, float scale = 1.0f) override;
+		StringView GetLevelText(std::uint32_t textId, std::int32_t index = -1, std::uint32_t delimiter = 0) override;
+		void OverrideLevelText(std::uint32_t textId, StringView value) override;
+		Vector2f GetCameraPos(Actors::Player* player) const override;
+		void LimitCameraView(Actors::Player* player, Vector2f playerPos, std::int32_t left, std::int32_t width) override;
+		void OverrideCameraView(Actors::Player* player, float x, float y, bool topLeft = false, bool instant = true) override;
+		void ShakeCameraView(Actors::Player* player, float duration) override;
+		void ShakeCameraViewNear(Vector2f pos, float duration) override;
+		bool GetTrigger(std::uint8_t triggerId) override;
+		void SetTrigger(std::uint8_t triggerId, bool newState) override;
+		void SetWeather(WeatherType type, std::uint8_t intensity) override;
+		bool BeginPlayMusic(StringView path, bool setDefault = false, bool forceReload = false) override;
+
+		bool PlayerActionPressed(Actors::Player* player, PlayerAction action, bool includeGamepads = true) override;
+		bool PlayerActionPressed(Actors::Player* player, PlayerAction action, bool includeGamepads, bool& isGamepad) override;
+		bool PlayerActionHit(Actors::Player* player, PlayerAction action, bool includeGamepads = true) override;
+		bool PlayerActionHit(Actors::Player* player, PlayerAction action, bool includeGamepads, bool& isGamepad) override;
+		float PlayerHorizontalMovement(Actors::Player* player) override;
+		float PlayerVerticalMovement(Actors::Player* player) override;
+		void PlayerExecuteRumble(Actors::Player* player, StringView rumbleEffect) override;
+
+		bool SerializeResumableToStream(Stream& dest) override;
+
+		void OnAdvanceDestructibleTileAnimation(std::int32_t tx, std::int32_t ty, std::int32_t amount) override {}
+		void OnTileFrozen(std::int32_t x, std::int32_t y) override;
+
+	protected:
+		/** @brief Describes current input state of a player */
+		struct PlayerInput {
+			/** @brief Bitmask of actions pressed in the current frame */
+			std::uint64_t PressedActions;
+			/** @brief Bitmask of actions pressed in the previous frame */
+			std::uint64_t PressedActionsLast;
+			/** @brief Desired movement vector */
+			Vector2f RequiredMovement;
+			/** @brief Movement vector applied while the input is frozen */
+			Vector2f FrozenMovement;
+			/** @brief Whether the input is frozen */
+			bool Frozen;
+
+			/** @brief Creates a new instance */
+			PlayerInput();
+		};
+
+#ifndef DOXYGEN_GENERATING_OUTPUT
+		// Hide these members from documentation before refactoring
+		IRootController* _root;
+
+#if defined(RHI_CAP_SHADERS) && defined(RHI_CAP_FRAMEBUFFERS)
+		// Post-processing shaders (bloom + lighting compositing). Only backends with cheap programmable shaders
+		// run the full-screen post-process chain, so these are absent on the software backend (see RhiFwd.h)
+		Shader* _lightingMeshShader;
+		Shader* _blurShader;
+		Shader* _downsampleShader;
+		Shader* _combineShader;
+#else
+		// Software renderer and the console fixed-function tiers: the bloom/lighting chain is gated out, but the
+		// viewport compositor still needs the Combine programs so the device recognizes the draw (object label
+		// "Combine" -> SwEffect::Combine, or the generated fixed-function entry's LightingCombine stage) and runs
+		// the CPU dynamic-lighting combine in its place. Default-initialized here so no constructor arm is needed.
+		Shader* _combineShader = nullptr;
+#endif
+		// Acquired on EVERY tier: the water variant's own program is what carries the water description. On the
+		// shader path that is its fragment stage, on the console tiers the fixed_function block that draws the
+		// tint band over whatever the lighting stage produced (see CombineWithWater.shader)
+		Shader* _combineWithWaterShader = nullptr;
+
+		Rendering::UpscaleRenderPassWithClipping _upscalePass;
+		// When the scene is supersampled (splitscreen zoom-out), the HUD and the in-game menu are rendered through this
+		// separate pass at the native resolution and composited on top, so they stay crisp instead of being
+		// supersampled with the scene
+		Rendering::UpscaleRenderPassWithClipping _hudUpscalePass;
+		bool _hudOverlayActive = false;
+
+		std::unique_ptr<SceneNode> _rootNode;
+		std::unique_ptr<Texture> _noiseTexture;
+		SmallVector<std::unique_ptr<Rendering::PlayerViewport>, 0> _assignedViewports;
+
+#if defined(WITH_ANGELSCRIPT)
+		std::unique_ptr<Scripting::LevelScriptLoader> _scripts;
+#endif
+		SmallVector<std::shared_ptr<Actors::ActorBase>, 0> _actors;
+		SmallVector<Actors::Player*, LevelInitialization::MaxPlayerCount> _players;
+
+		String _levelName;
+		String _levelDisplayName;
+		String _defaultNextLevel;
+		String _defaultSecretLevel;
+		GameDifficulty _difficulty;
+		WeatherType _weatherType;
+		std::uint8_t _weatherIntensity;
+		ExitType _nextLevelType;
+		float _nextLevelTime;
+		String _nextLevelName;
+		String _musicDefaultPath, _musicCurrentPath;
+		Recti _levelBounds;
+		bool _isReforged, _cheatsUsed;
+		/** @brief Extended: the optional gameplay modes, fixed when the level starts (local sessions only) */
+		std::uint64_t _gameModes = 0;
+		bool _checkpointCreated;
+		SmallVector<String, 0> _levelTexts;
+		SmallVector<std::uint8_t, 0> _mlleWeapons;	// Extended: weapon section of the MLLE data, for the script
+		std::shared_ptr<Compatibility::JJ2OriginalData> _originalData;	// Extended: what the converted level doesn't have, for the script
+
+		Events::EventSpawner _eventSpawner;
+		std::unique_ptr<Events::EventMap> _eventMap;
+		std::unique_ptr<Tiles::TileMap> _tileMap;
+		Collisions::DynamicTreeBroadPhase _collisions;
+
+		Vector2i _viewSize;
+		Rectf _viewBoundsTarget;
+		std::int64_t _elapsedMillisecondsBegin;
+		float _elapsedFrames;
+
+#if defined(WITH_PHYSICS_PROBE)
+		// Created on the first frame of a `/physics-probe` run and owns the whole harness (see Tests/)
+		std::unique_ptr<Tests::PhysicsProbe> _physicsProbe;
+#endif
+
+		float _checkpointFrames;
+		float _waterLevel;
+		/** @brief Where the water is moving to, set without "Instant" (Extended: JJ2's gradual water level) */
+		float _waterTarget = 0.0f;
+		/** @brief Whether the water is moving towards @ref _waterTarget */
+		bool _waterMoving = false;
+		/** @brief How far the water moves a frame (`jjWaterChangeSpeed`) */
+		float _waterChangeSpeed = 1.0f;
+		/** @brief Which layer the water is drawn in front of (`jjWaterLayer`; not drawn by it yet) */
+		std::int32_t _waterLayer = 1;
+		/** @brief The last of JJ2's ticks (70 a second) the water has moved for */
+		std::int32_t _waterTick = 0;
+		/** @brief The water colour at its surface and at the bottom of the view (`jjSetWaterGradient`; Resurrection's own blue by default) */
+		Vector3f _waterColorTop = Vector3f(0.4f, 0.6f, 0.8f);
+		Vector3f _waterColorBottom = Vector3f(0.4f, 0.6f, 0.8f);
+		Vector4f _defaultAmbientLight;
+#if defined(WITH_AUDIO)
+		std::unique_ptr<AudioStreamPlayer> _music;
+		// Frames left before the level music opened on load starts playing (see OnBeginFrame()), or 0
+		// Frames between two attempts to restart music that was stopped from outside the game
+		static constexpr std::int32_t MusicRestartDelay = 60;
+
+		std::int32_t _musicStartDelay = 0;
+		SmallVector<std::shared_ptr<AudioBufferPlayer>> _playingSounds;
+		std::shared_ptr<AudioBufferPlayer> _sugarRushMusic;
+#endif
+		Metadata* _commonResources;
+		std::unique_ptr<UI::HUD> _hud;
+		std::unique_ptr<UI::InGameConsole> _console;
+		std::shared_ptr<UI::Menu::InGameMenu> _pauseMenu;
+		std::shared_ptr<Actors::Bosses::BossBase> _activeBoss;
+
+		BitArray _pressedKeys;
+		std::uint32_t _overrideActions;
+		Vector2f _overrideMovement;
+		PlayerInput _playerInputs[ControlScheme::MaxSupportedPlayers];
+
+#if defined(NCINE_HAS_GAMEPAD_RUMBLE)
+		RumbleProcessor _rumble;
+		HashMap<String, std::shared_ptr<RumbleDescription>> _rumbleEffects;
+#endif
+#endif
+
+		/** @brief Invokes the specified callback asynchronously, usually at the end of current frame */
+		void InvokeAsync(Function<void()>&& callback);
+
+		/** @brief Attaches all required level components to the handler */
+		virtual void AttachComponents(LevelDescriptor&& descriptor);
+		/** @brief Creates HUD */
+		virtual std::unique_ptr<UI::HUD> CreateHUD();
+		/** @brief Spawns all players */
+		virtual void SpawnPlayers(const LevelInitialization& levelInit);
+		/** @brief Creates a player instance while restoring a resumable state from a stream (one per serialized player) */
+		virtual std::shared_ptr<Actors::Player> CreateResumablePlayer(std::int32_t index);
+		/** @brief Returns `true` if cheats are enabled for the specified player, `nullptr` refers to the local console */
+		virtual bool IsCheatingAllowed(Actors::Player* player);
+
+		/** @brief Called after the level is loaded and all players were spawned */
+		virtual void OnInitialized();
+		/** @brief Called before an actor (object) is destroyed */
+		virtual void BeforeActorDestroyed(Actors::ActorBase* actor);
+		/** @brief Processes events */
+		virtual void ProcessEvents(float timeMult);
+		/** @brief `ProcessEvents()` for the given player positions (the test hooks pass their own) */
+		void ProcessEventsAt(const SmallVectorImpl<Vector2f>& playerPositions, float timeMult);
+		/** @brief Processes transition to the next level if queued */
+		virtual void ProcessQueuedNextLevel();
+		/** @brief Prepares @ref LevelInitialization for transition to the next level */
+		virtual void PrepareNextLevelInitialization(LevelInitialization& levelInit);
+
+		/** @brief Returns player viewport bounds */
+		Recti GetPlayerViewportBounds(std::int32_t w, std::int32_t h, std::int32_t index);
+		/** @brief Processes weather */
+		void ProcessWeather(float timeMult);
+		/** @brief Resolves collisions */
+		void ResolveCollisions(float timeMult);
+		/** @brief Assigns viewport */
+		void AssignViewport(Actors::Player* player);
+		/** @brief Unassigns viewport */
+		void UnassignViewport(Actors::Player* player);
+		/** @brief Commits changes in assigned viewports */
+		void CommitViewports();
+		/** @brief Returns the upscale pass that hosts the HUD and in-game menu (the native-resolution overlay pass when the scene is supersampled, otherwise the scene pass) */
+		Rendering::UpscaleRenderPassWithClipping& GetActiveOverlayPass();
+		/** @brief Returns the scene node that the HUD and other overlay UI should attach to */
+		SceneNode* GetHudParentNode();
+		/** @brief Initializes camera for specified viewport */
+		void InitializeCamera(Rendering::PlayerViewport& viewport);
+		/** @brief Updates pressed actions */
+		void UpdatePressedActions();
+		// Extended: test hooks (JAZZ2_INPUT / JAZZ2_TRACE)
+		std::int32_t _testFrame = 0;
+		void TraceTestFrame();
+		void QuitTestIfDone();
+		/** @brief Updates rich presence */
+		void UpdateRichPresence();
+		/** @brief Initializes common rumble effects */
+		void InitializeRumbleEffects();
+		/** @brief Registers a rumple effect */
+		RumbleDescription* RegisterRumbleEffect(StringView name);
+
+		/** @brief Pauses the game */
+		virtual void PauseGame();
+		/** @brief Resumes the paused game */
+		virtual void ResumeGame();
+		/** @brief Shows the in-game console */
+		virtual void ShowConsole();
+		/** @brief Hides the in-game console */
+		virtual void HideConsole();
+
+		/**
+		 * @brief Applies the cheat matching the specified command to the specified players
+		 *
+		 * @param line      Command to look up
+		 * @param targets   Players the cheat is applied to, pass an empty view to only check whether @p line is a cheat
+		 * @return `true` if @p line is a known cheat command
+		 *
+		 * The command is not validated against @ref IsCheatingAllowed, the caller is responsible for it.
+		 */
+		bool ApplyCheat(StringView line, ArrayView<Actors::Player* const> targets);
+
+#if defined(WITH_IMGUI)
+		ImVec2 WorldPosToScreenSpace(const Vector2f pos, const Rendering::PlayerViewport& viewport);
+#endif
+
+	private:
+		/** @brief Test hook (`JAZZ2_DUMP_MOVEMENT`): drives probe actors through `TryStandardMovement()` and hashes them */
+		void DumpMovementForTest(std::FILE* f);
+		/** @brief Test hook (`JAZZ2_DUMP_ANIMATION`): animation state, hitboxes and per-pixel collisions of every metadata */
+		void DumpAnimationForTest(std::FILE* f);
+		/** @brief Test hook (`JAZZ2_DUMP_TREE`): random operations on a collision broad-phase, queries and pairs hashed */
+		static void DumpCollisionTreeForTest(std::FILE* f);
+		/** @brief Test hook (`JAZZ2_DUMP_SCENE`): test actors through AddActor(), the scene update and ResolveCollisions() */
+		void DumpSceneForTest(std::FILE* f);
+		/** @brief Test hook (`JAZZ2_DUMP_EVENTS`): event activation, deactivation and generators around moving points */
+		void DumpEventsForTest(std::FILE* f);
+
+		bool TryInvokeCheat(StringView line);
+
+		void CheatKill(ArrayView<Actors::Player* const> targets);
+		void CheatGod(ArrayView<Actors::Player* const> targets);
+		void CheatNext(ArrayView<Actors::Player* const> targets);
+		void CheatGuns(ArrayView<Actors::Player* const> targets);
+		void CheatRush(ArrayView<Actors::Player* const> targets);
+		void CheatGems(ArrayView<Actors::Player* const> targets);
+		void CheatBird(ArrayView<Actors::Player* const> targets);
+		void CheatLife(ArrayView<Actors::Player* const> targets);
+		void CheatPower(ArrayView<Actors::Player* const> targets);
+		void CheatCoins(ArrayView<Actors::Player* const> targets);
+		void CheatMorph(ArrayView<Actors::Player* const> targets);
+		void CheatShield(ArrayView<Actors::Player* const> targets);
+		void CheatFly(ArrayView<Actors::Player* const> targets);
+	};
+}

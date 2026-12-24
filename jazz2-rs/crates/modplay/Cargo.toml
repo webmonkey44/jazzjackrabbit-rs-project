@@ -1,0 +1,9 @@
+[package]
+name = "modplay"
+description = "Module music player: a port of libopenmpt 0.6.3's playback engine (the C++ game's music library)"
+edition.workspace = true
+version.workspace = true
+license = "BSD-3-Clause"
+
+[dependencies]
+miniz_oxide = "0.9"

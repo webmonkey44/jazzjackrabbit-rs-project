@@ -1,0 +1,3587 @@
+﻿#include "ContentResolver.h"
+#include "Compatibility/JJ2RabbitAnims.h"
+#if defined(DEATH_TARGET_N64)
+#	include <n64sys.h>
+#endif
+#include "../Shaders/Generated/ShadersGen.h"
+#include "Compatibility/JJ2Anims.Palettes.h"
+#include "LevelFlags.h"
+#include "LevelHandler.h"
+#if defined(WITH_MULTIPLAYER)
+#	include "Multiplayer/LevelWire.h"
+#endif
+#include "Tiles/TileSet.h"
+#include "Compatibility/AssetConverter.h"
+#include "Compatibility/JJ2Anims.h"
+
+#include "../nCine/Application.h"
+#include "../nCine/AppConfiguration.h"
+#include "../nCine/ServiceLocator.h"
+#include "../nCine/tracy.h"
+#include "../nCine/Graphics/ITextureLoader.h"
+#include "../nCine/Graphics/RenderResources.h"
+#include "../nCine/Graphics/RenderCommand.h"
+#include "../nCine/Base/Random.h"
+#if defined(WITH_PS2)
+// Brings an SD card in an MX4SIO adapter up, so InitializePaths() below can look for the content on it.
+// Guarded on WITH_PS2, not DEATH_TARGET_PS2: the header's own contents are, and it is the narrower of
+// the two (a dedicated-server or libretro configure targets the PS2 without building its backend)
+#	include "../nCine/Backends/Ps2/Ps2Storage.h"
+#endif
+
+#if defined(DEATH_TARGET_ANDROID)
+#	include "../nCine/Backends/Android/AndroidJniHelper.h"
+#	include <IO/AndroidAssetStream.h>
+#elif defined(DEATH_TARGET_WINDOWS_RT)
+#	include <Environment.h>
+#endif
+
+#include <cmath>
+#include <cstdlib>
+
+#include <Containers/StringConcatenable.h>
+#include <Containers/StringStlView.h>
+#include <IO/MemoryStream.h>
+
+#if defined(WITH_THREADS) && !defined(DEATH_TARGET_EMSCRIPTEN)
+#	define JAZZ2_CONTENT_PRELOADER
+#	include <condition_variable>
+#	include <deque>
+#	include <mutex>
+#	include <string>
+#	include <thread>
+#	include <unordered_map>
+#	include <vector>
+#endif
+#include <IO/Compression/DeflateStream.h>
+
+#include <jsoncpp/json.h>
+
+using namespace Death::IO::Compression;
+using namespace Jazz2::Tiles;
+
+static Vector2i GetVector2iFromJson(const Json::Value& value, Vector2i defaultValue = Vector2i::Zero)
+{
+	if (value.isArray()) {
+		std::int64_t x = 0, y = 0;
+		if (value[0].get(x) == Json::SUCCESS && value[1].get(y) == Json::SUCCESS) {
+			return Vector2i((std::int32_t)x, (std::int32_t)y);
+		}
+	}
+	return defaultValue;
+}
+
+namespace Jazz2
+{
+	namespace
+	{
+		/**
+			@brief Whether a metadata's sound samples are read on demand rather than when it is parsed
+
+			The samples a level declares come to roughly a megabyte, which on a console with 8 MB of RDRAM in
+			total is more than the level has left after its tileset, layers and sprites. Reading them when
+			something first plays them - and giving them up again at every load boundary - bounds the resident
+			set to the sounds a level actually uses. The cost is a cartridge read on the first play of each
+			sound, which is why platforms with the memory to hold everything keep loading it up front.
+		*/
+#if defined(DEATH_TARGET_N64)
+		constexpr bool DeferSounds = true;
+#else
+		constexpr bool DeferSounds = false;
+#endif
+
+#if defined(DEATH_TARGET_N64)
+		/**
+			@brief Bytes of heap that must remain free for a deferred resource to be read in
+
+			Resolving an animation or a sound is a fresh allocation of tens of kilobytes made while the game
+			is running, and this platform builds without exceptions: an allocation that cannot be satisfied
+			does not throw, it aborts the process. So the ceiling is enforced before the allocation rather
+			than discovered by it - below this floor the resource is simply not loaded, which costs a sprite
+			that does not appear or an effect that stays silent. That is recoverable; a halt is not.
+		*/
+		constexpr std::int32_t MinFreeHeapToResolve = 192 * 1024;
+
+		/**
+			@brief Returns whether there is room to read another deferred resource
+
+			Also traces the low-water mark, in 64 KB steps, because a halt with no diagnosis is the worst
+			failure mode this platform has: the last line before a freeze names how close it was running.
+		*/
+		bool HasHeadroomToResolve(const char* what, StringView path)
+		{
+			heap_stats_t stats;
+			sys_get_heap_stats(&stats);
+
+			static std::int32_t lowWaterStep = INT32_MAX;
+			const std::int32_t step = stats.free / (64 * 1024);
+			if (step < lowWaterStep) {
+				lowWaterStep = step;
+				LOGW("Heap low-water mark: {} bytes free", stats.free);
+			}
+
+			if (stats.free >= MinFreeHeapToResolve) {
+				return true;
+			}
+
+			LOGE("Not enough memory to load {} \"{}\": {} bytes free, {} have to remain", what, path,
+				stats.free, MinFreeHeapToResolve);
+			return false;
+		}
+#endif
+	}
+
+	// Cache-busting version of the precompiled shader set - bump whenever any ".shader" source in
+	// "Sources/Shaders/" or the ShaderCompiler artifact format changes, so stale binary program caches
+	// are invalidated (12 = the switch from embedded sources to ShaderCompiler-generated artifacts)
+	static constexpr std::uint64_t ShadersVersion = 15;
+
+	ContentResolver& ContentResolver::Get()
+	{
+		static ContentResolver current;
+		return current;
+	}
+
+#if defined(JAZZ2_CONTENT_PRELOADER)
+	// The preloader (the same idea as the Jazz Jackrabbit 1 port's "Preload Game Files"): a worker thread reads the
+	// files a level is about to ask for - a metadata file and the animations it lists - into memory, and
+	// OpenContentFile() hands those bytes out instead of going to the disk. Only the reading moves to the worker:
+	// parsing, caching and every texture upload still happen on the main thread when the game asks, so what is
+	// loaded and when is exactly what it was, with or without the preloader (the deterministic tests rely on it).
+	// Set JAZZ2_NO_PRELOAD to read every file when asked.
+	struct ContentResolver::Preloader
+	{
+		// Files read ahead and not asked for yet are capped, so a level preloading far more than it uses
+		// cannot hold on to an unbounded amount of memory
+		static constexpr std::size_t MaxBytes = 64 * 1024 * 1024;
+
+		ContentResolver* Owner;
+		std::mutex Lock;
+		std::condition_variable Wake;
+		std::deque<std::string> Queue;
+		std::unordered_map<std::string, std::vector<char>> Files;
+		std::unordered_map<std::string, bool> Seen;
+		std::size_t Bytes = 0;
+		bool Stop = false;
+		std::thread Worker;
+
+		explicit Preloader(ContentResolver* owner) : Owner(owner) {
+			Worker = std::thread([this]() { Run(); });
+		}
+
+		~Preloader() {
+			{
+				std::lock_guard<std::mutex> l(Lock);
+				Stop = true;
+			}
+			Wake.notify_all();
+			Worker.join();
+		}
+
+		void Enqueue(StringView metadataPath) {
+			{
+				std::lock_guard<std::mutex> l(Lock);
+				std::string key(metadataPath.data(), metadataPath.size());
+				if (!Seen.emplace(key, true).second) {
+					return;
+				}
+				Queue.push_back(std::move(key));
+			}
+			Wake.notify_one();
+		}
+
+		// The bytes of a file read ahead, taken out of the cache (a file is asked for once, then cached parsed)
+		bool Take(StringView path, std::vector<char>& out) {
+			std::lock_guard<std::mutex> l(Lock);
+			auto it = Files.find(std::string(path.data(), path.size()));
+			if (it == Files.end()) {
+				return false;
+			}
+			out = std::move(it->second);
+			Bytes -= out.size();
+			Files.erase(it);
+			return true;
+		}
+
+		bool ReadAhead(const String& path, std::vector<char>& bytes) {
+			auto s = Owner->OpenContentFileFromDisk(path, 0);
+			if (s == nullptr || !s->IsValid()) {
+				return false;
+			}
+			std::int64_t size = s->GetSize();
+			if (size <= 0 || size > (std::int64_t)MaxBytes) {
+				return false;
+			}
+			bytes.resize((std::size_t)size);
+			return (s->Read(bytes.data(), size) == size);
+		}
+
+		void Store(const String& path, std::vector<char>&& bytes) {
+			std::lock_guard<std::mutex> l(Lock);
+			if (Bytes + bytes.size() > MaxBytes) {
+				return;
+			}
+			Bytes += bytes.size();
+			Files.emplace(std::string(path.data(), path.size()), std::move(bytes));
+		}
+
+		void Run() {
+			while (true) {
+				std::string metadataPath;
+				{
+					std::unique_lock<std::mutex> l(Lock);
+					Wake.wait(l, [this]() { return Stop || !Queue.empty(); });
+					if (Stop) {
+						return;
+					}
+					metadataPath = std::move(Queue.front());
+					Queue.pop_front();
+				}
+
+				String resPath = fs::CombinePath("Metadata"_s, String(fs::ToNativeSeparators(StringView(metadataPath.data(), metadataPath.size())) + ".res"_s));
+				std::vector<char> res;
+				if (!ReadAhead(resPath, res)) {
+					continue;
+				}
+
+				// The animations the metadata lists ("Path": "..."), found by a plain scan: a path it gets wrong is
+				// only a file that is not read ahead
+				SmallVector<String, 8> animations;
+				static const char Key[] = "\"Path\"";
+				std::size_t keyLength = sizeof(Key) - 1;
+				for (std::size_t i = 0; i + keyLength < res.size(); i++) {
+					if (std::memcmp(&res[i], Key, keyLength) != 0) {
+						continue;
+					}
+					std::size_t j = i + keyLength;
+					while (j < res.size() && (res[j] == ' ' || res[j] == ':' || res[j] == '\t' || res[j] == '\r' || res[j] == '\n')) {
+						j++;
+					}
+					if (j >= res.size() || res[j] != '"') {
+						continue;
+					}
+					std::size_t start = ++j;
+					while (j < res.size() && res[j] != '"') {
+						j++;
+					}
+					if (j > start) {
+						animations.push_back(fs::CombinePath("Animations"_s, StringView(&res[start], j - start)));
+					}
+					i = j;
+				}
+
+				Store(resPath, std::move(res));
+				for (const String& path : animations) {
+					std::vector<char> bytes;
+					if (ReadAhead(path, bytes)) {
+						Store(path, std::move(bytes));
+					}
+				}
+			}
+		}
+	};
+#else
+	struct ContentResolver::Preloader {};
+#endif
+
+	ContentResolver::ContentResolver()
+		: _isHeadless(false), _isLoading(false), _isContentPrebaked(false), _cachedMetadata(64), _cachedGraphics(256),
+#if defined(WITH_AUDIO)
+			_cachedSounds(192),
+#endif
+			_palettes{}, _paletteDirtyFirstRow(0), _paletteDirtyLastRow(PaletteCount - 1), _paletteRowRefCount{},
+			_paletteRowColor{}, _paletteRowScheme{}
+	{
+		InitializePaths();
+	}
+
+	ContentResolver::~ContentResolver()
+	{
+	}
+
+	void ContentResolver::Release()
+	{
+#if defined(JAZZ2_CONTENT_PRELOADER)
+		_preloader = nullptr;
+#endif
+		_cachedMetadata.clear();
+		_cachedGraphics.clear();
+#if defined(WITH_AUDIO)
+		_cachedSounds.clear();
+#endif
+
+		for (std::int32_t i = 0; i < (std::int32_t)FontType::Count; i++) {
+			_fonts[i] = nullptr;
+		}
+
+		for (std::int32_t i = 0; i < (std::int32_t)PrecompiledShader::Count; i++) {
+			_precompiledShaders[i] = nullptr;
+		}
+	}
+
+#if defined(DEATH_TARGET_PS2)
+	StringView ContentResolver::GetWritablePath() const
+	{
+		return StringView(_writablePath);
+	}
+#endif
+
+	StringView ContentResolver::GetContentPath() const
+	{
+#if defined(DEATH_TARGET_UNIX) || defined(DEATH_TARGET_IOS) || defined(DEATH_TARGET_WINDOWS_RT)
+		return _contentPath;
+#elif defined(DEATH_TARGET_ANDROID)
+		return "assets:/"_s;
+#elif defined(DEATH_TARGET_SWITCH)
+		return "romfs:/"_s;
+#elif defined(DEATH_TARGET_N64)
+		// DragonFS image appended to the ROM, mounted read-only at "rom:/", the packaging
+		// stages the tree under "Content/" inside it
+		return "rom:/Content/"_s;
+#elif defined(DEATH_TARGET_WII)
+		return "sd:/apps/Jazz2/Content/"_s;
+#elif defined(DEATH_TARGET_GAMECUBE)
+		return "carda:/Jazz2/Content/"_s;
+#elif defined(DEATH_TARGET_3DS)
+		// Next to the .3dsx in the standard Homebrew Launcher layout ("sdmc:/3ds/<application>/"). The SD card is
+		// mounted as "sdmc:" by libctru before main() runs, so ContentResolver can open files while the application
+		// is still being constructed; the absolute form is what shows up in the trace log when a file is missing
+		return "sdmc:/3ds/Jazz2/Content/"_s;
+#elif defined(DEATH_TARGET_DREAMCAST)
+		return "/cd/Content/"_s;
+#elif defined(DEATH_TARGET_PS2)
+		// Not a constant on this console: the game boots either from a disc, where the content is under
+		// "cdfs:/" (see SYSTEM.CNF in the PS2 packaging), or from an SD card in an MX4SIO adapter. Which of
+		// the two it was is decided once, in InitializePaths() below.
+		return (_contentPath.empty() ? "cdfs:/Content/"_s : StringView(_contentPath));
+#elif defined(DEATH_TARGET_PS3)
+		// Next to the EBOOT inside the package. "/app_home" is the alias the loader maps the running
+		// executable's OWN directory to - which is USRDIR, not the package root - so the content sits
+		// directly under it rather than under a second "USRDIR". That one path covers both ways the game
+		// is started: an installed package under "/dev_hdd0/game/<APPID>/USRDIR/", and the staged package
+		// directory booted straight from disk during development (which is how RPCS3 runs the build tree).
+		// Going through the alias rather than the title's real path also means the APPID can change without
+		// this string following it.
+		return "/app_home/Content/"_s;
+#elif defined(DEATH_TARGET_PSP)
+		// Next to the EBOOT in the standard homebrew layout. Relative paths would work as well (the
+		// firmware makes the EBOOT's directory the current one), but the absolute form is what shows up in
+		// the trace log when a file is missing, and it also survives a loader that does not set it.
+		return "ms0:/PSP/GAME/Jazz2/Content/"_s;
+#elif defined(DEATH_TARGET_VITA)
+		// Packed inside the VPK, so it's part of the application's own read-only directory
+		// ("ux0:/app/<titleid>/", which the firmware mounts as "app0:")
+		return "app0:/Content/"_s;
+#elif defined(DEATH_TARGET_WINDOWS)
+		return "Content\\"_s;
+#else
+		return "Content/"_s;
+#endif
+	}
+
+	StringView ContentResolver::GetCachePath() const
+	{
+#if defined(DEATH_TARGET_ANDROID) || defined(DEATH_TARGET_APPLE) || defined(DEATH_TARGET_UNIX) || defined(DEATH_TARGET_WINDOWS_RT)
+		return _cachePath;
+#elif defined(DEATH_TARGET_SWITCH)
+		// Switch has some issues with UTF-8 characters, so use "Jazz2" instead
+		return "sdmc:/Games/Jazz2/Cache/"_s;
+#elif defined(DEATH_TARGET_N64)
+		// Read-only like the content path - the cache is prebaked into the DragonFS image
+		return "rom:/Cache/"_s;
+#elif defined(DEATH_TARGET_WII)
+		return "sd:/apps/Jazz2/Cache/"_s;
+#elif defined(DEATH_TARGET_GAMECUBE)
+		return "carda:/Jazz2/Cache/"_s;
+#elif defined(DEATH_TARGET_3DS)
+		return "sdmc:/3ds/Jazz2/Cache/"_s;
+#elif defined(DEATH_TARGET_DREAMCAST)
+		return "/cd/Cache/"_s;
+#elif defined(DEATH_TARGET_PS2)
+		// Read-only on a disc, writable when the game runs from an SD card
+		return (_cachePath.empty() ? "cdfs:/Cache/"_s : StringView(_cachePath));
+#elif defined(DEATH_TARGET_PS3)
+		// Unlike the read-only trees the other consoles ship, the PS3 has a writable hard disk, so the cache
+		// goes to the title's own game-data directory rather than next to the (read-only) package content.
+		// "/dev_hdd0/game/<APPID>/USRDIR" is the one location a title may write to without a save-data API,
+		// so unlike the content path this one cannot avoid naming the ID - the build passes it in, because
+		// a copy that disagreed with the package would send the cache to a directory no title owns.
+		return "/dev_hdd0/game/" PS3_APPID "/USRDIR/Cache/"_s;
+#elif defined(DEATH_TARGET_PSP)
+		return "ms0:/PSP/GAME/Jazz2/Cache/"_s;
+#elif defined(DEATH_TARGET_VITA)
+		return "ux0:/data/jazz2/Cache/"_s;
+#elif defined(DEATH_TARGET_WINDOWS)
+		return "Cache\\"_s;
+#else
+		return "Cache/"_s;
+#endif
+	}
+
+	StringView ContentResolver::GetSourcePath() const
+	{
+#if defined(DEATH_TARGET_ANDROID) || defined(DEATH_TARGET_APPLE) || defined(DEATH_TARGET_UNIX) || defined(DEATH_TARGET_WINDOWS_RT)
+		return _sourcePath;
+#elif defined(DEATH_TARGET_SWITCH)
+		// Switch has some issues with UTF-8 characters, so use "Jazz2" instead
+		return "sdmc:/Games/Jazz2/Source/"_s;
+#elif defined(DEATH_TARGET_N64)
+		return "rom:/Source/"_s;
+#elif defined(DEATH_TARGET_WII)
+		return "sd:/apps/Jazz2/Source/"_s;
+#elif defined(DEATH_TARGET_GAMECUBE)
+		return "carda:/Jazz2/Source/"_s;
+#elif defined(DEATH_TARGET_3DS)
+		return "sdmc:/3ds/Jazz2/Source/"_s;
+#elif defined(DEATH_TARGET_DREAMCAST)
+		return "/cd/Source/"_s;
+#elif defined(DEATH_TARGET_PS2)
+		return (_sourcePath.empty() ? "cdfs:/Source/"_s : StringView(_sourcePath));
+#elif defined(DEATH_TARGET_PS3)
+		return "/app_home/Source/"_s;
+#elif defined(DEATH_TARGET_PSP)
+		return "ms0:/PSP/GAME/Jazz2/Source/"_s;
+#elif defined(DEATH_TARGET_VITA)
+		return "ux0:/data/jazz2/Source/"_s;
+#elif defined(DEATH_TARGET_WINDOWS)
+		return "Source\\"_s;
+#else
+		return "Source/"_s;
+#endif
+	}
+
+	bool ContentResolver::IsHeadless() const
+	{
+		return _isHeadless;
+	}
+
+	void ContentResolver::SetHeadless(bool value)
+	{
+		_isHeadless = value;
+	}
+
+	bool ContentResolver::IsContentPrebaked() const
+	{
+		return _isContentPrebaked;
+	}
+
+#if defined(WITH_LIBRETRO)
+	void ContentResolver::OverridePaths(StringView contentPath, StringView sourcePath, StringView cachePath)
+	{
+		_contentPath = contentPath;
+		_sourcePath = sourcePath;
+		_cachePath = cachePath;
+		DetectPrebakedContent();
+		// The constructor already mounted .paks from the default paths, remount from the new ones
+		RemountPaks();
+	}
+#endif
+
+	void ContentResolver::InitializePaths()
+	{
+#if defined(DEATH_TARGET_ANDROID)
+		// If `MANAGE_EXTERNAL_STORAGE` permission is granted, try to use also alternative paths
+		if (Backends::AndroidJniWrap_Activity::hasExternalStoragePermission()) {
+			constexpr StringView ExternalPaths[] = {
+				"Games/Jazz² Resurrection/"_s,
+				"Games/Jazz2 Resurrection/"_s,
+				"Download/Jazz² Resurrection/"_s,
+				"Download/Jazz2 Resurrection/"_s
+			};
+
+			bool found = false;
+			String externalStorage = fs::GetExternalStorage();
+			for (std::size_t i = 0; i < arraySize(ExternalPaths); i++) {
+				String externalPath = fs::CombinePath(externalStorage, ExternalPaths[i]);
+				_sourcePath = fs::CombinePath(externalPath, "Source/"_s);
+				if (fs::DirectoryExists(_sourcePath)) {
+					_cachePath = fs::CombinePath(externalPath, "Cache/"_s);
+					found = true;
+					break;
+				}
+			}
+
+			if (!found) {
+				String deviceBrand = Backends::AndroidJniClass_Version::deviceBrand();
+				String deviceModel = Backends::AndroidJniClass_Version::deviceModel();
+				if (deviceBrand == "Windows"_s && deviceModel == "Subsystem for Android(TM)"_s) {
+					// Set special paths if Windows Subsystem for Android™ is used
+					String externalStorageWindows = fs::CombinePath(externalStorage, "Windows/Saved Games/"_s);
+					if (fs::DirectoryExists(externalStorageWindows)) {
+						if (fs::DirectoryExists(fs::CombinePath(externalStorageWindows, "Jazz2 Resurrection/Source/"_s)) &&
+							!fs::DirectoryExists(fs::CombinePath(externalStorageWindows, "Jazz² Resurrection/Source/"_s))) {
+							_sourcePath = fs::CombinePath(externalStorageWindows, "Jazz2 Resurrection/Source/"_s);
+							_cachePath = fs::CombinePath(externalStorageWindows, "Jazz2 Resurrection/Cache/"_s);
+						} else {
+							_sourcePath = fs::CombinePath(externalStorageWindows, "Jazz² Resurrection/Source/"_s);
+							_cachePath = fs::CombinePath(externalStorageWindows, "Jazz² Resurrection/Cache/"_s);
+						}
+						found = true;
+					}
+				}
+
+				if (!found) {
+					String externalPath = fs::CombinePath(externalStorage, ExternalPaths[0]);
+					_sourcePath = fs::CombinePath(externalPath, "Source/"_s);
+					_cachePath = fs::CombinePath(externalPath, "Cache/"_s);
+				}
+			}
+		} else {
+			StringView dataPath = AndroidAssetStream::GetExternalDataPath();
+			_sourcePath = fs::CombinePath(dataPath, "Source/"_s);
+			_cachePath = fs::CombinePath(dataPath, "Cache/"_s);
+		}
+#elif defined(DEATH_TARGET_IOS)
+		// The application bundle is flat (no "Contents/Resources" as on macOS), so the content the build copied into
+		// it sits next to the executable. The original game files go to the app's "Documents" directory, the one
+		// place the user can reach: the Info.plist exposes it in the Files app (and in Finder/iTunes) through
+		// UIFileSharingEnabled, so "Source" is where the files are copied to, and the log is written next to it (see
+		// PreferencesCache). The cache is regenerable and large, so it goes to "Library/Caches", which iCloud backups
+		// skip and the system may purge under storage pressure - it is rebuilt on the next start then.
+		String executablePath = fs::GetExecutablePath();
+		_contentPath = fs::CombinePath(fs::GetDirectoryName(executablePath), "Content/"_s);
+		StringView home = ::getenv("HOME");
+		_sourcePath = fs::CombinePath({ home, "Documents"_s, "Source/"_s });
+		_cachePath = fs::CombinePath({ home, "Library/Caches"_s, "Cache/"_s });
+#elif defined(DEATH_TARGET_APPLE)
+		// Returns local application data directory on Apple
+		const String& appData = fs::GetSavePath("Jazz² Resurrection"_s);
+		_sourcePath = fs::CombinePath(appData, "Source/"_s);
+		_cachePath = fs::CombinePath(appData, "Cache/"_s);
+#elif defined(DEATH_TARGET_UNIX)
+#	if defined(NCINE_PACKAGED_CONTENT_PATH)
+		_contentPath = "Content/"_s;
+#	elif defined(NCINE_OVERRIDE_CONTENT_PATH)
+		_contentPath = NCINE_OVERRIDE_CONTENT_PATH;
+#	else
+		_contentPath = NCINE_INSTALL_PREFIX "/share/" NCINE_LINUX_PACKAGE "/Content/";
+#	endif
+#	if defined(NCINE_PACKAGED_CONTENT_PATH)
+		// If Content is packaged with binaries, prefer a local Source/ for portable use and
+		// fall back to standard XDG paths otherwise.
+		// AppRun cds into the AppImage mount point before launching, so CWD is useless —
+		// use dirname($APPIMAGE) to resolve paths relative to the .AppImage file itself.
+		String localBase;
+		StringView appImageEnv = ::getenv("APPIMAGE");
+		if (!appImageEnv.empty()) {
+			localBase = fs::GetDirectoryName(appImageEnv);
+		}
+
+		String localSourcePath = fs::CombinePath(localBase, "Source/"_s);
+		if (fs::FindPathCaseInsensitive(fs::CombinePath(localSourcePath, "Anims.j2a"_s)) ||
+			fs::FindPathCaseInsensitive(fs::CombinePath(localSourcePath, "AnimsSw.j2a"_s))) {
+			_sourcePath = std::move(localSourcePath);
+			_cachePath = fs::CombinePath(localBase, "Cache/"_s);
+		} else {
+			auto localStorage = fs::GetLocalStorage();
+			if (!localStorage.empty()) {
+				auto appData = fs::CombinePath(localStorage, NCINE_LINUX_PACKAGE);
+				_sourcePath = fs::CombinePath(appData, "Source/"_s);
+				_cachePath = fs::CombinePath(appData, "Cache/"_s);
+			} else {
+				_sourcePath = "Source/"_s;
+				_cachePath = "Cache/"_s;
+			}
+		}
+#	else
+		// The portable build and the DEB/RPM ship the very same executable, so the layout has to be told apart at run
+		// time: a `Content` directory next to it means an extracted portable copy, an installed package lives in
+		// "<prefix>/bin" and has none. Must be tested first, or a portable copy would use installed content instead.
+		String executablePath = fs::GetExecutablePath();
+		StringView localBase = fs::GetDirectoryName(executablePath);
+		String localContentPath = fs::CombinePath(localBase, "Content/"_s);
+		if (fs::DirectoryExists(localContentPath)) {
+			_contentPath = std::move(localContentPath);
+			_sourcePath = fs::CombinePath(localBase, "Source/"_s);
+			_cachePath = fs::CombinePath(localBase, "Cache/"_s);
+		} else if (fs::DirectoryExists(_contentPath)) {
+			// Shared Content exists, try to use standard XDG paths
+			auto localStorage = fs::GetLocalStorage();
+			if (!localStorage.empty()) {
+				// Use "$XDG_DATA_HOME/Jazz² Resurrection/" if exists (for backward compatibility), otherwise "$XDG_DATA_HOME/{NCINE_LINUX_PACKAGE}/"
+				_cachePath = fs::CombinePath(localStorage, "Jazz² Resurrection/Cache/"_s);
+				if (!fs::DirectoryExists(_cachePath)) {
+					auto appData = fs::CombinePath(localStorage, NCINE_LINUX_PACKAGE);
+					_cachePath = fs::CombinePath(appData, "Cache/"_s);
+				}
+			} else {
+				_cachePath = "Cache/"_s;
+			}
+
+			// Prefer system-wide Source only if it exists and the local one doesn't exist
+			_sourcePath = fs::CombinePath(fs::GetDirectoryName(_cachePath), "Source/"_s);
+			if (!fs::FindPathCaseInsensitive(fs::CombinePath(_sourcePath, "Anims.j2a"_s)) &&
+				!fs::FindPathCaseInsensitive(fs::CombinePath(_sourcePath, "AnimsSw.j2a"_s))) {
+				auto systemWideSource = NCINE_INSTALL_PREFIX "/share/" NCINE_LINUX_PACKAGE "/Source/";
+				if (fs::FindPathCaseInsensitive(fs::CombinePath(systemWideSource, "Anims.j2a"_s)) ||
+					fs::FindPathCaseInsensitive(fs::CombinePath(systemWideSource, "AnimsSw.j2a"_s))) {
+					_sourcePath = systemWideSource;
+				}
+			}
+		} else {
+			// Fallback to relative paths
+			_contentPath = "Content/"_s;
+			_sourcePath = "Source/"_s;
+			_cachePath = "Cache/"_s;
+		}
+#	endif
+#elif defined(DEATH_TARGET_WINDOWS_RT)
+		bool found = false;
+		if (Environment::CurrentDeviceType == DeviceType::Xbox) {
+			// Try to use external drives (D:, E:, F:) on Xbox, "\\?\" path prefix is required on Xbox
+			String PathTemplate1 = "\\\\?\\X:\\Games\\Jazz² Resurrection\\"_s;
+			String PathTemplate2 = "\\\\?\\X:\\Games\\Jazz2 Resurrection\\"_s;
+
+			for (char letter = 'D'; letter <= 'G'; letter++) {
+				PathTemplate1[4] = letter;
+				_sourcePath = fs::CombinePath(PathTemplate1, "Source\\"_s);
+				if (fs::DirectoryExists(_sourcePath)) {
+					_cachePath = fs::CombinePath(PathTemplate1, "Cache\\"_s);
+					found = true;
+					break;
+				}
+
+				PathTemplate2[4] = letter;
+				_sourcePath = fs::CombinePath(PathTemplate2, "Source\\"_s);
+				if (fs::DirectoryExists(_sourcePath)) {
+					_cachePath = fs::CombinePath(PathTemplate2, "Cache\\"_s);
+					found = true;
+					break;
+				}
+			}
+		}
+
+		if (!found) {
+			// Returns local application data directory on Windows RT
+			const String& appData = fs::GetSavePath("Jazz² Resurrection"_s);
+			_sourcePath = fs::CombinePath(appData, "Source\\"_s);
+			_cachePath = fs::CombinePath(appData, "Cache\\"_s);
+		}
+		_contentPath = "Content\\"_s;
+#elif defined(WITH_PS2)
+		// The game boots either from a disc or from an SD card in an MX4SIO adapter, which is how most of
+		// these consoles are loaded today. The disc is preferred and settles the question outright: probing
+		// for a card costs three IOP module loads and a wait on hardware that may not be there, so a disc
+		// build pays nothing at all for a path it is not taking - and never silently picks up a stale tree
+		// from a card somebody left in the adapter. To run from the card, run the executable from the card.
+		//
+		// Leaving the three members empty is what selects the "cdfs:/" literals in the accessors above.
+		if (!fs::DirectoryExists("cdfs:/Content"_s)) {
+			// A card is shared storage - the whole point of one of these adapters is that it holds
+			// everything the console runs, next to a loader's own "APPS", "DVD" and "CFG" - so the game
+			// lives under "Games/Jazz2/" rather than at the root, where "Content", "Cache" and "Source"
+			// would collide with whatever else is there. That is also the layout it already uses on the
+			// other machine where it is a guest on a shared card (the Switch, see GetContentPath()).
+			// The units are walked in order because a card partitioned more than once mounts as more than
+			// one, and the game may be on any of them.
+			nCine::Backends::Ps2Storage::Initialize();
+			for (StringView device : nCine::Backends::Ps2Storage::GetMountedDevices()) {
+				String root = device + "Games/Jazz2/"_s;
+				String contentPath = root + "Content/"_s;
+				// Through Ps2Storage, because fs::DirectoryExists() cannot see a directory on a FAT volume
+				// at all and would report every card as carrying nothing - see the note on that function
+				if (nCine::Backends::Ps2Storage::DirectoryExists(contentPath)) {
+					_contentPath = std::move(contentPath);
+					_cachePath = root + "Cache/"_s;
+					_sourcePath = root + "Source/"_s;
+					// Unlike a disc, this is somewhere the game can write - the level cache has somewhere
+					// to live, and PreferencesCache saves here instead of on a memory card
+					_writablePath = std::move(root);
+					LOGI("Reading content from \"{}\" (MX4SIO), which is also writable", _writablePath);
+					break;
+				}
+			}
+			if (_contentPath.empty()) {
+				LOGW("No MX4SIO card carries \"Games/Jazz2/Content\", and the disc does not carry one either");
+			}
+		}
+#endif
+
+		DetectPrebakedContent();
+
+#if !defined(DEATH_TARGET_EMSCRIPTEN)
+		RemountPaks();
+#endif
+	}
+
+	void ContentResolver::DetectPrebakedContent()
+	{
+		// The package of a prepared tree is named differently from the one the first-run conversion writes
+		// into `Cache` precisely so the two can be told apart --- see `AssetConverter::PrebakedPackage`
+		_isContentPrebaked = fs::FileExists(fs::CombinePath(GetContentPath(), Compatibility::AssetConverter::PrebakedPackage));
+		if (_isContentPrebaked) {
+			LOGI("Content in \"{}\" was prepared ahead of time", GetContentPath());
+		}
+	}
+
+#if !defined(DEATH_TARGET_EMSCRIPTEN)
+	void ContentResolver::RemountPaks()
+	{
+		// Unload all already loaded .paks
+		_mountedPaks.clear();
+
+		// Load all .paks from `Content` and `Cache` directory
+		for (auto item : fs::Directory(GetContentPath(), fs::EnumerationOptions::SkipDirectories)) {
+			auto extension = fs::GetExtension(item);
+			if (extension != "pak"_s) {
+				continue;
+			}
+
+			auto& pak = _mountedPaks.emplace_back(std::make_unique<PakFile>(item));
+			if (pak->IsValid()) {
+				LOGI("File \"{}\" mounted successfully", item);
+			} else {
+				LOGE("Failed to mount file \"{}\"", item);
+				_mountedPaks.pop_back();
+			}
+		}
+
+		for (auto item : fs::Directory(GetCachePath(), fs::EnumerationOptions::SkipDirectories)) {
+			auto extension = fs::GetExtension(item);
+			if (extension != "pak"_s) {
+				continue;
+			}
+
+			auto& pak = _mountedPaks.emplace_back(std::make_unique<PakFile>(item));
+			if (pak->IsValid()) {
+				LOGI("File \"{}\" mounted successfully", item);
+			} else {
+				LOGE("Failed to mount file \"{}\"", item);
+				_mountedPaks.pop_back();
+			}
+		}
+	}
+#endif
+
+	std::unique_ptr<Stream> ContentResolver::OpenContentFile(StringView path, std::int32_t bufferSize)
+	{
+#if defined(JAZZ2_CONTENT_PRELOADER)
+		if (_preloader != nullptr) {
+			std::vector<char> bytes;
+			if (_preloader->Take(path, bytes)) {
+				return std::make_unique<MemoryStream>(InPlaceInit, arrayView(bytes.data(), bytes.size()));
+			}
+		}
+#endif
+		return OpenContentFileFromDisk(path, bufferSize);
+	}
+
+	std::unique_ptr<Stream> ContentResolver::OpenContentFileFromDisk(StringView path, std::int32_t bufferSize)
+	{
+		// Search .paks first, then Content directory and Cache directory
+#if !defined(DEATH_TARGET_EMSCRIPTEN)
+		for (std::size_t i = 0; i < _mountedPaks.size(); i++) {
+			auto mountPoint = _mountedPaks[i]->GetMountPoint();
+			if (path.hasPrefix(mountPoint)) {
+				auto packedFile = _mountedPaks[i]->OpenFile(path.exceptPrefix(mountPoint.size()), bufferSize);
+				if (packedFile != nullptr && packedFile->IsValid()) {
+					return packedFile;
+				}
+			}
+		}
+#endif
+
+		String fullPath = fs::CombinePath(GetContentPath(), path);
+		if (fs::IsReadableFile(fullPath)) {
+			auto realFile = fs::Open(fullPath, FileAccess::Read, bufferSize);
+			if (realFile->IsValid()) {
+				return realFile;
+			}
+		}
+
+		fullPath = fs::CombinePath(GetCachePath(), path);
+		return fs::Open(fullPath, FileAccess::Read, bufferSize);
+	}
+
+	std::unique_ptr<Stream> ContentResolver::OpenSourceFile(StringView path, std::int32_t bufferSize)
+	{
+		String fullPath = fs::FindPathCaseInsensitive(fs::CombinePath(GetSourcePath(), path));
+		return fs::Open(fullPath, FileAccess::Read, bufferSize);
+	}
+
+	void ContentResolver::BeginLoading()
+	{
+		_isLoading = true;
+
+#if defined(WITH_AUDIO)
+		// Loading blocks the thread that feeds the audio device on the platforms that have no mixer thread,
+		// for much longer than any of them queues ahead. Most devices have nothing to do about that and this
+		// is a no-op for them; the one that does is the PlayStation 2, whose sound module repeats its last
+		// buffer while it is starved instead of falling silent.
+		theServiceLocator().GetAudioDevice().beginBlockingOperation();
+#endif
+
+#if defined(WITH_AUDIO)
+		// Where the samples are read on demand they are also given up here: dropping the pointers means the
+		// marking below cannot keep them, so EndLoading() frees every sample that is not played again after
+		// this load. The paths stay, so anything still wanted is read back the first time it plays. Without
+		// this the set of resident samples only ever grows - a level that has been visited once keeps every
+		// sound it declared for the rest of the session.
+		if (DeferSounds) {
+			for (auto& resource : _cachedMetadata) {
+				for (auto& [key, sound] : resource.second->Sounds) {
+					sound.Buffers.clear();
+				}
+			}
+		}
+#endif
+
+		// Reset Referenced flag
+		for (auto& resource : _cachedMetadata) {
+			resource.second->Flags &= ~MetadataFlags::Referenced;
+		}
+		for (auto& resource : _cachedGraphics) {
+			resource.second->Flags &= ~GenericGraphicResourceFlags::Referenced;
+		}
+#if defined(WITH_AUDIO)
+		for (auto& resource : _cachedSounds) {
+			resource.second->Flags &= ~GenericSoundResourceFlags::Referenced;
+		}
+#endif
+	}
+
+	void ContentResolver::EndLoading()
+	{
+#if defined(DEATH_DEBUG)
+		std::int32_t metadataKept = 0, metadataReleased = 0;
+		std::int32_t animationsKept = 0, animationsReleased = 0;
+		std::int32_t soundsKept = 0, soundsReleased = 0;
+#endif
+
+		// Release unreferenced metadata
+		{
+			auto it = _cachedMetadata.begin();
+			while (it != _cachedMetadata.end()) {
+				if ((it->second->Flags & MetadataFlags::Referenced) != MetadataFlags::Referenced) {
+					it = _cachedMetadata.erase(it);
+#if defined(DEATH_DEBUG)
+					metadataReleased++;
+#endif
+				} else {
+					++it;
+#if defined(DEATH_DEBUG)
+					metadataKept++;
+#endif
+				}
+			}
+		}
+
+		// Released unreferenced graphics
+		{
+			auto it = _cachedGraphics.begin();
+			while (it != _cachedGraphics.end()) {
+				if ((it->second->Flags & GenericGraphicResourceFlags::Referenced) != GenericGraphicResourceFlags::Referenced) {
+					it = _cachedGraphics.erase(it);
+#if defined(DEATH_DEBUG)
+					animationsReleased++;
+#endif
+				} else {
+					++it;
+#if defined(DEATH_DEBUG)
+					animationsKept++;
+#endif
+				}
+			}
+		}
+
+#if defined(WITH_AUDIO)
+		// Released unreferenced sounds
+		{
+			auto it = _cachedSounds.begin();
+			while (it != _cachedSounds.end()) {
+				if ((it->second->Flags & GenericSoundResourceFlags::Referenced) != GenericSoundResourceFlags::Referenced) {
+					it = _cachedSounds.erase(it);
+#	if defined(DEATH_DEBUG)
+					soundsReleased++;
+#	endif
+				} else {
+					++it;
+#	if defined(DEATH_DEBUG)
+					soundsKept++;
+#	endif
+				}
+			}
+		}
+#endif
+
+#if defined(DEATH_DEBUG)
+		LOGW("Metadata: {}|{}, Animations: {}|{}, Sounds: {}|{}", metadataKept, metadataReleased,
+			animationsKept, animationsReleased, soundsKept, soundsReleased);
+#endif
+
+		_isLoading = false;
+
+#if defined(WITH_AUDIO)
+		theServiceLocator().GetAudioDevice().endBlockingOperation();
+#endif
+	}
+
+	void ContentResolver::OverridePathHandler(Function<String(StringView)>&& callback)
+	{
+		_pathHandler = std::move(callback);
+	}
+
+	void ContentResolver::PreloadMetadataAsync(StringView path)
+	{
+#if defined(JAZZ2_CONTENT_PRELOADER)
+		// Only the files are read ahead (on the worker); the metadata is loaded when the game asks for it
+		auto pathNormalized = fs::ToNativeSeparators(path);
+		String cacheKey = String(pathNormalized);
+		if (_cachedMetadata.find(cacheKey) != _cachedMetadata.end()) {
+			return;
+		}
+		if (_preloader == nullptr && std::getenv("JAZZ2_NO_PRELOAD") == nullptr) {
+			_preloader = std::make_unique<Preloader>(this);
+		}
+		if (_preloader != nullptr) {
+			_preloader->Enqueue(path);
+			return;
+		}
+#endif
+		RequestMetadata(path);
+	}
+
+	Metadata* ContentResolver::RequestMetadata(StringView path, bool forceIndexed)
+	{
+		auto pathNormalized = fs::ToNativeSeparators(path);
+		// Indexed metadata (animations loaded with keepIndexed for runtime recoloring) is cached under a separate
+		// key - "*" can't appear in a real path - so a baked load of the same path can't shadow the indexed variant
+		// the player needs (and vice versa). Without this, whichever variant loads first wins for everyone.
+		String cacheKey = (forceIndexed ? String(pathNormalized + "*"_s) : String(pathNormalized));
+		auto it = _cachedMetadata.find(cacheKey);
+		if (it != _cachedMetadata.end()) {
+			// Already loaded - Mark as referenced
+			it->second->Flags |= MetadataFlags::Referenced;
+
+			for (const auto& resource : it->second->Animations) {
+				// Deferred animations that were never looked up have nothing to mark yet, the ones that were
+				// must be marked, because the metadata keeps pointing at them for as long as it stays cached
+				if (resource.Base != nullptr) {
+					resource.Base->Flags |= GenericGraphicResourceFlags::Referenced;
+				}
+			}
+
+#if defined(WITH_AUDIO)
+			for (const auto& [key, resource] : it->second->Sounds) {
+				for (const auto& base : resource.Buffers) {
+					base->Flags |= GenericSoundResourceFlags::Referenced;
+				}
+			}
+#endif
+
+			return it->second.get();
+		}
+
+		// Try to load it
+		auto s = OpenContentFile(fs::CombinePath("Metadata"_s, String(pathNormalized + ".res"_s)));
+		auto fileSize = s->GetSize();
+		if (fileSize < 4 || fileSize > 64 * 1024 * 1024) {
+			// 64 MB file size limit
+			if (s->IsValid()) {
+				LOGE("Cannot load metadata \"{}\" with unexpected file size of {} bytes", path, fileSize);
+			}
+			return nullptr;
+		}
+
+		auto buffer = std::make_unique<char[]>(fileSize);
+		s->Read(buffer.get(), fileSize);
+
+		bool multipleAnimsNoStatesWarning = false;
+
+		std::unique_ptr<Metadata> metadata = std::make_unique<Metadata>();
+		metadata->Path = std::move(pathNormalized);
+		// The cache key references this string (the map key is a non-owning Reference), so it lives inside the value
+		metadata->CacheKey = std::move(cacheKey);
+		metadata->Flags |= MetadataFlags::Referenced;
+
+		Json::CharReaderBuilder builder;
+		auto reader = std::unique_ptr<Json::CharReader>(builder.newCharReader());
+		Json::Value doc; std::string errors;
+		if (reader->parse(buffer.get(), buffer.get() + fileSize, &doc, &errors)) {
+			metadata->BoundingBox = GetVector2iFromJson(doc["BoundingBox"], Vector2i(InvalidValue, InvalidValue));
+
+			// A file can declare all of its animations deferred at once, and any single entry can opt in or out
+			// of it (see the deferred animations section of `Metadata`)
+			// Whether a metadata's sheets are read now or the first time each animation is actually looked up.
+			// The content decides per file, except where there is not enough memory for the choice to be the
+			// content's: a Nintendo 64 has 8 MB of RDRAM in total, and one player's metadata alone describes
+			// enough animations to hold about 2 MB of sheets and collision masks resident - which, on top of
+			// the level's own tileset and layers, is what put the level load past the end of memory. Deferring
+			// everything there costs a sheet read from the cartridge the first time an animation is used (a PI
+			// DMA out of the ROM, not a seek on a disc) and keeps only what a level actually animates resident.
+#if defined(DEATH_TARGET_N64)
+			// The document's own "Deferred" key is deliberately NOT read here: a file declaring false would
+			// load its whole sheet set eagerly at parse time, and with exceptions disabled the allocation
+			// that does not fit aborts the process instead of degrading per animation
+			constexpr bool deferredByDefault = true;
+#else
+			bool deferredByDefault = false;
+			doc["Deferred"].get(deferredByDefault);
+#endif
+
+			const auto& animations = doc["Animations"];
+			if (animations.isObject()) {
+				std::size_t count = animations.getMemberCount();
+				metadata->Animations.reserve(count);
+				if (deferredByDefault) {
+					metadata->DeferredAnimations.reserve(count);
+				}
+
+				for (auto it = animations.begin(); it != animations.end(); ++it) {
+					// TODO: Keys are not used
+					std::string_view assetPath;
+					if ((*it)["Path"].get(assetPath) != Json::SUCCESS || assetPath.empty()) {
+						continue;
+					}
+
+					GraphicResource graphics;
+					graphics.LoopMode = AnimationLoopMode::Loop;
+					// Extended: what a script sees as jjPLAYER::curAnim
+					{
+						StringView stem = StringView(assetPath.data(), assetPath.size());
+						if (stem.hasSuffix(".aura"_s)) {
+							stem = stem.exceptSuffix(5);
+						}
+						for (const auto& r : Compatibility::JJ2RabbitAnims) {
+							StringView rp = r.Path;
+							bool same = (rp.size() == stem.size());
+							for (std::size_t k = 0; same && k < rp.size(); k++) {
+								same = (std::tolower((unsigned char)rp[k]) == std::tolower((unsigned char)stem[k]));
+							}
+							if (same) {
+								graphics.Jj2Set = r.Set;
+								graphics.Jj2Anim = r.Anim;
+								break;
+							}
+						}
+					}
+
+					// Index all palette-based sprites (including UI) so they're recolored at draw time through the shared
+					// palette texture - no baking, palette changes stay cheap, and nothing goes stale. Pre-RGBA (true-
+					// color) graphics are kept as-is by the `palette != nullptr` guard inside RequestGraphics.
+					bool keepIndexed = true;
+
+					std::int64_t flags;
+					if ((*it)["Flags"].get(flags) == Json::SUCCESS) {
+						if ((flags & 0x01) == 0x01) {
+							graphics.LoopMode = AnimationLoopMode::Once;
+						}
+						/*if ((flags & 0x02) == 0x02) {
+							keepIndexed = true;
+						}*/
+					}
+
+					std::int64_t paletteOffset;
+					if ((*it)["PaletteOffset"].get(paletteOffset) != Json::SUCCESS || paletteOffset < 0) {
+						paletteOffset = 0;
+					}
+					// Remember the palette offset so the renderer/manual draws sample the right palette region for
+					// an indexed sprite (0 = default sprite palette; gems use the gem-gradient rows)
+					graphics.PaletteOffset = (std::uint16_t)paletteOffset;
+
+					std::int64_t frameOffset;
+					if ((*it)["FrameOffset"].get(frameOffset) != Json::SUCCESS) {
+						frameOffset = 0;
+					}
+					graphics.FrameOffset = (std::int32_t)frameOffset;
+
+					std::int64_t frameCount = 0;
+					bool hasFrameCount = ((*it)["FrameCount"].get(frameCount) == Json::SUCCESS);
+
+					// TODO: Use AnimDuration instead
+					double frameRate = 0;
+					bool hasAnimDuration = ((*it)["FrameRate"].get(frameRate) == Json::SUCCESS);
+					float animDuration = (hasAnimDuration && frameRate > 0 ? (1.0f / (float)frameRate) * 5.0f : -1.0f);
+
+					bool deferred = deferredByDefault;
+					(*it)["Deferred"].get(deferred);
+
+					// The index has to stay addressable by GraphicResource::DeferredIndex - a metadata that
+					// describes more animations than that just loads the rest the usual way
+					if (deferred && metadata->DeferredAnimations.size() >= GraphicResource::NotDeferred) {
+						deferred = false;
+					}
+
+					if (deferred) {
+						// Keep just the description; the sheet is read the first time the animation is looked up
+						graphics.DeferredIndex = (std::uint16_t)metadata->DeferredAnimations.size();
+						DeferredGraphicResource& deferredGraphics = metadata->DeferredAnimations.emplace_back();
+						deferredGraphics.Path = fs::ToNativeSeparators(assetPath);
+						deferredGraphics.AnimDuration = animDuration;
+						deferredGraphics.FrameCount = (std::int32_t)frameCount;
+						deferredGraphics.KeepIndexed = keepIndexed;
+						deferredGraphics.HasAnimDuration = hasAnimDuration;
+						deferredGraphics.HasFrameCount = hasFrameCount;
+					} else {
+						graphics.Base = RequestGraphics(assetPath, (std::uint16_t)paletteOffset, keepIndexed);
+						if (graphics.Base == nullptr) {
+							continue;
+						}
+
+						graphics.AnimDuration = (hasAnimDuration ? animDuration : graphics.Base->AnimDuration);
+						graphics.FrameCount = (hasFrameCount ? (std::int32_t)frameCount : graphics.Base->FrameCount - graphics.FrameOffset);
+
+						// If no bounding box is provided, use the first sprite (a fully deferred metadata has no
+						// sprite to take it from, so it has to declare one explicitly)
+						if (metadata->BoundingBox == Vector2i(InvalidValue, InvalidValue)) {
+							// TODO: Remove this bounding box reduction
+							metadata->BoundingBox = graphics.Base->FrameDimensions - Vector2i(2, 2);
+						}
+					}
+
+					const auto& states = (*it)["States"];
+					if (states.isArray()) {
+						for (const auto& stateItem : states) {
+							std::int64_t state;
+							if (stateItem.get(state) == Json::SUCCESS) {
+#if defined(DEATH_DEBUG)
+								// Additional checks only for Debug configuration
+								for (const auto& anim : metadata->Animations) {
+									if (anim.State == (AnimState)state) {
+										LOGW("Animation state {} defined twice in file \"{}\"", state, path);
+										break;
+									}
+								}
+#endif
+								graphics.State = (AnimState)state;
+								metadata->Animations.push_back(graphics);
+							}
+						}
+					} else if (count > 1) {
+						if (!multipleAnimsNoStatesWarning) {
+							multipleAnimsNoStatesWarning = true;
+							LOGW("Multiple animations defined but no states specified in file \"{}\"", path);
+						}
+					} else {
+						graphics.State = AnimState::Default;
+						metadata->Animations.push_back(graphics);
+					}
+				}
+
+				// Animation states must be sorted, so binary search can be used
+				nCine::sort(metadata->Animations.begin(), metadata->Animations.end());
+			}
+
+			const auto& sounds = doc["Sounds"];
+			if (sounds.isObject()) {
+				std::size_t count = sounds.getMemberCount();
+				metadata->Sounds.reserve(count);
+
+				for (auto it = sounds.begin(); it != sounds.end(); ++it) {
+					std::string_view key = it.memberName();
+					const auto& assetPaths = (*it)["Paths"];
+					if (key.empty() || !assetPaths.isArray() || assetPaths.empty()) {
+						continue;
+					}
+
+					SoundResource sound;
+#if defined(WITH_AUDIO)
+					// Don't load sounds in headless mode
+					if (!_isHeadless) {
+						for (auto assetPathItem : assetPaths) {
+							std::string_view assetPath;
+							if (assetPathItem.get(assetPath) == Json::SUCCESS && !assetPath.empty()) {
+								sound.Paths.push_back(fs::ToNativeSeparators(assetPath));
+							}
+						}
+						// A level describes far more sounds than it plays - one player's metadata alone lists
+						// over thirty - and every sample is resident for as long as the metadata is. Where the
+						// samples cannot all fit, only the paths are kept here and the samples are read the
+						// first time something plays them (see ResolveSound()).
+						if (!DeferSounds) {
+							ResolveSound(sound);
+						}
+					}
+#endif
+					metadata->Sounds.emplace(key, std::move(sound));
+				}
+			}
+		}
+
+		return _cachedMetadata.emplace(metadata->CacheKey, std::move(metadata)).first->second.get();
+	}
+
+	bool ContentResolver::ResolveSound(Resources::SoundResource& sound)
+	{
+#if defined(WITH_AUDIO)
+		if (!sound.Buffers.empty()) {
+			return true;
+		}
+		if (sound.Unavailable || sound.Paths.empty() || _isHeadless) {
+			return false;
+		}
+
+		bool anyRefused = false;
+		for (const String& assetPath : sound.Paths) {
+			auto it = _cachedSounds.find(assetPath);
+			if (it != _cachedSounds.end()) {
+				// Already resident (another metadata resolved it) - taking a pointer costs nothing, so no
+				// headroom question arises, and the Referenced mark keeps EndLoading() from evicting
+				// samples that are still played
+				it->second->Flags |= GenericSoundResourceFlags::Referenced;
+				sound.Buffers.push_back(it->second.get());
+			} else {
+#	if defined(DEATH_TARGET_N64)
+				// Only an actual read allocates, so the headroom floor guards exactly this branch
+				if (!HasHeadroomToResolve("sound", assetPath)) {
+					anyRefused = true;
+					continue;
+				}
+#	endif
+				auto s = OpenContentFile(fs::CombinePath("Animations"_s, assetPath));
+				auto resource = std::make_unique<GenericSoundResource>(std::move(s), assetPath);
+				if (resource->Buffer.numSamples() <= 0) {
+					// The file was missing or could not be decoded (AudioBuffer already logged it).
+					// Keeping the dead resource cached would hold it for the rest of the level and
+					// pretend the sound is playable; dropping it here lets the empty-Buffers path
+					// below mark the sound Unavailable, so the read is not retried on every play.
+					continue;
+				}
+				auto res = _cachedSounds.emplace(assetPath, std::move(resource));
+				res.first->second->Flags |= GenericSoundResourceFlags::Referenced;
+				sound.Buffers.push_back(res.first->second.get());
+			}
+		}
+
+		if (sound.Buffers.empty()) {
+			if (!anyRefused) {
+				// Nothing readable behind any of the paths, so don't come back on every play; a refusal
+				// for lack of memory is NOT marked - it is retried once there is room again
+				sound.Unavailable = true;
+			}
+			return false;
+		}
+		return true;
+#else
+		static_cast<void>(sound);
+		return false;
+#endif
+	}
+
+	bool ContentResolver::ResolveAnimation(Metadata& metadata, GraphicResource& animation)
+	{
+		if (animation.DeferredIndex == GraphicResource::NotDeferred) {
+			// The entry was already resolved and its graphics couldn't be loaded, don't try again on every lookup
+			return false;
+		}
+
+		const DeferredGraphicResource& deferred = metadata.DeferredAnimations[animation.DeferredIndex];
+#if defined(DEATH_TARGET_N64)
+		if (!HasHeadroomToResolve("animation", deferred.Path)) {
+			// Deliberately leaves DeferredIndex alone, so it is retried once there is room again
+			return false;
+		}
+#endif
+		GenericGraphicResource* base = RequestGraphics(deferred.Path, animation.PaletteOffset, deferred.KeepIndexed);
+		if (base == nullptr) {
+			// An eagerly loaded entry would have been dropped during parsing, this is the deferred equivalent.
+			// Some assets are optional by design (e.g., the check for Lori's graphics), so this isn't an error.
+			LOGD("Cannot load animation \"{}\" of metadata \"{}\"", deferred.Path, metadata.Path);
+			animation.DeferredIndex = GraphicResource::NotDeferred;
+			return false;
+		}
+
+		// The description is intentionally kept, so the graphics can be released and loaded again later without
+		// having to reparse the metadata
+		animation.Base = base;
+		animation.AnimDuration = (deferred.HasAnimDuration ? deferred.AnimDuration : base->AnimDuration);
+		animation.FrameCount = (deferred.HasFrameCount ? deferred.FrameCount : base->FrameCount - animation.FrameOffset);
+		return true;
+	}
+
+	GenericGraphicResource* ContentResolver::RequestGraphics(StringView path, std::uint16_t paletteOffset, bool keepIndexed)
+	{
+		// First resources are requested, reset _isLoading flag, because palette should be already applied
+		_isLoading = false;
+
+		// Indexed sprites don't bake a palette, so they're cached under a dedicated key (independent of paletteOffset)
+		std::uint16_t cacheKeyOffset = (keepIndexed ? IndexedGraphicsCacheKey : paletteOffset);
+
+		auto pathNormalized = fs::ToNativeSeparators(path);
+		auto it = _cachedGraphics.find(Pair(String::nullTerminatedView(pathNormalized), cacheKeyOffset));
+		if (it != _cachedGraphics.end()) {
+			// Already loaded - Mark as referenced
+			it->second->Flags |= GenericGraphicResourceFlags::Referenced;
+			return it->second.get();
+		}
+
+		if (fs::GetExtension(pathNormalized) == "aura"_s) {
+			return RequestGraphicsAura(pathNormalized, paletteOffset, keepIndexed);
+		}
+
+		auto s = OpenContentFile(fs::CombinePath("Animations"_s, String(pathNormalized + ".res"_s)));
+		auto fileSize = s->GetSize();
+		if (fileSize < 4 || fileSize > 64 * 1024 * 1024) {
+			// 64 MB file size limit, also if not found try to use cache
+			if (s->IsValid()) {
+				LOGE("Cannot load animation \"{}\" with unexpected file size of {} bytes", path, fileSize);
+			}
+			return nullptr;
+		}
+
+		auto buffer = std::make_unique<char[]>(fileSize);
+		s->Read(buffer.get(), fileSize);
+		s->Dispose();
+
+		Json::CharReaderBuilder builder;
+		auto reader = std::unique_ptr<Json::CharReader>(builder.newCharReader());
+		Json::Value doc; std::string errors;
+		if (reader->parse(buffer.get(), buffer.get() + fileSize, &doc, &errors)) {
+			// Try to load it
+			std::unique_ptr<GenericGraphicResource> graphics = std::make_unique<GenericGraphicResource>();
+			graphics->Flags |= GenericGraphicResourceFlags::Referenced;
+
+			String fullPath = fs::CombinePath("Animations"_s, pathNormalized);
+			std::unique_ptr<ITextureLoader> texLoader = ITextureLoader::createFromStream(OpenContentFile(fullPath), fullPath);
+			if (texLoader->hasLoaded()) {
+				auto texFormat = texLoader->texFormat().pixelFormat();
+				if (texFormat != PixelFormat::RGBA8 && texFormat != PixelFormat::RGB8) {
+					return nullptr;
+				}
+
+				std::int32_t w = texLoader->width();
+				std::int32_t h = texLoader->height();
+				std::uint8_t* pixels = (std::uint8_t*)texLoader->pixels();
+				const std::uint32_t* palette = _palettes + paletteOffset;
+				bool linearSampling = false;
+				bool needsMask = true;
+
+				std::int64_t flags;
+				if (doc["Flags"].get(flags) == Json::SUCCESS) {
+					// Palette already applied, keep as is
+					if ((flags & 0x01) != 0x01) {
+						palette = nullptr;
+						// TODO: Apply linear sampling only to these images
+						if ((flags & 0x02) == 0x02) {
+							linearSampling = true;
+						}
+					}
+					if ((flags & 0x08) == 0x08) {
+						needsMask = false;
+					}
+				}
+
+				// Keep the raw palette indices in the texture (red channel) instead of baking colors, so it can be
+				// recolored at draw time by the PaletteRemap shader. Only meaningful for actually-indexed sprites.
+				if (keepIndexed && palette != nullptr) {
+					palette = nullptr;
+					graphics->Flags |= GenericGraphicResourceFlags::Indexed;
+				}
+
+				if (needsMask) {
+					// One bit per pixel: collision only tests solidity against MaskAlphaThreshold
+					const std::int32_t maskBytes = (w * h + 7) / 8;
+					graphics->Mask = std::make_unique<std::uint8_t[]>(maskBytes);
+					std::memset(graphics->Mask.get(), 0, maskBytes);
+					for (std::int32_t i = 0; i < w * h; i++) {
+						if (pixels[(i * PixelSize) + 3] > MaskAlphaThreshold) {
+							graphics->Mask[i >> 3] |= std::uint8_t(1) << (i & 7);
+						}
+					}
+				}
+				if (palette != nullptr) {
+					for (std::uint32_t i = 0; i < w * h; i++) {
+						std::uint32_t srcIdx = i * PixelSize;
+						std::uint32_t color = palette[pixels[srcIdx]];
+						std::uint8_t alpha = pixels[srcIdx + 3];
+
+						std::uint8_t r = (color >> 0) & 0xFF;
+						std::uint8_t g = (color >> 8) & 0xFF;
+						std::uint8_t b = (color >> 16) & 0xFF;
+						std::uint8_t a = ((color >> 24) & 0xFF) * alpha / 255;
+
+						pixels[srcIdx + 0] = r;
+						pixels[srcIdx + 1] = g;
+						pixels[srcIdx + 2] = b;
+						pixels[srcIdx + 3] = a;
+					}
+				}
+
+				if (!_isHeadless) {
+					// Don't load textures in headless mode, only collision masks
+					if ((graphics->Flags & GenericGraphicResourceFlags::Indexed) == GenericGraphicResourceFlags::Indexed) {
+						bool paletteBaseTransparent = (((_palettes[paletteOffset] >> 24) & 0xFF) == 0);
+						graphics->TextureDiffuse = CreateIndexedTexture(fullPath.data(), pixels, w, h, PixelSize, paletteBaseTransparent);
+					} else {
+						graphics->TextureDiffuse = std::make_unique<Texture>(fullPath.data(), Texture::Format::RGBA8, w, h);
+						graphics->TextureDiffuse->LoadFromTexels(pixels, 0, 0, w, h);
+					}
+					graphics->TextureDiffuse->SetMinFiltering(linearSampling ? SamplerFilter::Linear : SamplerFilter::Nearest);
+					graphics->TextureDiffuse->SetMagFiltering(linearSampling ? SamplerFilter::Linear : SamplerFilter::Nearest);
+				}
+
+				double animDuration;
+				if (doc["Duration"].get(animDuration) != Json::SUCCESS) {
+					animDuration = 0.0;
+				}
+				graphics->AnimDuration = (float)animDuration;
+
+				std::int64_t frameCount;
+				if (doc["FrameCount"].get(frameCount) != Json::SUCCESS) {
+					frameCount = 0;
+				}
+				graphics->FrameCount = (std::int32_t)frameCount;
+
+				graphics->FrameDimensions = GetVector2iFromJson(doc["FrameSize"]);
+				graphics->FrameConfiguration = GetVector2iFromJson(doc["FrameConfiguration"]);
+				
+				graphics->Hotspot = GetVector2iFromJson(doc["Hotspot"]);
+				graphics->Coldspot = GetVector2iFromJson(doc["Coldspot"], Vector2i(InvalidValue, InvalidValue));
+				graphics->Gunspot = GetVector2iFromJson(doc["Gunspot"], Vector2i(InvalidValue, InvalidValue));
+
+#if defined(DEATH_DEBUG)
+				MigrateGraphics(pathNormalized);
+#endif
+				return _cachedGraphics.emplace(Pair(String(pathNormalized), cacheKeyOffset), std::move(graphics)).first->second.get();
+			}
+		}
+
+		return nullptr;
+	}
+
+	GenericGraphicResource* ContentResolver::RequestGraphicsAura(StringView path, std::uint16_t paletteOffset, bool keepIndexed)
+	{
+		auto s = OpenContentFile(fs::CombinePath("Animations"_s, path));
+
+		auto fileSize = s->GetSize();
+		if (fileSize < 16 || fileSize > 64 * 1024 * 1024) {
+			// 64 MB file size limit, also if not found try to use cache
+			return nullptr;
+		}
+
+		std::uint64_t signature1 = s->ReadValueAsLE<std::uint64_t>();
+		std::uint32_t signature2 = s->ReadValueAsLE<std::uint16_t>();
+		std::uint8_t version = s->ReadValue<std::uint8_t>();
+		std::uint8_t flags = s->ReadValue<std::uint8_t>();
+
+		if (signature1 != 0xB8EF8498E2BFBBEF || signature2 != 0x208F || version != 2 || (flags & 0x80) != 0x80) {
+			return nullptr;
+		}
+
+		std::uint8_t channelCount = s->ReadValue<std::uint8_t>();
+		std::uint32_t frameDimensionsX = s->ReadValueAsLE<std::uint32_t>();
+		std::uint32_t frameDimensionsY = s->ReadValueAsLE<std::uint32_t>();
+
+		std::uint8_t frameConfigurationX = s->ReadValue<std::uint8_t>();
+		std::uint8_t frameConfigurationY = s->ReadValue<std::uint8_t>();
+		std::uint16_t frameCount = s->ReadValueAsLE<std::uint16_t>();
+		std::uint16_t animDuration = s->ReadValueAsLE<std::uint16_t>();
+
+		std::uint16_t hotspotX = s->ReadValueAsLE<std::uint16_t>();
+		std::uint16_t hotspotY = s->ReadValueAsLE<std::uint16_t>();
+
+		std::uint16_t coldspotX = s->ReadValueAsLE<std::uint16_t>();
+		std::uint16_t coldspotY = s->ReadValueAsLE<std::uint16_t>();
+
+		std::uint16_t gunspotX = s->ReadValueAsLE<std::uint16_t>();
+		std::uint16_t gunspotY = s->ReadValueAsLE<std::uint16_t>();
+
+		// A tightly packed sheet lists where every frame sits instead of laying them out in a grid, so it
+		// carries its own size (see JJ2Anims::PackFramesTightly). The name has to stay qualified here, because
+		// <windows.h> declares a global FrameRect() and this file sees Jazz2::Resources through a using directive.
+		SmallVector<Resources::FrameRect, 0> frameRects;
+		std::uint32_t width, height;
+		if ((flags & 0x04) == 0x04) {
+			width = s->ReadValueAsLE<std::uint16_t>();
+			height = s->ReadValueAsLE<std::uint16_t>();
+
+			frameRects.reserve(frameCount);
+			for (std::uint32_t i = 0; i < frameCount; i++) {
+				Resources::FrameRect& rect = frameRects.emplace_back();
+				rect.X = s->ReadValueAsLE<std::uint16_t>();
+				rect.Y = s->ReadValueAsLE<std::uint16_t>();
+				rect.W = s->ReadValueAsLE<std::uint16_t>();
+				rect.H = s->ReadValueAsLE<std::uint16_t>();
+				rect.OffsetX = s->ReadValueAsLE<std::int16_t>();
+				rect.OffsetY = s->ReadValueAsLE<std::int16_t>();
+			}
+		} else {
+			width = frameDimensionsX * frameConfigurationX;
+			height = frameDimensionsY * frameConfigurationY;
+		}
+
+		// Baking the palette expands the image to RGBA in place, so that case needs the full 4 bytes/pixel;
+		// otherwise the decoded data stays packed to `channelCount` bytes/pixel and only the decoder's final
+		// (overlapping) 4-byte store runs past it, which the few bytes of slack cover. Sizing every sprite
+		// for 4 bytes/pixel meant allocating four times what an 8-bit sheet needs.
+		// Only a sprite that keeps its indices needs no expansion; everything else is either baked in place or
+		// uploaded as RGBA, both of which read the buffer as 4 bytes/pixel. The condition mirrors exactly the
+		// one that sets GenericGraphicResourceFlags::Indexed below.
+		const bool willStayIndexed = (keepIndexed && (flags & 0x01) != 0x01);
+		const std::uint32_t sourceStride = (willStayIndexed ? channelCount : PixelSize);
+		std::unique_ptr<std::uint8_t[]> pixels = std::make_unique<std::uint8_t[]>(width * height * sourceStride + 3);
+
+		ReadImageFromFile(s, pixels.get(), width, height, channelCount);
+
+		std::unique_ptr<GenericGraphicResource> graphics = std::make_unique<GenericGraphicResource>();
+		graphics->Flags |= GenericGraphicResourceFlags::Referenced;
+
+		const std::uint32_t* palette = _palettes + paletteOffset;
+		bool linearSampling = false;
+		bool needsMask = true;
+		if ((flags & 0x01) == 0x01) {
+			palette = nullptr;
+			linearSampling = true;
+		}
+		if ((flags & 0x02) == 0x02) {
+			needsMask = false;
+		}
+
+		// Keep the raw palette indices in the texture (red channel) instead of baking colors, so the sprite can be
+		// recolored at draw time by the PaletteRemap shader. Only meaningful for actually palette-based sprites.
+		if (keepIndexed && palette != nullptr) {
+			palette = nullptr;
+			graphics->Flags |= GenericGraphicResourceFlags::Indexed;
+		}
+
+		if (needsMask) {
+			// One bit per pixel: collision only tests solidity against MaskAlphaThreshold
+			const std::uint32_t maskBytes = (width * height + 7) / 8;
+			graphics->Mask = std::make_unique<std::uint8_t[]>(maskBytes);
+			std::memset(graphics->Mask.get(), 0, maskBytes);
+			for (std::uint32_t i = 0; i < width * height; i++) {
+				// The decoded buffer is tightly packed to `channelCount` bytes/pixel: a 1-channel (index-only)
+				// sprite is opaque except index 0 (transparent), a 2-channel sprite has explicit alpha in green,
+				// anything wider keeps alpha in the 4th byte.
+				std::uint8_t alpha;
+				if (channelCount == 1) {
+					alpha = (pixels[i] != 0 ? 255 : 0);
+				} else if (channelCount == 2) {
+					alpha = pixels[(i * 2) + 1];
+				} else {
+					alpha = pixels[(i * channelCount) + 3];
+				}
+				if (alpha > MaskAlphaThreshold) {
+					graphics->Mask[i >> 3] |= std::uint8_t(1) << (i & 7);
+				}
+			}
+		}
+		if (palette != nullptr) {
+			// Expanded from the back: the destination stride (RGBA) is never narrower than the decoded one, so
+			// working downwards guarantees a pixel is read before anything can be written over it. Reading at
+			// PixelSize regardless of `channelCount` used to be wrong for the packed 1- and 2-channel sheets,
+			// which took their indices (and alpha) from the wrong bytes.
+			for (std::uint32_t i = width * height; i-- > 0; ) {
+				const std::uint32_t srcIdx = i * channelCount;
+				const std::uint32_t dstIdx = i * PixelSize;
+				const std::uint32_t color = palette[pixels[srcIdx]];
+				std::uint8_t alpha;
+				if (channelCount == 1) {
+					// Index only: transparency comes from the palette entry itself
+					alpha = 255;
+				} else if (channelCount == 2) {
+					alpha = pixels[srcIdx + 1];
+				} else {
+					alpha = pixels[srcIdx + 3];
+				}
+
+				const std::uint8_t r = (color >> 0) & 0xFF;
+				const std::uint8_t g = (color >> 8) & 0xFF;
+				const std::uint8_t b = (color >> 16) & 0xFF;
+				const std::uint8_t a = ((color >> 24) & 0xFF) * alpha / 255;
+
+				pixels[dstIdx + 0] = r;
+				pixels[dstIdx + 1] = g;
+				pixels[dstIdx + 2] = b;
+				pixels[dstIdx + 3] = a;
+			}
+		}
+
+		if (!_isHeadless) {
+			// Don't load textures in headless mode, only collision masks
+			if ((graphics->Flags & GenericGraphicResourceFlags::Indexed) == GenericGraphicResourceFlags::Indexed) {
+				bool paletteBaseTransparent = (((_palettes[paletteOffset] >> 24) & 0xFF) == 0);
+				graphics->TextureDiffuse = CreateIndexedTexture(path.data(), pixels.get(), width, height, channelCount, paletteBaseTransparent);
+			} else {
+				graphics->TextureDiffuse = std::make_unique<Texture>(path.data(), Texture::Format::RGBA8, width, height);
+				graphics->TextureDiffuse->LoadFromTexels(pixels.get(), 0, 0, width, height);
+			}
+			graphics->TextureDiffuse->SetMinFiltering(linearSampling ? SamplerFilter::Linear : SamplerFilter::Nearest);
+			graphics->TextureDiffuse->SetMagFiltering(linearSampling ? SamplerFilter::Linear : SamplerFilter::Nearest);
+		}
+
+		// AnimDuration is multiplied by 256 before saving, so divide it here back
+		graphics->AnimDuration = animDuration / 256.0f;
+		graphics->FrameDimensions = Vector2i(frameDimensionsX, frameDimensionsY);
+		graphics->FrameConfiguration = Vector2i(frameConfigurationX, frameConfigurationY);
+		graphics->FrameCount = frameCount;
+		graphics->FrameRects = std::move(frameRects);
+		// The collision mask covers the whole sheet, so its rows are as wide as the sheet
+		graphics->MaskStride = (std::int32_t)width;
+
+		if (hotspotX != UINT16_MAX || hotspotY != UINT16_MAX) {
+			graphics->Hotspot = Vector2i(hotspotX, hotspotY);
+		} else {
+			graphics->Hotspot = Vector2i();
+		}
+
+		if (coldspotX != UINT16_MAX || coldspotY != UINT16_MAX) {
+			graphics->Coldspot = Vector2i(coldspotX, coldspotY);
+		} else {
+			graphics->Coldspot = Vector2i(InvalidValue, InvalidValue);
+		}
+
+		if (gunspotX != UINT16_MAX || gunspotY != UINT16_MAX) {
+			graphics->Gunspot = Vector2i(gunspotX, gunspotY);
+		} else {
+			graphics->Gunspot = Vector2i(InvalidValue, InvalidValue);
+		}
+
+		// Indexed sprites are cached under a dedicated key (matching the lookup in RequestGraphics) so they don't
+		// collide with the baked variant of the same sprite
+		std::uint16_t cacheKeyOffset = (keepIndexed ? IndexedGraphicsCacheKey : paletteOffset);
+		return _cachedGraphics.emplace(Pair(String(path), cacheKeyOffset), std::move(graphics)).first->second.get();
+	}
+
+	void ContentResolver::ReadImageFromFile(std::unique_ptr<Stream>& s, std::uint8_t* data, std::int32_t width, std::int32_t height, std::int32_t channelCount)
+	{
+		// The decoder lives next to the encoder that produced the file, so the two can't drift apart
+		Compatibility::JJ2Anims::ReadImageContent(*s, data, width, height, channelCount);
+	}
+
+	void ContentResolver::ExpandTileDiffuse(std::uint8_t* pixelsOffset, std::uint32_t widthWithPadding, std::uint32_t bytesPerPixel)
+	{
+		// Top
+		for (std::uint32_t x = 0; x < TileSet::DefaultTileSize; x++) {
+			std::uint32_t from = (1 * widthWithPadding + (x + 1)) * bytesPerPixel;
+			std::uint32_t to = (0 * widthWithPadding + (x + 1)) * bytesPerPixel;
+			std::memcpy(&pixelsOffset[to], &pixelsOffset[from], bytesPerPixel);
+		}
+
+		// Bottom
+		for (std::uint32_t x = 0; x < TileSet::DefaultTileSize; x++) {
+			std::uint32_t from = (TileSet::DefaultTileSize * widthWithPadding + (x + 1)) * bytesPerPixel;
+			std::uint32_t to = ((TileSet::DefaultTileSize + 1) * widthWithPadding + (x + 1)) * bytesPerPixel;
+			std::memcpy(&pixelsOffset[to], &pixelsOffset[from], bytesPerPixel);
+		}
+
+		// Left
+		for (std::uint32_t y = 0; y < TileSet::DefaultTileSize; y++) {
+			std::uint32_t from = ((y + 1) * widthWithPadding + 1) * bytesPerPixel;
+			std::uint32_t to = ((y + 1) * widthWithPadding + 0) * bytesPerPixel;
+			std::memcpy(&pixelsOffset[to], &pixelsOffset[from], bytesPerPixel);
+		}
+
+		// Right
+		for (std::uint32_t y = 0; y < TileSet::DefaultTileSize; y++) {
+			std::uint32_t from = ((y + 1) * widthWithPadding + TileSet::DefaultTileSize) * bytesPerPixel;
+			std::uint32_t to = ((y + 1) * widthWithPadding + (TileSet::DefaultTileSize + 1)) * bytesPerPixel;
+			std::memcpy(&pixelsOffset[to], &pixelsOffset[from], bytesPerPixel);
+		}
+
+		// Corners (TL, TR, BL, BR)
+		{
+			std::uint32_t from = (0 * widthWithPadding + 1) * bytesPerPixel;
+			std::uint32_t to = (0 * widthWithPadding + 0) * bytesPerPixel;
+			std::memcpy(&pixelsOffset[to], &pixelsOffset[from], bytesPerPixel);
+		}
+		{
+			std::uint32_t from = (0 * widthWithPadding + TileSet::DefaultTileSize) * bytesPerPixel;
+			std::uint32_t to = (0 * widthWithPadding + (TileSet::DefaultTileSize + 1)) * bytesPerPixel;
+			std::memcpy(&pixelsOffset[to], &pixelsOffset[from], bytesPerPixel);
+		}
+		{
+			std::uint32_t from = ((TileSet::DefaultTileSize + 1) * widthWithPadding + 1) * bytesPerPixel;
+			std::uint32_t to = ((TileSet::DefaultTileSize + 1) * widthWithPadding + 0) * bytesPerPixel;
+			std::memcpy(&pixelsOffset[to], &pixelsOffset[from], bytesPerPixel);
+		}
+		{
+			std::uint32_t from = ((TileSet::DefaultTileSize + 1) * widthWithPadding + TileSet::DefaultTileSize) * bytesPerPixel;
+			std::uint32_t to = ((TileSet::DefaultTileSize + 1) * widthWithPadding + (TileSet::DefaultTileSize + 1)) * bytesPerPixel;
+			std::memcpy(&pixelsOffset[to], &pixelsOffset[from], bytesPerPixel);
+		}
+	}
+
+	std::unique_ptr<Texture> ContentResolver::CreateIndexedTexture(const char* name, const std::uint8_t* pixels, std::int32_t width, std::int32_t height, std::int32_t srcChannels, bool paletteBaseTransparent)
+	{
+		// `pixels` holds the palette index in the red (first) channel. The smallest lossless texture format is R8
+		// (index only) when transparency is on/off and reproducible by the palette base (entry 0 transparent), or
+		// RG8 (index + alpha sampled into .a via swizzle) when alpha is partial or the palette base is opaque (gems).
+		// 1/2-channel input is already pre-packed (by the asset converter) and uploads directly with no scan/repack.
+		std::int32_t count = width * height;
+		std::unique_ptr<Texture> texture;
+
+		if (srcChannels == 2) {
+			// Pre-packed (index, alpha) - upload directly as RG8
+			texture = std::make_unique<Texture>(name, Texture::Format::RG8, width, height);
+			texture->LoadFromTexels(pixels, 0, 0, width, height);
+			texture->SetSwizzle(SwizzleChannel::Red, SwizzleChannel::Green, SwizzleChannel::Blue, SwizzleChannel::Green);
+		} else if (srcChannels == 1) {
+			if (paletteBaseTransparent) {
+				// Pre-packed index only, transparency via palette entry 0 - upload directly as R8
+				texture = std::make_unique<Texture>(name, Texture::Format::R8, width, height);
+				texture->LoadFromTexels(pixels, 0, 0, width, height);
+			} else {
+				// Opaque palette base (e.g., gems): synthesize on/off alpha from the index so transparency survives
+				std::unique_ptr<std::uint8_t[]> packed = std::make_unique<std::uint8_t[]>(count * 2);
+				for (std::int32_t i = 0; i < count; i++) {
+					packed[(i * 2) + 0] = pixels[i];
+					packed[(i * 2) + 1] = (pixels[i] == 0 ? 0 : 255);
+				}
+				texture = std::make_unique<Texture>(name, Texture::Format::RG8, width, height);
+				texture->LoadFromTexels(packed.get(), 0, 0, width, height);
+				texture->SetSwizzle(SwizzleChannel::Red, SwizzleChannel::Green, SwizzleChannel::Blue, SwizzleChannel::Green);
+			}
+		} else {
+			// RGBA source that isn't pre-packed (a user-supplied PNG using the indexed pipeline). Pack (index, alpha)
+			// into RG8 in a single pass: always correct (fully-opaque sprites just waste the alpha byte) and never
+			// crashes on user content. Indexed tilesets don't reach this branch - RequestTileSet hands them over as a
+			// single index channel, so they take the R8 path above.
+			std::unique_ptr<std::uint8_t[]> packed = std::make_unique<std::uint8_t[]>(count * 2);
+			for (std::int32_t i = 0; i < count; i++) {
+				packed[(i * 2) + 0] = pixels[(i * srcChannels) + 0];
+				packed[(i * 2) + 1] = pixels[(i * srcChannels) + 3];
+			}
+			texture = std::make_unique<Texture>(name, Texture::Format::RG8, width, height);
+			texture->LoadFromTexels(packed.get(), 0, 0, width, height);
+			texture->SetSwizzle(SwizzleChannel::Red, SwizzleChannel::Green, SwizzleChannel::Blue, SwizzleChannel::Green);
+		}
+		// A sprite atlas is uploaded once here and then only sampled, so a backend that keeps the decoded
+		// texels alongside what the hardware samples can give them up - which on the PSP is the difference
+		// between the animation set fitting in the heap and not (see Texture::ReleaseHostCopy())
+		texture->ReleaseHostCopy();
+		return texture;
+	}
+
+	std::unique_ptr<Tiles::TileSet> ContentResolver::RequestTileSet(StringView path, std::uint16_t captionTileId, bool applyPalette, const std::uint8_t* paletteRemapping,
+		const BitArray* usedTiles)
+	{
+		// Try "Content" directory first, then "Cache" directory
+		String fullPath;
+		if (_pathHandler) {
+			fullPath = _pathHandler(String(path + ".j2t"_s));
+		}
+		if (fullPath.empty()) {
+			fullPath = fs::CombinePath({ GetContentPath(), "Tilesets"_s, String(path + ".j2t"_s) });
+			if (!fs::IsReadableFile(fullPath)) {
+				fullPath = fs::CombinePath({ GetCachePath(), "Tilesets"_s, String(path + ".j2t"_s) });
+			}
+		}
+
+		auto s = fs::Open(fullPath, FileAccess::Read, 16 * 1024);
+		if (!s->IsValid()) {
+			return nullptr;
+		}
+
+		std::uint64_t signature1 = s->ReadValueAsLE<std::uint64_t>();
+		std::uint16_t signature2 = s->ReadValueAsLE<std::uint16_t>();
+		std::uint8_t version = s->ReadValue<std::uint8_t>();
+		/*std::uint8_t flags =*/ s->ReadValue<std::uint8_t>();
+		DEATH_ASSERT(signature1 == 0xB8EF8498E2BFBBEF && signature2 == 0x208F && version == 2,
+			("Tile set \"{}\" has invalid signature", fullPath), nullptr);
+
+		std::uint8_t channelCount = s->ReadValue<std::uint8_t>();
+		std::uint32_t width = s->ReadValueAsLE<std::uint32_t>();
+		std::uint32_t height = s->ReadValueAsLE<std::uint32_t>();
+		std::uint16_t tileCount = s->ReadValueAsLE<std::uint16_t>();
+
+		// Read compressed palette and mask
+		std::int32_t compressedSize = s->ReadValueAsLE<std::int32_t>();
+
+		DeflateStream uc(*s, compressedSize);
+
+		ReadTilesetPalette(uc, applyPalette);
+
+		// Mark individual tiles as 32-bit or 8-bit
+		std::unique_ptr<uint8_t[]> is32bitTile;
+		if (!_isHeadless) {
+			is32bitTile = std::make_unique<std::uint8_t[]>((tileCount + 7) / 8);
+			uc.Read(is32bitTile.get(), (tileCount + 7) / 8);
+		} else {
+			uc.Seek((tileCount + 7) / 8, SeekOrigin::Current);
+		}
+
+		// Mask (kept packed, 1 bit per pixel - see ReadTilesetMask)
+		std::uint32_t maskSize;
+		std::unique_ptr<std::uint8_t[]> mask = ReadTilesetMask(uc, maskSize);
+
+		SmallVector<std::unique_ptr<Texture>, 1> textureDiffuse;
+		std::unique_ptr<Color[]> captionTile;
+		// Filled by BuildTilesetDiffuse() when only part of the tileset is packed into the atlas
+		std::unique_ptr<std::uint16_t[]> atlasSlot;
+		// Per-tile flag (1 = fully opaque diffuse); used to cull hidden debris. Set by BuildTilesetDiffuse().
+		std::unique_ptr<std::uint8_t[]> tileDiffuseOpaque;
+		// Whether tiles keep raw palette indices (recolored at draw time) vs baked colors; set by BuildTilesetDiffuse()
+		bool indexTiles = false;
+
+		// The image content follows the compressed block, so it's read from the raw stream (headless builds masks only)
+		if (!_isHeadless) {
+			textureDiffuse = BuildTilesetDiffuse(s, fullPath.data(), channelCount, usedTiles, atlasSlot, width, height, tileCount,
+				is32bitTile.get(), paletteRemapping, captionTileId, indexTiles, tileDiffuseOpaque, captionTile);
+		}
+
+		if (!uc.IsValid()) {
+			return nullptr;
+		}
+
+		auto tileSet = std::make_unique<Tiles::TileSet>(path,
+			tileCount, Death::move(textureDiffuse), Death::move(mask),
+			maskSize, Death::move(captionTile), tileDiffuseOpaque.get());
+		tileSet->IsIndexed = indexTiles;
+		tileSet->AtlasSlot = Death::move(atlasSlot);
+		return tileSet;
+	}
+
+	void ContentResolver::ReadTileSetSheet(StringView path, const std::uint8_t* paletteRemapping, std::vector<std::uint8_t>& sheet, std::int32_t& sheetWidth)
+	{
+		String fullPath;
+		if (_pathHandler) {
+			fullPath = _pathHandler(String(path + ".j2t"_s));
+		}
+		if (fullPath.empty()) {
+			fullPath = fs::CombinePath({ GetContentPath(), "Tilesets"_s, String(path + ".j2t"_s) });
+			if (!fs::IsReadableFile(fullPath)) {
+				fullPath = fs::CombinePath({ GetCachePath(), "Tilesets"_s, String(path + ".j2t"_s) });
+			}
+		}
+		auto s = fs::Open(fullPath, FileAccess::Read, 16 * 1024);
+		if (!s->IsValid()) {
+			return;
+		}
+		// Signature, version and flags were checked when the tile set was loaded
+		s->Seek(12, SeekOrigin::Begin);
+		std::uint8_t channelCount = s->ReadValue<std::uint8_t>();
+		std::uint32_t width = s->ReadValueAsLE<std::uint32_t>();
+		std::uint32_t height = s->ReadValueAsLE<std::uint32_t>();
+		std::uint16_t tileCount = s->ReadValueAsLE<std::uint16_t>();
+		std::int32_t compressedSize = s->ReadValueAsLE<std::int32_t>();
+		std::vector<std::uint8_t> is32bitTile((tileCount + 7) / 8);
+		std::int64_t imageAt = s->GetPosition() + compressedSize;
+		{
+			DeflateStream uc(*s, compressedSize);
+			uc.Seek(ColorsPerPalette * sizeof(std::uint32_t), SeekOrigin::Current);
+			uc.Read(is32bitTile.data(), (std::int64_t)is32bitTile.size());
+		}
+		s->Seek(imageAt, SeekOrigin::Begin);
+		if (width < 32 || channelCount == 0 || (std::uint64_t)width * height > 64 * 1024 * 1024) {
+			return;
+		}
+		std::vector<std::uint8_t> pixels((std::size_t)width * height * channelCount + 3);
+		ReadImageFromFile(s, pixels.data(), width, height, channelCount);
+		sheet.resize((std::size_t)width * height);
+		sheetWidth = (std::int32_t)width;
+		for (std::size_t i = 0; i < sheet.size(); i++) {
+			std::size_t tile = (i / width / 32) * (width / 32) + (i % width) / 32;
+			bool is32bit = (channelCount >= 4 && tile / 8 < is32bitTile.size() && (is32bitTile[tile / 8] & (1 << (tile & 7))) != 0);
+			std::uint8_t index = (is32bit ? 0 : pixels[i * channelCount]);
+			sheet[i] = (paletteRemapping != nullptr && !is32bit ? paletteRemapping[index] : index);
+		}
+	}
+
+	void ContentResolver::ReadTilesetPalette(Stream& uc, bool applyPalette)
+	{
+		if (!applyPalette) {
+			uc.Seek(ColorsPerPalette * sizeof(std::uint32_t), SeekOrigin::Current);
+			return;
+		}
+
+		std::uint32_t newPalette[ColorsPerPalette];
+		for (std::size_t i = 0; i < arraySize(newPalette); i++) {
+			newPalette[i] = uc.ReadValueAsLE<std::uint32_t>();
+		}
+		if (_isHeadless) {
+			// Extended: no textures to recolor, but scripts still read the level's palette (jjPalette)
+			std::memcpy(_palettes, newPalette, ColorsPerPalette * sizeof(std::uint32_t));
+			return;
+		}
+
+		if (std::memcmp(_palettes, newPalette, ColorsPerPalette * sizeof(std::uint32_t)) != 0) {
+			// The sprite palette changed. Indexed sprites/tiles recolor from the live palette texture, so they don't
+			// need reloading; only the baked fonts are dropped so they rebake with the new palette.
+			if (_isLoading) {
+				DropBakedFonts();
+			}
+
+			std::memcpy(_palettes, newPalette, ColorsPerPalette * sizeof(std::uint32_t));
+			RecreateGemPalettes();
+		}
+	}
+
+	std::unique_ptr<std::uint8_t[]> ContentResolver::ReadTilesetMask(Stream& uc, std::uint32_t& maskSize)
+	{
+		maskSize = uc.ReadValueAsLE<std::uint32_t>();
+
+		// The cache already stores the mask packed (1 bit per pixel, LSB-first, row-major) - keep it packed:
+		// TileSet and every collision query consume the packed form directly, which is 8x smaller than the
+		// former byte-per-pixel expansion (~1 MB -> 128 KB for a big tileset) and lets the rectangle scans
+		// test a whole 32-pixel row with one 32-bit AND
+		std::unique_ptr<std::uint8_t[]> mask = std::make_unique<std::uint8_t[]>(maskSize);
+		uc.Read(mask.get(), maskSize);
+		return mask;
+	}
+
+	SmallVector<std::unique_ptr<Texture>, 1> ContentResolver::BuildTilesetDiffuse(std::unique_ptr<Stream>& s, const char* name, std::uint8_t channelCount,
+		const BitArray* usedTiles, std::unique_ptr<std::uint16_t[]>& atlasSlot,
+		std::uint32_t width, std::uint32_t height, std::uint16_t tileCount, const std::uint8_t* is32bitTile,
+		const std::uint8_t* paletteRemapping, std::uint16_t captionTileId, bool& indexTiles,
+		std::unique_ptr<std::uint8_t[]>& tileDiffuseOpaque, std::unique_ptr<Color[]>& captionTile)
+	{
+		// 32-bit (true-color) tiles have no palette index, so a tileset containing any must stay baked as RGBA;
+		// an all-8-bit tileset keeps raw palette indices and recolors at draw time (uploaded as R8).
+		indexTiles = true;
+		for (std::int32_t t = 0; t < (std::int32_t)tileCount; t++) {
+			if ((is32bitTile[t / 8] & (1 << (t & 7))) != 0) {
+				indexTiles = false;
+				break;
+			}
+		}
+
+		// Load raw pixels. The data is laid out `channelCount` bytes per pixel (1 = index only, 4 = RGBA / index-in-red;
+		// an 8-bit tile keeps its palette index in the first byte either way). ReadImageFromFile always stores a full
+		// 4-byte RGBA per pixel and advances by `channelCount`, so the writes overlap for narrower strides and only the
+		// very last one runs past the pixel data - hence the few bytes of slack rather than sizing the whole buffer for
+		// 4 bytes/pixel, which for an 8-bit tileset meant allocating four times what it needs (2.6 MB instead of 660 KB
+		// on the larger ones, at a point where the level's own data is already resident).
+		std::unique_ptr<std::uint8_t[]> pixels = std::make_unique<std::uint8_t[]>(width * height * channelCount + 3);
+		ReadImageFromFile(s, pixels.get(), width, height, channelCount);
+
+		// Build the atlas with 1px padding around each tile (so sampling never bleeds across tiles). Indexed output
+		// is a single index channel (-> R8), baked output is RGBA.
+		const std::uint32_t srcTilesPerRow = width / TileSet::DefaultTileSize;
+		const std::uint32_t srcTilesPerColumn = height / TileSet::DefaultTileSize;
+		const std::uint32_t paddedTileSizeSrc = TileSet::DefaultTileSize + 2;
+
+		// The atlas does not have to keep the source sheet's row width - a tile is found by its index, and
+		// TileSet reads the row width back from the texture. The consoles round every texture up to a power
+		// of two, so a sheet laid out 22 tiles wide became a 748 px atlas padded to 1024: a quarter of the
+		// video memory wasted, in megabyte-sized blocks. Fifteen tiles is 510 px, which pads to 512 with two
+		// pixels to spare, so a 15-row chunk is an exactly-filled 512x512 texture.
+		//
+		// The PSP wants the same number for a second reason: 512 is not just what its textures pad to, it is
+		// the largest dimension the GE can address at all. A wider atlas has to be split into side-by-side
+		// pages and drawn one page at a time, which puts a per-tile page lookup into the tilemap's hot loop,
+		// keeping every atlas 510 px wide means the paged path is never taken by a tileset.
+		//
+		// The PlayStation 2 has the same hard ceiling one octave up: `TEX0.TW`/`TH` are log2 fields capped
+		// at 10, so 1024 texels per axis is all the GS can ADDRESS. Keeping the source sheet's row width
+		// broke on the wider tilesets - secretf/04_haunted1 is laid out 32 tiles across, which is 1088 px
+		// padded, and the sampled extent silently clamped to 1024 while the texture coordinates still ran
+		// to 1088. That is not a dropped tileset, it is a wrapped one: every tile past the clamp sampled
+		// somebody else's pixels.
+		//
+		// The Nintendo 64's RDP never addresses the atlas as a whole - each primitive loads its own tile's
+		// texels into TMEM - so there is no sampler limit to stay under. The 15-tile row is kept anyway to
+		// match what the RDP backend advertises as its texture-size limit, so the chunking below behaves
+		// the same as on the other fixed-function consoles.
+		//
+		// The legacy OpenGL backend joins them for both reasons at once, which is why this is keyed on the
+		// BACKEND there rather than on a platform: what it runs on is a GL that may well sample only
+		// power-of-two textures (TinyGL on MorphOS), and the source sheet's own row width is exactly what
+		// broke on the PlayStation 2 above - secretf/04_haunted1's 32-tile row is 1088 px padded, which no
+		// limit that is a power of two can hold.
+#if defined(DEATH_TARGET_DREAMCAST) || defined(DEATH_TARGET_N64) || defined(DEATH_TARGET_WII) || \
+		defined(DEATH_TARGET_GAMECUBE) || defined(DEATH_TARGET_PS2) || defined(DEATH_TARGET_PSP) || \
+		defined(DEATH_TARGET_3DS) || defined(WITH_RHI_LEGACYGL)
+		constexpr std::uint32_t PreferredAtlasTilesPerRow = 15;
+#else
+		constexpr std::uint32_t PreferredAtlasTilesPerRow = 0;
+#endif
+		const std::uint32_t totalTiles = srcTilesPerRow * srcTilesPerColumn;
+		const std::uint32_t tilesPerRow = (PreferredAtlasTilesPerRow > 0 && totalTiles > PreferredAtlasTilesPerRow
+			? PreferredAtlasTilesPerRow : srcTilesPerRow);
+		// Where the caller knows which tiles the level actually references, only those go into the atlas.
+		// Slot 0 is reserved and left blank, so a tile that was pruned but turns up later - a script placing
+		// one, an id outside the set - maps there and draws as empty instead of sampling a neighbour.
+		SmallVector<std::uint16_t, 0> slotToTile;
+		if (usedTiles != nullptr) {
+			atlasSlot = std::make_unique<std::uint16_t[]>(tileCount);
+			slotToTile.push_back(0);
+			for (std::uint32_t t = 0; t < tileCount; t++) {
+				if ((*usedTiles)[t]) {
+					atlasSlot[t] = (std::uint16_t)slotToTile.size();
+					slotToTile.push_back((std::uint16_t)t);
+				}
+			}
+		}
+		const std::uint32_t atlasTiles = (usedTiles != nullptr ? (std::uint32_t)slotToTile.size() : totalTiles);
+		const std::uint32_t tilesPerColumn = (tilesPerRow > 0 ? (atlasTiles + tilesPerRow - 1) / tilesPerRow : 0);
+		const std::uint32_t paddedWidth = tilesPerRow * paddedTileSizeSrc;
+		const std::uint32_t paddedHeight = tilesPerColumn * paddedTileSizeSrc;
+		const std::uint32_t dstChannels = (indexTiles ? 1u : 4u);
+
+		tileDiffuseOpaque = std::make_unique<std::uint8_t[]>(tileCount);
+
+		// Caption tile (level-select thumbnail): downscale one tile 1:3 vertically, averaging 3 source rows. Resolve
+		// 8-bit indices through the palette here (32-bit tiles already hold RGB).
+		if (captionTileId > 0) {
+			const std::uint32_t tileX = (captionTileId % srcTilesPerRow) * TileSet::DefaultTileSize;
+			const std::uint32_t tileY = (captionTileId / srcTilesPerRow) * TileSet::DefaultTileSize;
+			if (tileX + TileSet::DefaultTileSize <= width && tileY + TileSet::DefaultTileSize <= height) {
+				const bool captionIs32bit = ((is32bitTile[captionTileId / 8] & (1 << (captionTileId & 7))) != 0);
+				captionTile = std::make_unique<Color[]>(TileSet::DefaultTileSize * TileSet::DefaultTileSize / 3);
+
+				for (std::uint32_t y = 0; y < TileSet::DefaultTileSize / 3; y++) {
+					for (std::uint32_t x = 0; x < TileSet::DefaultTileSize; x++) {
+						std::uint32_t r = 0, g = 0, b = 0;
+						for (std::uint32_t row = 0; row < 3; row++) {
+							const std::uint32_t src = ((tileY + y * 3 + row) * width + (tileX + x)) * channelCount;
+							if (captionIs32bit) {
+								r += pixels[src + 0]; g += pixels[src + 1]; b += pixels[src + 2];
+							} else {
+								const std::uint32_t color = _palettes[pixels[src]];
+								r += (color >> 0) & 0xFF; g += (color >> 8) & 0xFF; b += (color >> 16) & 0xFF;
+							}
+						}
+						captionTile[y * TileSet::DefaultTileSize + x] = Color((std::uint8_t)(r / 3), (std::uint8_t)(g / 3), (std::uint8_t)(b / 3));
+					}
+				}
+			}
+		}
+
+		// Upload the atlas, splitting it into consecutive row-band textures when it exceeds the device's
+		// texture-size limit (a 4096-limit desktop always gets a single texture - identical to before; a
+		// 1024-limit console splits e.g. a 2790-tile set into 4 chunks). Bands are aligned to whole padded
+		// tile rows, so a tile never straddles two textures; TileSet derives TilesPerTexture from chunk 0.
+		const std::int32_t maxTextureSize = theServiceLocator().GetRhiCapabilities().GetValue(RHI::IRhiCapabilities::IntValues::MaxTextureSize);
+		const std::uint32_t paddedTileSize = TileSet::DefaultTileSize + 2;
+
+		// The fixed-function consoles round every texture up to a power of two, so chunking right at their
+		// 1024 limit makes each chunk ask video memory for a single megabyte-sized contiguous block. That is
+		// the first allocation to fail once the heap is fragmented: the tileset lost its store as soon as the
+		// pause menu's textures arrived and could never get it back, leaving the tilemap to flicker out.
+		// Halving the chunk height costs the same total memory - two 512-tall chunks instead of one 1024-tall
+		// one, both exactly filling their power-of-two height - but asks for it in half-sized pieces.
+		//
+		// On the PSP this coincides with the device limit rather than halving it (the GE cannot address more
+		// than 512 texels per axis anyway), so it changes nothing there today - it is stated explicitly all
+		// the same, because the pairing with PreferredAtlasTilesPerRow above is what makes a chunk exactly one
+		// GE texture, and that should not silently depend on what the backend happens to report.
+		//
+		// The PlayStation 2 does not round its storage up to a power of two (GsVram places the exact pages a
+		// buffer needs), so the argument there is only about the SIZE of the run: a 510x1020 8-bit chunk is
+		// 64 contiguous pages out of a 352-page cache, which is the first thing to fail once the window is
+		// broken up. Half-height chunks are 32 pages each for the same total.
+#if defined(DEATH_TARGET_DREAMCAST) || defined(DEATH_TARGET_N64) || defined(DEATH_TARGET_WII) || \
+		defined(DEATH_TARGET_GAMECUBE) || defined(DEATH_TARGET_PS2) || defined(DEATH_TARGET_PSP) || \
+		defined(DEATH_TARGET_3DS) || defined(WITH_RHI_LEGACYGL)
+		constexpr std::int32_t PreferredChunkHeight = 512;
+#else
+		constexpr std::int32_t PreferredChunkHeight = 0;
+#endif
+		const std::int32_t chunkHeightLimit = (PreferredChunkHeight > 0 &&
+			(maxTextureSize <= 0 || PreferredChunkHeight < maxTextureSize) ? PreferredChunkHeight : maxTextureSize);
+		std::uint32_t tileRowsPerChunk = (chunkHeightLimit > 0 ? std::uint32_t(chunkHeightLimit) / paddedTileSize : tilesPerColumn);
+		if (tileRowsPerChunk == 0) {
+			tileRowsPerChunk = 1;
+		}
+		if ((std::int32_t)paddedWidth > maxTextureSize && maxTextureSize > 0) {
+			LOGW("Tileset atlas width {} exceeds the device texture-size limit {}", paddedWidth, maxTextureSize);
+		}
+
+		// The atlas is never materialized as one image. It used to be, and that single allocation was the
+		// largest the game ever made - 1.05 MB for a 930-tile set - which on a console heap is the first thing
+		// to fail once a level has been loaded and torn down: coming back to the main menu asked for it again
+		// with 2.7 MB free but no contiguous megabyte left. Each row band is now built in a buffer the size of
+		// one chunk and uploaded before the next is filled, so the peak is one chunk rather than the whole
+		// sheet and nothing here needs a contiguous block larger than a single texture.
+		const std::uint32_t chunkRowsMax = std::min(tileRowsPerChunk, tilesPerColumn);
+		const std::size_t chunkBytes = std::size_t(paddedWidth) * chunkRowsMax * paddedTileSize * dstChannels;
+		std::unique_ptr<std::uint8_t[]> chunk = std::make_unique<std::uint8_t[]>(chunkBytes);
+
+		SmallVector<std::unique_ptr<Texture>, 1> textures;
+		const bool paletteBaseTransparent = (((_palettes[0] >> 24) & 0xFF) == 0);
+		for (std::uint32_t firstTileRow = 0; firstTileRow < tilesPerColumn; firstTileRow += tileRowsPerChunk) {
+			const std::uint32_t chunkTileRows = std::min(tileRowsPerChunk, tilesPerColumn - firstTileRow);
+			const std::uint32_t chunkHeight = chunkTileRows * paddedTileSize;
+
+			// A row band can run short of tiles at the end of the sheet, and the one pixel of padding around
+			// every tile is never written by the copy below, so the band starts blank
+			std::memset(chunk.get(), 0, std::size_t(paddedWidth) * chunkHeight * dstChannels);
+
+			const std::uint32_t firstSlot = firstTileRow * tilesPerRow;
+			const std::uint32_t lastSlot = std::min((firstTileRow + chunkTileRows) * tilesPerRow, atlasTiles);
+			for (std::uint32_t slot = firstSlot; slot < lastSlot; slot++) {
+				if (usedTiles != nullptr && slot == 0) {
+					continue;	// The reserved blank slot
+				}
+				const std::uint32_t tile = (usedTiles != nullptr ? (std::uint32_t)slotToTile[slot] : slot);
+				const std::int32_t tileIdx = (std::int32_t)tile;
+				const std::uint32_t srcX = (tile % srcTilesPerRow) * TileSet::DefaultTileSize;
+				const std::uint32_t srcY = (tile / srcTilesPerRow) * TileSet::DefaultTileSize;
+				const std::uint32_t dstX = (slot % tilesPerRow) * paddedTileSizeSrc;
+				const std::uint32_t dstY = ((slot / tilesPerRow) - firstTileRow) * paddedTileSizeSrc;
+				// The sheet's tile grid can be larger than its declared tile count (the last row may be
+				// padding), and the flag array holds exactly (tileCount + 7) / 8 bytes - a grid position
+				// past the count has no flag to read and is never a 32-bit tile
+				const bool is32bit = (tileIdx < (std::int32_t)tileCount) &&
+					((is32bitTile[tileIdx / 8] & (1 << (tileIdx & 7))) != 0);
+
+				std::uint8_t* dstTile = &chunk[(dstY * paddedWidth + dstX) * dstChannels];
+				bool opaque = true;
+
+				for (std::uint32_t y = 0; y < TileSet::DefaultTileSize; y++) {
+					for (std::uint32_t x = 0; x < TileSet::DefaultTileSize; x++) {
+						const std::uint32_t src = ((srcY + y) * width + (srcX + x)) * channelCount;
+						const std::uint32_t dst = ((y + 1) * paddedWidth + (x + 1)) * dstChannels;
+
+						if (is32bit) {
+							// True-color: copy RGBA straight through (only happens in baked tilesets, so dstChannels == 4)
+							dstTile[dst + 0] = pixels[src + 0];
+							dstTile[dst + 1] = pixels[src + 1];
+							dstTile[dst + 2] = pixels[src + 2];
+							dstTile[dst + 3] = pixels[src + 3];
+							if (pixels[src + 3] != 255) {
+								opaque = false;
+							}
+						} else {
+							// 8-bit: index is the first byte; transparency is index 0 (carried as on/off alpha when the
+							// source is 4-channel). Remapping preserves transparency - a transparent source stays index 0
+							// even if the remap table moves index 0 elsewhere.
+							const std::uint8_t origIndex = pixels[src];
+							const bool transparent = (channelCount >= 4 ? (pixels[src + 3] == 0) : (origIndex == 0));
+							const std::uint8_t index = (transparent ? 0 : (paletteRemapping != nullptr ? paletteRemapping[origIndex] : origIndex));
+
+							if (indexTiles) {
+								dstTile[dst] = index;
+								if (transparent) {
+									opaque = false;
+								}
+							} else {
+								const std::uint32_t color = _palettes[index];
+								const std::uint8_t alpha = (transparent ? 0 : (std::uint8_t)((color >> 24) & 0xFF));
+								dstTile[dst + 0] = (color >> 0) & 0xFF;
+								dstTile[dst + 1] = (color >> 8) & 0xFF;
+								dstTile[dst + 2] = (color >> 16) & 0xFF;
+								dstTile[dst + 3] = alpha;
+								if (alpha != 255) {
+									opaque = false;
+								}
+							}
+						}
+					}
+				}
+
+				if (tileIdx < (std::int32_t)tileCount) {
+					tileDiffuseOpaque[tileIdx] = (opaque ? 1 : 0);
+				}
+
+				ExpandTileDiffuse(dstTile, paddedWidth, dstChannels);
+			}
+
+			std::unique_ptr<Texture> textureDiffuse;
+			if (indexTiles) {
+				// Index 0 is the transparent palette entry (row 0), so this uploads directly as R8 (no per-pixel alpha)
+				textureDiffuse = CreateIndexedTexture(name, chunk.get(), paddedWidth, chunkHeight, 1, paletteBaseTransparent);
+			} else {
+				textureDiffuse = std::make_unique<Texture>(name, Texture::Format::RGBA8, paddedWidth, chunkHeight);
+				textureDiffuse->LoadFromTexels(chunk.get(), 0, 0, paddedWidth, chunkHeight);
+			}
+			textureDiffuse->SetMinFiltering(SamplerFilter::Nearest);
+			textureDiffuse->SetMagFiltering(SamplerFilter::Nearest);
+			textures.push_back(Death::move(textureDiffuse));
+		}
+
+		return textures;
+	}
+
+	bool ContentResolver::LevelExists(StringView levelName)
+	{
+		// Try "Content" directory first, then "Cache" directory
+		auto pathNormalized = fs::ToNativeSeparators(levelName);
+		return (fs::IsReadableFile(fs::CombinePath({ GetContentPath(), "Episodes"_s, String(pathNormalized + ".j2l"_s) })) ||
+				fs::IsReadableFile(fs::CombinePath({ GetCachePath(), "Episodes"_s, String(pathNormalized + ".j2l"_s) })));
+	}
+
+	// Extended: JAZZ2_DUMP_METADATA=FILE writes every metadata of Content/Metadata as loaded (sorted by path),
+	// for the Rust port's checks
+	static void CollectMetadataPaths(StringView dir, StringView prefix, SmallVector<String, 0>& out)
+	{
+		for (auto item : fs::Directory(dir)) {
+			String name = fs::GetFileName(item);
+			if (fs::DirectoryExists(item)) {
+				CollectMetadataPaths(item, String(prefix + name + "/"_s), out);
+			} else if (fs::GetExtension(item) == "res"_s) {
+				out.push_back(String(prefix + fs::GetFileNameWithoutExtension(item)));
+			}
+		}
+	}
+
+	SmallVector<String, 0> ContentResolver::GetMetadataPathsForTest()
+	{
+		SmallVector<String, 0> paths;
+		CollectMetadataPaths(fs::CombinePath(GetContentPath(), "Metadata"_s), {}, paths);
+		std::sort(paths.begin(), paths.end());
+		return paths;
+	}
+
+	void ContentResolver::DumpMetadataForTest(std::FILE* f)
+	{
+		struct Fnv {
+			std::uint64_t H = 0xcbf29ce484222325ULL;
+			void B(const void* p, std::size_t n) { for (std::size_t i = 0; i < n; i++) { H ^= ((const std::uint8_t*)p)[i]; H *= 0x100000001b3ULL; } }
+		};
+		auto bits = [](float v) { std::uint32_t b; std::memcpy(&b, &v, 4); return b; };
+		SmallVector<String, 0> paths;
+		CollectMetadataPaths(fs::CombinePath(GetContentPath(), "Metadata"_s), {}, paths);
+		std::sort(paths.begin(), paths.end());
+		for (auto& path : paths) {
+			Metadata* m = RequestMetadata(path, false);
+			if (m == nullptr) {
+				std::fprintf(f, "meta %s none\n", path.data());
+				continue;
+			}
+			SmallVector<String, 0> sounds;
+			for (auto& [key, sound] : m->Sounds) sounds.push_back(String(key));
+			std::sort(sounds.begin(), sounds.end());
+			std::fprintf(f, "meta %s bbox %d %d anims %d sounds", path.data(), m->BoundingBox.X, m->BoundingBox.Y, (int)m->Animations.size());
+			for (auto& k : sounds) std::fprintf(f, " %s", k.data());
+			std::fprintf(f, "\n");
+			for (auto& a : m->Animations) {
+				std::fprintf(f, " a %d once %d pal %u off %d", (int)a.State, a.LoopMode == AnimationLoopMode::Once ? 1 : 0,
+					(unsigned)a.PaletteOffset, a.FrameOffset);
+				if (a.DeferredIndex != GraphicResource::NotDeferred) {
+					// (a deferred entry's own duration and count stay unset until it is resolved)
+					auto& d = m->DeferredAnimations[a.DeferredIndex];
+					std::fprintf(f, " deferred %s %08x %d %d %d\n", d.Path.data(), bits(d.AnimDuration), d.FrameCount,
+						d.HasAnimDuration ? 1 : 0, d.HasFrameCount ? 1 : 0);
+					continue;
+				}
+				std::fprintf(f, " count %d dur %08x", a.FrameCount, bits(a.AnimDuration));
+				auto* b = a.Base;
+				Fnv hm, hr;
+				std::int32_t maskBytes = 0;
+				if (b->Mask != nullptr) {
+					std::int32_t h = (b->FrameRects.empty() ? b->FrameDimensions.Y * b->FrameConfiguration.Y : 0);
+					// the sheet's size: the mask covers MaskStride x rows
+					std::int32_t w = b->MaskStride;
+					if (!b->FrameRects.empty()) {
+						for (auto& r : b->FrameRects) h = std::max(h, std::int32_t(r.Y + r.H));
+					}
+					maskBytes = (w * h + 7) / 8;
+					hm.B(b->Mask.get(), maskBytes);
+				}
+				for (auto& r : b->FrameRects) hr.B(&r, sizeof(r));
+				std::fprintf(f, " base %d %d cfg %d %d n %d dur %08x hot %d %d cold %d %d gun %d %d stride %d mask %d %016llx rects %d %016llx\n",
+					b->FrameDimensions.X, b->FrameDimensions.Y, b->FrameConfiguration.X, b->FrameConfiguration.Y, b->FrameCount, bits(b->AnimDuration),
+					b->Hotspot.X, b->Hotspot.Y, b->Coldspot.X, b->Coldspot.Y, b->Gunspot.X, b->Gunspot.Y, b->MaskStride,
+					maskBytes, (unsigned long long)hm.H, (int)b->FrameRects.size(), (unsigned long long)hr.H);
+			}
+		}
+	}
+
+	bool ContentResolver::TryLoadLevel(StringView path, GameDifficulty difficulty, LevelDescriptor& descriptor)
+	{
+		// Try "Content" directory first, then "Cache" directory
+		auto pathNormalized = fs::ToNativeSeparators(path);
+		// A descriptor reused after a failed attempt (LevelHandler retries in "unknown/") must not keep the
+		// path that failed
+		descriptor.FullPath = {};
+		if (_pathHandler) {
+			descriptor.FullPath = _pathHandler(String(pathNormalized + ".j2l"_s));
+		}
+		// Only downloads come from the path handler; they are kept as the server sent them (3.9.0 wire layout)
+		bool isDownloaded = !descriptor.FullPath.empty();
+		if (descriptor.FullPath.empty()) {
+			descriptor.FullPath = fs::CombinePath({ GetContentPath(), "Episodes"_s, String(pathNormalized + ".j2l"_s) });
+			if (!fs::IsReadableFile(descriptor.FullPath)) {
+				descriptor.FullPath = fs::CombinePath({ GetCachePath(), "Episodes"_s, String(pathNormalized + ".j2l"_s) });
+			}
+		}
+
+		std::unique_ptr<Stream> s = fs::Open(descriptor.FullPath, FileAccess::Read, 16 * 1024);
+		if (!s->IsValid()) return false;
+#if defined(WITH_MULTIPLAYER)
+		if (isDownloaded) {
+			auto converted = std::make_unique<MemoryStream>(256 * 1024);
+			if (!Multiplayer::LevelWire::FromWire(*s, *converted)) {
+				LOGE("Level \"{}\" from the server cannot be read", descriptor.FullPath);
+				return false;
+			}
+			converted->Seek(0, SeekOrigin::Begin);
+			s = std::move(converted);
+		}
+#endif
+
+		std::uint64_t signature = s->ReadValueAsLE<std::uint64_t>();
+		std::uint8_t fileType = s->ReadValue<std::uint8_t>();
+		DEATH_ASSERT(signature == 0x2095A59FF0BFBBEF && fileType == ContentFileType::Level,
+			("Level \"{}\" has invalid signature", descriptor.FullPath), false);
+
+		LevelFlags flags = (LevelFlags)s->ReadValueAsLE<std::uint16_t>();
+
+		// Read compressed data
+		std::int32_t compressedSize = s->ReadValueAsLE<std::int32_t>();
+
+		DeflateStream uc(*s, compressedSize);
+
+		// Read metadata
+		std::uint8_t stringSize = uc.ReadValue<std::uint8_t>();
+		descriptor.DisplayName = String(NoInit, stringSize);
+		uc.Read(descriptor.DisplayName.data(), stringSize);
+
+		stringSize = uc.ReadValue<std::uint8_t>();
+		descriptor.NextLevel = String(NoInit, stringSize);
+		uc.Read(descriptor.NextLevel.data(), stringSize);
+
+		stringSize = uc.ReadValue<std::uint8_t>();
+		descriptor.SecretLevel = String(NoInit, stringSize);
+		uc.Read(descriptor.SecretLevel.data(), stringSize);
+
+		stringSize = uc.ReadValue<std::uint8_t>();
+		descriptor.BonusLevel = String(NoInit, stringSize);
+		uc.Read(descriptor.BonusLevel.data(), stringSize);
+
+		// Default Tileset
+		stringSize = uc.ReadValue<std::uint8_t>();
+		String defaultTileset(NoInit, stringSize);
+		uc.Read(defaultTileset.data(), stringSize);
+
+		// Default Music
+		stringSize = uc.ReadValue<std::uint8_t>();
+		descriptor.MusicPath = String(NoInit, stringSize);
+		uc.Read(descriptor.MusicPath.data(), stringSize);
+
+		uint32_t rawAmbientColor = uc.ReadValueAsLE<std::uint32_t>();
+		descriptor.AmbientColor = Vector4f((rawAmbientColor & 0xff) / 255.0f, ((rawAmbientColor >> 8) & 0xff) / 255.0f,
+			((rawAmbientColor >> 16) & 0xff) / 255.0f, ((rawAmbientColor >> 24) & 0xff) / 255.0f);
+
+		descriptor.Weather = (WeatherType)uc.ReadValue<std::uint8_t>();
+		descriptor.WeatherIntensity = uc.ReadValue<std::uint8_t>();
+		descriptor.WaterLevel = uc.ReadValueAsLE<std::uint16_t>();
+
+		std::uint16_t captionTileId = uc.ReadValueAsLE<std::uint16_t>();
+
+		PitType pitType;
+		if ((flags & LevelFlags::HasPit) == LevelFlags::HasPit) {
+			pitType = ((flags & LevelFlags::HasPitInstantDeath) == LevelFlags::HasPitInstantDeath ? PitType::InstantDeathPit : PitType::FallForever);
+		} else {
+			pitType = PitType::StandOnPlatform;
+		}
+
+		bool hasCustomPalette = ((flags & LevelFlags::UseLevelPalette) == LevelFlags::UseLevelPalette);
+		if (hasCustomPalette) {
+			std::uint32_t newPalette[ColorsPerPalette];
+			for (std::size_t i = 0; i < arraySize(newPalette); i++) {
+				newPalette[i] = uc.ReadValueAsLE<std::uint32_t>();
+			}
+
+			if (!_isHeadless && std::memcmp(_palettes, newPalette, ColorsPerPalette * sizeof(std::uint32_t)) != 0) {
+				// Palettes differs, drop all cached resources, so it will be reloaded with new palette
+				if (_isLoading) {
+					// Indexed sprites/tiles recolor from the live palette texture and need no reload; only the baked
+					// fonts are dropped to rebake with the new palette
+					DropBakedFonts();
+				}
+
+				std::memcpy(_palettes, newPalette, ColorsPerPalette * sizeof(std::uint32_t));
+				RecreateGemPalettes();
+			} else if (_isHeadless) {
+				// Extended: no textures to recolor, but scripts still read the level's palette (jjPalette)
+				std::memcpy(_palettes, newPalette, ColorsPerPalette * sizeof(std::uint32_t));
+			}
+		}
+
+		std::uint8_t additionalPaletteCount = uc.ReadValue<std::uint8_t>();
+		for (std::int32_t i = 0; i < additionalPaletteCount; i++) {
+			std::uint8_t nameLength = uc.ReadValue<std::uint8_t>();
+			String name(NoInit, nameLength);
+			uc.Read(name.data(), nameLength);
+			std::uint32_t palette[ColorsPerPalette];
+			for (std::size_t i = 0; i < arraySize(palette); i++) {
+				palette[i] = uc.ReadValueAsLE<std::uint32_t>();
+			}
+
+			// TODO: Store and use the palette (if not headless)
+		}
+
+		descriptor.TileMap = std::make_unique<Tiles::TileMap>(defaultTileset, captionTileId, !hasCustomPalette);
+		descriptor.TileMap->SetPitType(pitType);
+
+		// Extra Tilesets
+		std::uint8_t extraTilesetCount = uc.ReadValue<std::uint8_t>();
+		for (std::uint32_t i = 0; i < extraTilesetCount; i++) {
+			std::uint8_t tilesetFlags = uc.ReadValue<std::uint8_t>();
+
+			stringSize = uc.ReadValue<std::uint8_t>();
+			String extraTileset{NoInit, stringSize};
+			uc.Read(extraTileset.data(), stringSize);
+
+			std::uint16_t offset = uc.ReadValueAsLE<std::uint16_t>();
+			std::uint16_t count = uc.ReadValueAsLE<std::uint16_t>();
+
+			std::uint8_t paletteRemapping[ColorsPerPalette];
+			bool isRemapped = ((tilesetFlags & 0x01) == 0x01);
+			bool is24bit = ((tilesetFlags & 0x02) == 0x02);
+			if (isRemapped) {
+				if (is24bit) {
+					// Alternate palette index
+					paletteRemapping[0] = uc.ReadValue<std::uint8_t>();
+				} else {
+					uc.Read(paletteRemapping, sizeof(paletteRemapping));
+				}
+			}
+
+			descriptor.TileMap->AddTileSet(extraTileset, offset, count, isRemapped ? paletteRemapping : nullptr);
+		}
+
+		if (!descriptor.TileMap->IsValid()) {
+			// Cannot load one of required tilesets (errors already logged by TileMap)
+			return false;
+		}
+
+		// Overriden tiles (diffuse and mask)
+		std::uint32_t overridenTilesCount = uc.ReadVariableUint32();
+		if (!_isHeadless) {
+			for (std::uint32_t i = 0; i < overridenTilesCount; i++) {
+				std::uint16_t tileId = uc.ReadValueAsLE<std::uint16_t>();
+				std::uint8_t tileDiffuseRaw[TileSet::DefaultTileSize * TileSet::DefaultTileSize];
+				uc.Read(tileDiffuseRaw, sizeof(tileDiffuseRaw));
+				descriptor.TileMap->SetTilePicture(tileId, tileDiffuseRaw);
+
+				bool overrideIndexed = descriptor.TileMap->IsTileSetIndexed(tileId);
+					std::uint32_t tileDiffuse[(TileSet::DefaultTileSize + 2) * (TileSet::DefaultTileSize + 2)];
+				for (std::uint32_t y = 0; y < TileSet::DefaultTileSize; y++) {
+					for (std::uint32_t x = 0; x < TileSet::DefaultTileSize; x++) {
+						std::uint32_t from = y * TileSet::DefaultTileSize + x;
+						std::uint32_t to = (y + 1) * (TileSet::DefaultTileSize + 2) + (x + 1);
+
+						// Store the palette index (with full alpha) for an indexed tileset; otherwise bake the color
+						std::uint32_t color = (overrideIndexed ? ((std::uint32_t)tileDiffuseRaw[from] | 0xFF000000u) : _palettes[tileDiffuseRaw[from]]);
+						tileDiffuse[to] = color;
+					}
+				}
+
+				ExpandTileDiffuse((std::uint8_t*)tileDiffuse, TileSet::DefaultTileSize + 2, PixelSize);
+				descriptor.TileMap->OverrideTileDiffuse(tileId, tileDiffuse);
+			}
+		} else {
+			for (std::uint32_t i = 0; i < overridenTilesCount; i++) {
+				std::uint16_t tileId = uc.ReadValueAsLE<std::uint16_t>();
+				std::uint8_t tileDiffuseRaw[TileSet::DefaultTileSize * TileSet::DefaultTileSize];
+				uc.Read(tileDiffuseRaw, sizeof(tileDiffuseRaw));
+				descriptor.TileMap->SetTilePicture(tileId, tileDiffuseRaw);
+			}
+		}
+
+		overridenTilesCount = uc.ReadVariableUint32();
+		for (std::uint32_t i = 0; i < overridenTilesCount; i++) {
+			std::uint16_t tileId = uc.ReadValueAsLE<std::uint16_t>();
+			std::uint8_t tileMask[32 * 32];
+			uc.Read(tileMask, sizeof(tileMask));
+
+			descriptor.TileMap->OverrideTileMask(tileId, tileMask);
+		}
+
+		// Text Event Strings
+		std::uint8_t textEventStringsCount = uc.ReadValue<std::uint8_t>();
+		descriptor.LevelTexts.reserve(textEventStringsCount);
+		for (std::uint32_t i = 0; i < textEventStringsCount; i++) {
+			std::uint16_t textLength = uc.ReadValueAsLE<std::uint16_t>();
+			String& text = descriptor.LevelTexts.emplace_back(NoInit, textLength);
+			uc.Read(text.data(), textLength);
+		}
+
+		// Animated Tiles
+		descriptor.TileMap->ReadAnimatedTiles(uc);
+
+		// Layers
+		std::uint8_t layerCount = uc.ReadValue<std::uint8_t>();
+		for (std::uint32_t i = 0; i < layerCount; i++) {
+			descriptor.TileMap->ReadLayerConfiguration(uc);
+		}
+
+		// Events
+		descriptor.EventMap = std::make_unique<Events::EventMap>(descriptor.TileMap->GetSize());
+		descriptor.EventMap->SetPitType(pitType);
+		descriptor.EventMap->ReadEvents(uc, descriptor.TileMap, difficulty);
+
+		// Extended: MLLE's weapon section follows the compressed data (older versions stop reading before it)
+		constexpr std::int64_t LevelHeaderSize = 8 + 1 + 2 + 4;
+		std::int64_t sectionPos = LevelHeaderSize + compressedSize;
+		while (s->GetSize() >= sectionPos + 8 && s->Seek(sectionPos, SeekOrigin::Begin) >= 0) {
+			std::uint32_t section = s->ReadValueAsLE<std::uint32_t>();
+			std::int32_t size = s->ReadValueAsLE<std::int32_t>();
+			if (section == 0x50574C4D /*MLWP*/) {
+				if (size <= 0 || size > s->GetSize() - s->GetPosition()) {
+					break;
+				}
+				descriptor.MlleWeapons.resize(size);
+				s->Read(descriptor.MlleWeapons.data(), size);
+				sectionPos += 8 + size;
+			} else if (section == Compatibility::JJ2OriginalData::Signature) {
+				// What the conversion left out: the events as they were, all layers and the types of tiles
+				std::int32_t unpackedSize = s->ReadValueAsLE<std::int32_t>();
+				if (size <= 0 || unpackedSize <= 0 || unpackedSize > 256 * 1024 * 1024 || size > s->GetSize() - s->GetPosition()) {
+					break;
+				}
+				DeflateStream unpacked(*s, size);
+				SmallVector<std::uint8_t, 0> buffer(unpackedSize);
+				std::int64_t bytesRead = unpacked.Read(buffer.data(), unpackedSize);
+				descriptor.OriginalData = (bytesRead == unpackedSize ? Compatibility::JJ2OriginalData::Parse({ buffer.data(), buffer.size() }) : nullptr);
+				if (descriptor.OriginalData != nullptr && descriptor.EventMap->GetSize() == Vector2i(descriptor.OriginalData->Width, descriptor.OriginalData->Height)) {
+					// An event that is not for this difficulty is not there at all, as in the original game
+					for (auto& event : descriptor.OriginalData->Events) {
+						std::uint32_t only = (event >> 8) & 3;
+						if (only != 0 && !(only == 1 && difficulty == GameDifficulty::Easy) && !(only == 2 && difficulty == GameDifficulty::Hard)) {
+							event = 0;
+						}
+					}
+					descriptor.EventMap->SetOriginalEvents(std::move(descriptor.OriginalData->Events));
+				}
+				break;
+			} else {
+				break;
+			}
+		}
+
+		// Extended: JAZZ2_DUMP_LEVEL=FILE writes what was loaded, for the Rust port's checks (jj2/jazz2-extended-rs)
+		if (const char* dumpPath = std::getenv("JAZZ2_DUMP_LEVEL")) {
+			if (std::FILE* f = std::fopen(dumpPath, "w")) {
+				std::fprintf(f, "name %s\nnext %s|%s|%s\ntileset %s\nmusic %s\n", descriptor.DisplayName.data(), descriptor.NextLevel.data(),
+					descriptor.SecretLevel.data(), descriptor.BonusLevel.data(), defaultTileset.data(), descriptor.MusicPath.data());
+				std::fprintf(f, "flags %u weather %d %d water %d caption %u texts %d\n", (unsigned)flags, (int)descriptor.Weather,
+					(int)descriptor.WeatherIntensity, (int)descriptor.WaterLevel, (unsigned)captionTileId, (int)descriptor.LevelTexts.size());
+				descriptor.TileMap->DumpForTest(f);
+				descriptor.EventMap->DumpForTest(f);
+				std::fclose(f);
+			}
+		}
+
+		if (const char* dumpPath = std::getenv("JAZZ2_DUMP_METADATA")) {
+			if (std::FILE* f = std::fopen(dumpPath, "w")) {
+				DumpMetadataForTest(f);
+				std::fclose(f);
+			}
+		}
+
+		// Extended: JAZZ2_DUMP_COLLISION=FILE runs the tile map's collision queries over the whole level
+		if (const char* dumpPath = std::getenv("JAZZ2_DUMP_COLLISION")) {
+			if (std::FILE* f = std::fopen(dumpPath, "w")) {
+				descriptor.TileMap->SetPitType(pitType);
+				descriptor.TileMap->DumpCollisionForTest(f);
+				std::fclose(f);
+			}
+		}
+
+		// Everything that can reference a tile has now been read, so the atlas can be cut down to what
+		// this level actually uses
+		descriptor.TileMap->PruneTilesetAtlas();
+
+		DEATH_ASSERT(uc.IsValid(), "File cannot be decompressed", false);
+		return true;
+	}
+
+	void ContentResolver::ApplyDefaultPalette()
+	{
+		static_assert(sizeof(SpritePalette) == ColorsPerPalette * sizeof(std::uint32_t));
+
+		if (!_isHeadless && std::memcmp(_palettes, SpritePalette, ColorsPerPalette * sizeof(std::uint32_t)) != 0) {
+			// Palettes differs, drop all cached resources, so it will be reloaded with new palette
+			if (_isLoading) {
+				// Indexed sprites/tiles recolor from the live palette texture and need no reload; only the baked
+				// fonts are dropped to rebake with the new palette
+				DropBakedFonts();
+			}
+
+			std::memcpy(_palettes, SpritePalette, ColorsPerPalette * sizeof(std::uint32_t));
+			RecreateGemPalettes();
+		}
+	}
+
+	void ContentResolver::SetSpritePalette(ArrayView<const std::uint32_t> palette)
+	{
+		std::int32_t paletteSize = (std::int32_t)palette.size();
+		std::int32_t count = (paletteSize < ColorsPerPalette ? paletteSize : ColorsPerPalette);
+		if (count <= 0) {
+			return;
+		}
+
+		std::memcpy(_palettes, palette.data(), count * sizeof(std::uint32_t));
+		// Rebuilds the gem gradient rows from the new base palette, then marks rows 0..gems dirty and refreshes the
+		// per-player recolor rows (which are also derived from the base palette)
+		RecreateGemPalettes();
+	}
+
+	std::optional<Episode> ContentResolver::GetEpisode(StringView name, bool withImages)
+	{
+		String fullPath = fs::CombinePath({ GetContentPath(), "Episodes"_s, String(name + ".j2e"_s) });
+		if (!fs::IsReadableFile(fullPath)) {
+			fullPath = fs::CombinePath({ GetCachePath(), "Episodes"_s, String(name + ".j2e"_s) });
+		}
+		return GetEpisodeByPath(fullPath, withImages);
+	}
+
+	std::optional<Episode> ContentResolver::GetEpisodeByPath(StringView path, bool withImages)
+	{
+		auto s = fs::Open(path, FileAccess::Read);
+		if (s->GetSize() < 16) {
+			return std::nullopt;
+		}
+
+		std::uint64_t signature = s->ReadValueAsLE<std::uint64_t>();
+		std::uint8_t fileType = s->ReadValue<std::uint8_t>();
+		if (signature != 0x2095A59FF0BFBBEF || fileType != ContentFileType::Episode) {
+			return std::nullopt;
+		}
+
+		Episode episode;
+		episode.Name = fs::GetFileNameWithoutExtension(path);
+
+		/*std::uint16_t flags =*/ s->ReadValueAsLE<std::uint16_t>();
+
+		std::uint8_t nameLength = s->ReadValue<std::uint8_t>();
+		episode.DisplayName = String(NoInit, nameLength);
+		s->Read(episode.DisplayName.data(), nameLength);
+
+		episode.Position = s->ReadValueAsLE<std::uint16_t>();
+
+		nameLength = s->ReadValue<std::uint8_t>();
+		episode.FirstLevel = String(NoInit, nameLength);
+		s->Read(episode.FirstLevel.data(), nameLength);
+
+		nameLength = s->ReadValue<std::uint8_t>();
+		episode.PreviousEpisode = String(NoInit, nameLength);
+		s->Read(episode.PreviousEpisode.data(), nameLength);
+
+		nameLength = s->ReadValue<std::uint8_t>();
+		episode.NextEpisode = String(NoInit, nameLength);
+		s->Read(episode.NextEpisode.data(), nameLength);
+
+		if (withImages && !_isHeadless) {
+			std::uint16_t titleWidth = s->ReadValueAsLE<std::uint16_t>();
+			std::uint16_t titleHeight = s->ReadValueAsLE<std::uint16_t>();
+			if (titleWidth > 0 && titleHeight > 0) {
+				std::unique_ptr<std::uint32_t[]> pixels = std::make_unique<std::uint32_t[]>(titleWidth * titleHeight);
+				ReadImageFromFile(s, (std::uint8_t*)pixels.get(), titleWidth, titleHeight, 4);
+
+				episode.TitleImage = std::make_unique<Texture>(path.data(), Texture::Format::RGBA8, titleWidth, titleHeight);
+				episode.TitleImage->LoadFromTexels((unsigned char*)pixels.get(), 0, 0, titleWidth, titleHeight);
+				episode.TitleImage->SetMinFiltering(SamplerFilter::Nearest);
+				episode.TitleImage->SetMagFiltering(SamplerFilter::Nearest);
+			}
+
+			std::uint16_t backgroundWidth = s->ReadValueAsLE<std::uint16_t>();
+			std::uint16_t backgroundHeight = s->ReadValueAsLE<std::uint16_t>();
+			
+			// Every episode carries a full-colour backdrop of around half a megabyte of video memory once
+			// padded, and the episode list keeps all of them loaded at once. That does not fit next to the
+			// rest of the menu on a console with a few megabytes of it, where they would either fail to
+			// allocate or evict each other on every scroll; the section draws without them when they are
+			// absent, which looks better than the flicker.
+			//
+			// The PSP is in the same position for a different reason: its textures live in main memory rather
+			// than in a separate video pool, so the eleven 320x200 backdrops (512x256 once padded, half a
+			// megabyte each) come to over five megabytes of it - to show one at a time, on a 480x272 screen.
+			// The original model only hands a user application around twenty of those megabytes in total (the
+			// later ones with PSP_LARGE_MEMORY do give roughly fifty), and it is the smaller one that has to
+			// fit.
+			//
+			// The Nintendo 64's textures also live in main memory, and even with the Expansion Pak there is
+			// only 8 MB of RDRAM in total - half the Dreamcast's heap - so the backdrops are skipped there too.
+#if defined(DEATH_TARGET_DREAMCAST) || defined(DEATH_TARGET_N64) || defined(DEATH_TARGET_PSP)
+			constexpr bool LoadEpisodeBackgrounds = false;
+#else
+			constexpr bool LoadEpisodeBackgrounds = true;
+#endif
+			if (LoadEpisodeBackgrounds && backgroundWidth > 0 && backgroundHeight > 0) {
+				std::unique_ptr<std::uint32_t[]> pixels = std::make_unique<std::uint32_t[]>(backgroundWidth * backgroundHeight);
+				ReadImageFromFile(s, (std::uint8_t*)pixels.get(), backgroundWidth, backgroundHeight, 4);
+
+				episode.BackgroundImage = std::make_unique<Texture>(path.data(), Texture::Format::RGBA8, backgroundWidth, backgroundHeight);
+				episode.BackgroundImage->LoadFromTexels((unsigned char*)pixels.get(), 0, 0, backgroundWidth, backgroundHeight);
+				episode.BackgroundImage->SetMinFiltering(SamplerFilter::Linear);
+				episode.BackgroundImage->SetMagFiltering(SamplerFilter::Linear);
+			}
+		}
+
+		// Explicitly moved rather than relying on the implicit move of a returned local: `Episode` is
+		// move-only, and GCC before 8 only applies that implicit move when the return type matches the
+		// local's exactly - not through a conversion to `std::optional`, which is what this is. No copy
+		// elision is possible for a converting return anyway, so this is equivalent on every compiler.
+		return Death::move(episode);
+	}
+
+	std::unique_ptr<AudioStreamPlayer> ContentResolver::GetMusic(StringView path)
+	{
+#if defined(WITH_AUDIO)
+		// Don't load sounds in headless mode
+		if (_isHeadless) {
+			return nullptr;
+		}
+
+		String fullPath = FindMusicPath(path);
+		if (fullPath.empty()) {
+			return nullptr;
+		}
+		return std::make_unique<AudioStreamPlayer>(fullPath);
+#else
+		return nullptr;
+#endif
+	}
+
+	String ContentResolver::FindMusicPath(StringView path)
+	{
+		if (path.empty()) {
+			return {};
+		}
+		String fullPath;
+		if (_pathHandler) {
+			fullPath = _pathHandler(path);
+		}
+		if (fullPath.empty()) {
+			fullPath = fs::CombinePath({ GetContentPath(), "Music"_s, path });
+			if (!fs::IsReadableFile(fullPath)) {
+				// "Source" directory must be case in-sensitive
+				fullPath = fs::FindPathCaseInsensitive(fs::CombinePath(GetSourcePath(), path));
+			}
+		}
+		return (fs::IsReadableFile(fullPath) ? fullPath : String());
+	}
+
+	void ContentResolver::DropBakedFonts()
+	{
+		// Only an atlas that baked the palette goes stale when the palette changes. A backend that samples
+		// a paletted texture keeps the indices and resolves colors from the live palette texture, so its
+		// fonts draw correctly under the new palette without being touched - and reloading one is not free
+		// on the console that needs this most: `font_small` is 128x529, which on the PSP is a 67 KB host
+		// copy plus a 69 KB GE store plus the decode buffer, asked for during level load with a whole
+		// level already resident. That reload is what used to end the process there, with no message,
+		// because the allocation that failed was neither `operator new` nor one of SmallVector's.
+		for (std::int32_t i = 0; i < (std::int32_t)FontType::Count; i++) {
+			if (_fonts[i] != nullptr && !_fonts[i]->IsPaletteIndexed()) {
+				_fonts[i] = nullptr;
+			}
+		}
+	}
+
+	UI::Font* ContentResolver::GetFont(FontType fontType)
+	{
+		if (fontType >= FontType::Count) {
+			return nullptr;
+		}
+
+		// Don't load fonts in headless mode
+		if (_isHeadless) {
+			return nullptr;
+		}
+
+		auto& font = _fonts[(std::int32_t)fontType];
+		if (font == nullptr) {
+			StringView fontName;
+			switch (fontType) {
+				case FontType::Small: fontName = "font_small.font"_s; break;
+				case FontType::Medium: fontName = "font_medium.font"_s; break;
+				default:
+					return nullptr;
+			}
+
+			String fontPath = fs::CombinePath({ "Animations"_s, "UI"_s, fontName });
+			font = std::make_unique<UI::Font>(OpenContentFile(fontPath), fontPath, _palettes);
+		}
+
+		return font.get();
+	}
+
+	Shader* ContentResolver::GetShader(PrecompiledShader shader)
+	{
+		if (shader >= PrecompiledShader::Count) {
+			return nullptr;
+		}
+
+		return _precompiledShaders[(std::int32_t)shader].get();
+	}
+
+	void ContentResolver::CompileShaders()
+	{
+		// Don't load shaders in headless mode
+		if (_isHeadless) {
+			return;
+		}
+
+		ZoneScoped;
+
+#if defined(RHI_CAP_SHADERS) && defined(RHI_CAP_FRAMEBUFFERS)
+		// Lighting only exists on the shader render path - the direct tier composites it on the CPU in the combine
+		// pass and never asks for this (see LevelHandler::OnInitialized). All lights of a viewport go out as one
+		// mesh, so there is no per-light program and no batched twin of one: a batch would still be one instance
+		// block per light, while this shares the interleaved per-vertex format (position.xy, texcoords.xy,
+		// color.rgba = 8 floats / 32 bytes) of the tile-layer meshes, filled in LightingRenderer::OnDraw().
+		{
+			_precompiledShaders[(std::int32_t)PrecompiledShader::LightingMesh] = CompileShader("LightingMesh", ShadersGen::LightingMesh);
+			Shader* shader = _precompiledShaders[(std::int32_t)PrecompiledShader::LightingMesh].get();
+			constexpr std::int32_t Stride = 8 * sizeof(float);
+			shader->SetAttribute(Material::PositionAttributeName, Stride, reinterpret_cast<void*>(0 * sizeof(float)));
+			shader->SetAttribute(Material::TexCoordsAttributeName, Stride, reinterpret_cast<void*>(2 * sizeof(float)));
+			shader->SetAttribute(Material::ColorAttributeName, Stride, reinterpret_cast<void*>(4 * sizeof(float)));
+		}
+#endif
+
+		_precompiledShaders[(std::int32_t)PrecompiledShader::Blur] = CompileShader("Blur", ShadersGen::Blur);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::Downsample] = CompileShader("Downsample", ShadersGen::Downsample);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::Combine] = CompileShader("Combine", ShadersGen::Combine);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::CombineWithWater] = CompileShader("CombineWithWater", ShadersGen::CombineWithWater);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::CombineWithWaterLow] = CompileShader("CombineWithWaterLow", ShadersGen::CombineWithWaterLow);
+
+		_precompiledShaders[(std::int32_t)PrecompiledShader::TexturedBackground] = CompileShader("TexturedBackground", ShadersGen::TexturedBackground);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::TexturedBackgroundDither] = CompileShader("TexturedBackgroundDither", ShadersGen::TexturedBackground, "DITHER");
+		_precompiledShaders[(std::int32_t)PrecompiledShader::TexturedBackgroundCircle] = CompileShader("TexturedBackgroundCircle", ShadersGen::TexturedBackgroundCircle);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::TexturedBackgroundCircleDither] = CompileShader("TexturedBackgroundCircleDither", ShadersGen::TexturedBackgroundCircle, "DITHER");
+
+		_precompiledShaders[(std::int32_t)PrecompiledShader::Colorized] = CompileShader("Colorized", ShadersGen::Colorized);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::BatchedColorized] = CompileShader("BatchedColorized", ShadersGen::BatchedColorized, Shader::Introspection::NoUniformsInBlocks);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::Colorized]->RegisterBatchedShader(*_precompiledShaders[(int32_t)PrecompiledShader::BatchedColorized]);
+
+		_precompiledShaders[(std::int32_t)PrecompiledShader::Tinted] = CompileShader("Tinted", ShadersGen::Tinted);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::BatchedTinted] = CompileShader("BatchedTinted", ShadersGen::BatchedTinted, Shader::Introspection::NoUniformsInBlocks);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::Tinted]->RegisterBatchedShader(*_precompiledShaders[(int32_t)PrecompiledShader::BatchedTinted]);
+
+		// Palette-aware Tinted, for tinted tile layers drawn from an indexed tileset
+		_precompiledShaders[(std::int32_t)PrecompiledShader::TintedPalette] = CompileShader("TintedPalette", ShadersGen::Tinted, "USE_PALETTE");
+		_precompiledShaders[(std::int32_t)PrecompiledShader::BatchedTintedPalette] = CompileShader("BatchedTintedPalette", ShadersGen::BatchedTinted, "USE_PALETTE", Shader::Introspection::NoUniformsInBlocks);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::TintedPalette]->RegisterBatchedShader(*_precompiledShaders[(int32_t)PrecompiledShader::BatchedTintedPalette]);
+
+		_precompiledShaders[(std::int32_t)PrecompiledShader::Outline] = CompileShader("Outline", ShadersGen::Outline);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::BatchedOutline] = CompileShader("BatchedOutline", ShadersGen::BatchedOutline, Shader::Introspection::NoUniformsInBlocks);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::Outline]->RegisterBatchedShader(*_precompiledShaders[(int32_t)PrecompiledShader::BatchedOutline]);
+
+		_precompiledShaders[(std::int32_t)PrecompiledShader::WhiteMask] = CompileShader("WhiteMask", ShadersGen::WhiteMask);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::BatchedWhiteMask] = CompileShader("BatchedWhiteMask", ShadersGen::BatchedWhiteMask, Shader::Introspection::NoUniformsInBlocks);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::WhiteMask]->RegisterBatchedShader(*_precompiledShaders[(int32_t)PrecompiledShader::BatchedWhiteMask]);
+
+		_precompiledShaders[(std::int32_t)PrecompiledShader::PartialWhiteMask] = CompileShader("PartialWhiteMask", ShadersGen::PartialWhiteMask);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::BatchedPartialWhiteMask] = CompileShader("BatchedPartialWhiteMask", ShadersGen::BatchedPartialWhiteMask, Shader::Introspection::NoUniformsInBlocks);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::PartialWhiteMask]->RegisterBatchedShader(*_precompiledShaders[(int32_t)PrecompiledShader::BatchedPartialWhiteMask]);
+
+		_precompiledShaders[(std::int32_t)PrecompiledShader::FrozenMask] = CompileShader("FrozenMask", ShadersGen::FrozenMask);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::BatchedFrozenMask] = CompileShader("BatchedFrozenMask", ShadersGen::BatchedFrozenMask, Shader::Introspection::NoUniformsInBlocks);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::FrozenMask]->RegisterBatchedShader(*_precompiledShaders[(int32_t)PrecompiledShader::BatchedFrozenMask]);
+
+		// Palette-based rendering: indexed sprites/tiles are recolored at draw time through a palette texture bound
+		// at unit 1. Batched variants let many indexed sprites that share the same palette texture (e.g., all actors
+		// using the default sprite palette) collapse into a single draw call, exactly like the non-palette shaders.
+		_precompiledShaders[(std::int32_t)PrecompiledShader::PaletteRemap] = CompileShader("PaletteRemap", ShadersGen::PaletteRemap);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::BatchedPaletteRemap] = CompileShader("BatchedPaletteRemap", ShadersGen::BatchedPaletteRemap, Shader::Introspection::NoUniformsInBlocks);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::PaletteRemap]->RegisterBatchedShader(*_precompiledShaders[(int32_t)PrecompiledShader::BatchedPaletteRemap]);
+
+		_precompiledShaders[(std::int32_t)PrecompiledShader::OutlinePalette] = CompileShader("OutlinePalette", ShadersGen::OutlinePalette);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::BatchedOutlinePalette] = CompileShader("BatchedOutlinePalette", ShadersGen::BatchedOutlinePalette, Shader::Introspection::NoUniformsInBlocks);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::OutlinePalette]->RegisterBatchedShader(*_precompiledShaders[(int32_t)PrecompiledShader::BatchedOutlinePalette]);
+
+		// Palette-aware variants of the mask shaders, so a recolored (indexed) actor keeps correct colors while
+		// hit-flashing, frozen, or in sugar rush.
+		_precompiledShaders[(std::int32_t)PrecompiledShader::WhiteMaskPalette] = CompileShader("WhiteMaskPalette", ShadersGen::WhiteMask, "USE_PALETTE");
+		_precompiledShaders[(std::int32_t)PrecompiledShader::BatchedWhiteMaskPalette] = CompileShader("BatchedWhiteMaskPalette", ShadersGen::BatchedWhiteMask, "USE_PALETTE", Shader::Introspection::NoUniformsInBlocks);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::WhiteMaskPalette]->RegisterBatchedShader(*_precompiledShaders[(int32_t)PrecompiledShader::BatchedWhiteMaskPalette]);
+
+		_precompiledShaders[(std::int32_t)PrecompiledShader::PartialWhiteMaskPalette] = CompileShader("PartialWhiteMaskPalette", ShadersGen::PartialWhiteMask, "USE_PALETTE");
+		_precompiledShaders[(std::int32_t)PrecompiledShader::BatchedPartialWhiteMaskPalette] = CompileShader("BatchedPartialWhiteMaskPalette", ShadersGen::BatchedPartialWhiteMask, "USE_PALETTE", Shader::Introspection::NoUniformsInBlocks);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::PartialWhiteMaskPalette]->RegisterBatchedShader(*_precompiledShaders[(int32_t)PrecompiledShader::BatchedPartialWhiteMaskPalette]);
+
+		_precompiledShaders[(std::int32_t)PrecompiledShader::FrozenMaskPalette] = CompileShader("FrozenMaskPalette", ShadersGen::FrozenMask, "USE_PALETTE");
+		_precompiledShaders[(std::int32_t)PrecompiledShader::BatchedFrozenMaskPalette] = CompileShader("BatchedFrozenMaskPalette", ShadersGen::BatchedFrozenMask, "USE_PALETTE", Shader::Introspection::NoUniformsInBlocks);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::FrozenMaskPalette]->RegisterBatchedShader(*_precompiledShaders[(int32_t)PrecompiledShader::BatchedFrozenMaskPalette]);
+
+		_precompiledShaders[(std::int32_t)PrecompiledShader::ShieldFire] = CompileShader("ShieldFire", ShadersGen::ShieldFire);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::BatchedShieldFire] = CompileShader("BatchedShieldFire", ShadersGen::BatchedShieldFire, Shader::Introspection::NoUniformsInBlocks);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::ShieldFire]->RegisterBatchedShader(*_precompiledShaders[(int32_t)PrecompiledShader::BatchedShieldFire]);
+
+		_precompiledShaders[(std::int32_t)PrecompiledShader::ShieldLightning] = CompileShader("ShieldLightning", ShadersGen::ShieldLightning);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::BatchedShieldLightning] = CompileShader("BatchedShieldLightning", ShadersGen::BatchedShieldLightning, Shader::Introspection::NoUniformsInBlocks);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::ShieldLightning]->RegisterBatchedShader(*_precompiledShaders[(int32_t)PrecompiledShader::BatchedShieldLightning]);
+
+#if defined(TILEMAP_USE_SINGLE_DRAW)
+		// Tile-layer mesh shaders (used by TileMap when TILEMAP_USE_SINGLE_DRAW is enabled; cheap to keep compiled
+		// either way). Define the interleaved per-vertex format (position.xy, texcoords.xy, color.rgba = 8 floats /
+		// 32 bytes) shared by both, filled in TileMap::DrawLayer.
+		_precompiledShaders[(std::int32_t)PrecompiledShader::TileMapMesh] = CompileShader("TileMapMesh", ShadersGen::TileMapMesh);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::TileMapMeshPalette] = CompileShader("TileMapMeshPalette", ShadersGen::TileMapMeshPalette);
+		for (PrecompiledShader meshShader : { PrecompiledShader::TileMapMesh, PrecompiledShader::TileMapMeshPalette }) {
+			Shader* shader = _precompiledShaders[(std::int32_t)meshShader].get();
+			constexpr std::int32_t Stride = 8 * sizeof(float);
+			shader->SetAttribute(Material::PositionAttributeName, Stride, reinterpret_cast<void*>(0 * sizeof(float)));
+			shader->SetAttribute(Material::TexCoordsAttributeName, Stride, reinterpret_cast<void*>(2 * sizeof(float)));
+			shader->SetAttribute(Material::ColorAttributeName, Stride, reinterpret_cast<void*>(4 * sizeof(float)));
+		}
+#endif
+
+#if !defined(DISABLE_RESCALE_SHADERS)
+		_precompiledShaders[(std::int32_t)PrecompiledShader::ResizeHQ2x] = CompileShader("ResizeHQ2x", ShadersGen::ResizeHQ2x);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::Resize3xBrz] = CompileShader("Resize3xBrz", ShadersGen::Resize3xBrz);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::ResizeCrtScanlines] = CompileShader("ResizeCrtScanlines", ShadersGen::ResizeCrtScanlines);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::ResizeCrtShadowMask] = CompileShader("ResizeCrtShadowMask", ShadersGen::ResizeCrtShadowMask);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::ResizeCrtApertureGrille] = CompileShader("ResizeCrtApertureGrille", ShadersGen::ResizeCrtApertureGrille);
+#	if defined(RHI_CAP_HEAVY_RESCALE_SHADERS)
+		// These three are skipped where the backend's offline shader profile rejected them (see
+		// RHI_CAP_HEAVY_RESCALE_SHADERS): the menu does not offer their modes there, so compiling them
+		// would only produce a program with nothing to bind - and one error line each, every launch
+		_precompiledShaders[(std::int32_t)PrecompiledShader::ResizeMonochrome] = CompileShader("ResizeMonochrome", ShadersGen::ResizeMonochrome);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::ResizeSabr] = CompileShader("ResizeSabr", ShadersGen::ResizeSabr);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::ResizeCleanEdge] = CompileShader("ResizeCleanEdge", ShadersGen::ResizeCleanEdge);
+#	endif
+#endif
+#if !defined(DEATH_TARGET_VITA)
+		// vitaGL's runtime shader compiler (SceShaccCg) crashes while building the antialiasing resolve shader,
+		// and the AA subpass is force-disabled on Vita anyway (see UpscaleRenderPass), so it is not compiled there
+		_precompiledShaders[(std::int32_t)PrecompiledShader::Antialiasing] = CompileShader("Antialiasing", ShadersGen::Antialiasing);
+#endif
+
+		_precompiledShaders[(std::int32_t)PrecompiledShader::Transition] = CompileShader("Transition", ShadersGen::Transition);
+		_precompiledShaders[(std::int32_t)PrecompiledShader::TouchCircle] = CompileShader("TouchCircle", ShadersGen::TouchCircle);
+	}
+
+	std::unique_ptr<Shader> ContentResolver::CompileShader(const char* shaderName, const ShaderCompiler::Program& program, const char* variantName, Shader::Introspection introspection)
+	{
+		const ShaderCompiler::ProgramVariant* variant = nullptr;
+		if (variantName == nullptr || variantName[0] == '\0') {
+			// The base variant is unnamed (Name "") and is always Variants[0]
+			if (program.VariantCount > 0) {
+				variant = &program.Variants[0];
+			}
+		} else {
+			for (std::size_t i = 0; i < program.VariantCount; i++) {
+				if (strcmp(program.Variants[i].Name, variantName) == 0) {
+					variant = &program.Variants[i];
+					break;
+				}
+			}
+		}
+		FATAL_ASSERT_MSG(variant != nullptr, "Shader \"{}\" has no variant \"{}\"", program.Name, variantName != nullptr ? variantName : "(base)");
+
+		std::unique_ptr shader = std::make_unique<Shader>();
+		// "render_mode" flags are program-level metadata applied by Material::SetShader()
+		shader->SetRenderModes(program.RenderModes);
+#if !defined(RHI_CAP_BATCHING)
+		// Where the backend does not batch, a batched program is never handed out (see
+		// RenderResources::GetBatchedShader), so there is nothing to gain by building it. The object is still
+		// returned - the caller registers it as a batched counterpart, and that registration is simply never
+		// consulted - but it stays unlinked, which on the RSX also keeps a dozen programs' worth of microcode
+		// out of memory. NoUniformsInBlocks is what marks a batched program, exactly as in RenderResources.
+		if (introspection == Shader::Introspection::NoUniformsInBlocks) {
+			return shader;
+		}
+#endif
+		// The program name + the variant's own name are the true identity the fixed-function console
+		// backends resolve their generated effect tables from - the shaderName label is only a label
+		if (shader->LoadFromCache(shaderName, ShadersVersion, introspection, *variant, program.Name)) {
+			return shader;
+		}
+
+		const AppConfiguration& appCfg = theApplication().GetAppConfiguration();
+		const RHI::IRhiCapabilities& caps = theServiceLocator().GetRhiCapabilities();
+		// Clamping the value as some drivers report a maximum size similar to SSBO one
+		std::int32_t maxUniformBlockSize = std::clamp<std::int32_t>(caps.GetValue(RHI::IRhiCapabilities::IntValues::MaxUniformBlockSize), 0, 64 * 1024);
+		// A backend whose instance array is not a bindable buffer cannot address more instances than its
+		// shaders were compiled for, however much block space it publishes (see IntValues::MaxBatchSize)
+		const std::int32_t maxBatchSize = caps.GetValue(RHI::IRhiCapabilities::IntValues::MaxBatchSize);
+
+		std::int32_t batchSize = RHI::ShaderProgram::DefaultBatchSize;
+		bool batchSizeComputed = false;
+		if (introspection == Shader::Introspection::NoUniformsInBlocks) {
+			if (appCfg.fixedBatchSize > 0) {
+				batchSize = appCfg.fixedBatchSize;
+				batchSizeComputed = true;
+			} else if (maxUniformBlockSize < 64 * 1024) {
+				// The UBO is smaller than the 64 KB the in-shader BATCH_SIZE fallbacks assume, so the batch size is
+				// computed from the std140 instance stride reflected offline by ShaderCompiler - this replaces the probe
+				// compilation that used to run the shader twice
+				std::int32_t instanceStride = 0;
+				for (std::size_t i = 0; i < variant->BlockCount; i++) {
+					if (variant->Blocks[i].InstanceStride > 0) {
+						instanceStride = std::int32_t(variant->Blocks[i].InstanceStride);
+						break;
+					}
+				}
+				DEATH_ASSERT(instanceStride > 0);
+				if (instanceStride > 0) {
+					// The whole per-batch block is suballocated from a uniform buffer, so its size has to respect
+					// the uniform buffer offset alignment, exactly like the introspected block size did before
+					const std::int32_t offsetAlignment = caps.GetValue(RHI::IRhiCapabilities::IntValues::UniformBufferOffsetAlignment);
+					std::int32_t alignedStride = instanceStride;
+					if (offsetAlignment > 0) {
+						alignedStride += (offsetAlignment - instanceStride % offsetAlignment) % offsetAlignment;
+					}
+					batchSize = maxUniformBlockSize / alignedStride;
+					if (maxBatchSize > 0 && batchSize > maxBatchSize) {
+						batchSize = maxBatchSize;
+					}
+					LOGI("Shader \"{}\" - instance stride: {} + {} align bytes, max batch size: {}", shaderName,
+						instanceStride, alignedStride - instanceStride, batchSize);
+					batchSizeComputed = true;
+				}
+			}
+		}
+
+		// The ceiling the device published bounds whatever the steps above arrived at - including the case
+		// where they arrived at nothing. `DefaultBatchSize` here means "let the in-shader BATCH_SIZE fallback
+		// decide", and that fallback is the 64 KB-worth of instances, which is always above a ceiling a device
+		// bothered to publish. Leaving it there would compile the instance array for 64 KB while RenderBatcher
+		// fills only `maxBatchSize` instances of it, and the bound buffer range would then be smaller than the
+		// block the program declares - undefined on desktop GL, a rejected draw on WebGL.
+		if (introspection == Shader::Introspection::NoUniformsInBlocks &&
+			maxBatchSize > 0 && (batchSize <= 0 || batchSize > maxBatchSize)) {
+			batchSize = maxBatchSize;
+			batchSizeComputed = true;
+		}
+
+		bool hasLinked;
+		while (true) {
+			hasLinked = shader->LoadFromMemory(shaderName, introspection, *variant, batchSize, program.Name);
+			if (hasLinked || !batchSizeComputed || batchSize <= 1) {
+				break;
+			}
+			batchSize--;
+			LOGW("Failed to compile the shader, recompiling with batch size: {}", batchSize);
+		}
+		if (!hasLinked) {
+			// Don't save to cache if it cannot be linked
+			return shader;
+		}
+
+		shader->SaveToCache(shaderName, ShadersVersion);
+		return shader;
+	}
+	std::unique_ptr<Texture> ContentResolver::GetNoiseTexture()
+	{
+		// Don't load textures in headless mode
+		if (_isHeadless) {
+			return nullptr;
+		}
+
+		std::uint32_t texels[64 * 64];
+
+		for (std::uint32_t i = 0; i < static_cast<std::uint32_t>(arraySize(texels)); i++) {
+			texels[i] = Random().Fast(0, INT32_MAX) | 0xff000000;
+		}
+
+		std::unique_ptr<Texture> tex = std::make_unique<Texture>("Noise", Texture::Format::RGBA8, 64, 64);
+		tex->LoadFromTexels((std::uint8_t*)texels, 0, 0, 64, 64);
+		tex->SetMinFiltering(SamplerFilter::Linear);
+		tex->SetMagFiltering(SamplerFilter::Linear);
+		tex->SetWrap(SamplerWrapping::Repeat);
+		return tex;
+	}
+
+	void ContentResolver::RecreateGemPalettes()
+	{
+		constexpr std::int32_t GemColorCount = 4;
+		constexpr std::int32_t Expansion = 32;
+
+		static const std::int32_t PaletteStops[] = {
+			55, 52, 48, 15, 15,
+			87, 84, 80, 15, 15,
+			39, 36, 32, 15, 15,
+			95, 92, 88, 15, 15
+		};
+
+		constexpr std::int32_t StopsPerGem = (std::int32_t(arraySize(PaletteStops)) / GemColorCount) - 1;
+
+		// Start to fill palette texture from the second row (right after base palette)
+		std::int32_t src = 0, dst = ColorsPerPalette;
+		for (std::int32_t color = 0; color < GemColorCount; color++, src++) {
+			// Compress 2 gem color gradients to single palette row
+			for (std::int32_t i = 0; i < StopsPerGem; i++) {
+				// Base Palette is in first row of "palettes" array
+				std::uint32_t from = _palettes[PaletteStops[src++]];
+				std::uint32_t to = _palettes[PaletteStops[src]];
+
+				std::int32_t r = (from & 0xff) * 8, dr = ((to & 0xff) * 8) - r;
+				std::int32_t g = ((from >> 8) & 0xff) * 8, dg = (((to >> 8) & 0xff) * 8) - g;
+				std::int32_t b = ((from >> 16) & 0xff) * 8, db = (((to >> 16) & 0xff) * 8) - b;
+				std::int32_t a = (from & 0xff000000);
+				r *= Expansion; g *= Expansion; b *= Expansion;
+
+				for (std::int32_t j = 0; j < Expansion; j++) {
+					_palettes[dst] = ((r / (8 * Expansion)) & 0xff) | (((g / (8 * Expansion)) & 0xff) << 8) |
+									 (((b / (8 * Expansion)) & 0xff) << 16) | a;
+					r += dr; g += dg; b += db;
+					dst++;
+				}
+			}
+		}
+
+		// The base palette (row 0) and the gem palette rows just changed - mark them for re-upload. `dst` is the
+		// first index past the last gem color written, so (dst - 1) is the last touched palette index.
+		MarkPaletteDirty(0, (dst - 1) / ColorsPerPalette);
+
+		// Per-player recolor rows are derived from the (now changed) base palette, so rebuild them too
+		RefreshDynamicPaletteRows();
+	}
+
+	std::uint32_t ContentResolver::ShiftHue(std::uint32_t color, float degrees)
+	{
+		// Packed color is 0xAABBGGRR
+		float r = (color & 0xFF) / 255.0f;
+		float g = ((color >> 8) & 0xFF) / 255.0f;
+		float b = ((color >> 16) & 0xFF) / 255.0f;
+
+		// Rotate the hue in YIQ space: this keeps the perceived luma (Y) and the chroma magnitude constant, so the
+		// recolored result keeps the original's brightness and saturation and only its hue changes. (Rotating in
+		// HSL/HSV instead preserves the *nominal* S/L but often looks much stronger, as those aren't perceptual.)
+		float y = 0.299f * r + 0.587f * g + 0.114f * b;
+		float i = 0.596f * r - 0.274f * g - 0.322f * b;
+		float q = 0.211f * r - 0.523f * g + 0.312f * b;
+
+		// YIQ's chroma angle runs opposite to the conventional HSV hue direction, so negate `degrees` here: this makes
+		// a positive argument increase the HSV hue (e.g., red 0deg + 60 -> yellow), matching what the per-gradient
+		// angles in HueShiftDegreesForGradient assume.
+		float rad = -degrees * 0.01745329252f; // degrees -> radians
+		float cs = std::cos(rad), sn = std::sin(rad);
+		float i2 = i * cs - q * sn;
+		float q2 = i * sn + q * cs;
+
+		// YIQ -> RGB (inverse of the matrix above)
+		float r2 = y + 0.956f * i2 + 0.621f * q2;
+		float g2 = y - 0.272f * i2 - 0.647f * q2;
+		float b2 = y - 1.106f * i2 + 1.703f * q2;
+
+		std::int32_t ri = (std::int32_t)(r2 * 255.0f + 0.5f);
+		std::int32_t gi = (std::int32_t)(g2 * 255.0f + 0.5f);
+		std::int32_t bi = (std::int32_t)(b2 * 255.0f + 0.5f);
+		ri = (ri < 0 ? 0 : (ri > 255 ? 255 : ri));
+		gi = (gi < 0 ? 0 : (gi > 255 ? 255 : gi));
+		bi = (bi < 0 ? 0 : (bi > 255 ? 255 : bi));
+
+		return (color & 0xFF000000u) | ((std::uint32_t)bi << 16) | ((std::uint32_t)gi << 8) | (std::uint32_t)ri;
+	}
+
+	float ContentResolver::HueShiftDegreesForGradient(std::int32_t gradientStart)
+	{
+		// Per-gradient rotations. The combined base+twin hues land roughly evenly around the wheel:
+		// base {0, 35, 73, 158, 207, 287, 335} + twins below fill the green/cyan/blue gaps.
+		switch (gradientStart) {
+			case 0x10: return 42.0f;	// chartreuse ~73°	-> green ~115°
+			case 0x18: return 195.0f;	// red ~0°			-> blue ~195°
+			case 0x20: return 104.0f;	// azure ~207°		-> magenta ~311°
+			case 0x28: return 145.0f;	// orange ~35°		-> cyan ~180°
+			case 0x30: return 65.0f;	// rose ~335°		-> gold ~40°
+			case 0x50: return 218.0f;	// spring-green ~158° -> crimson ~16°
+			case 0x58: return 168.0f;	// purple ~287°		-> lime ~95°
+			default: return 190.0f;		// neutrals (0x40, 0x48) and anything unrecognized -> ~190°
+		}
+	}
+
+	namespace
+	{
+		// A destination block recolored by a fur section: copies `Size` colors from the section's chosen 8-color source
+		// gradient (starting `SrcOffset` colors into it) into the palette starting at `Start`. A section can recolor
+		// more than one block, e.g., when a character draws one logical color across two separate palette ranges.
+		// `Size == 0` marks an unused block slot.
+		struct FurBlock {
+			std::int32_t Start;      // First destination palette index (0 = transparent, never a real destination)
+			std::int32_t Size;       // Number of consecutive indices to recolor (SrcOffset + Size must be <= FurSectionSize)
+			std::int32_t SrcOffset;  // Offset into the source gradient for Start (so Start+i takes gradient color SrcOffset+i)
+		};
+		constexpr FurBlock NoBlock = { 0, 0, 0 };
+
+		// A character's recolor scheme: the destination blocks for each of the 4 sections, in the canonical order
+		// Primary Fur, Secondary Fur, Weapon, Misc - so the same picked color recolors the analogous region on every
+		// character. The destination ranges differ per character because each one's sprites are drawn with a different
+		// set of palette ranges; derived from a palette-usage analysis of the dumped sprites (see player-color-customization).
+		struct FurScheme {
+			FurBlock Sections[ContentResolver::FurSectionCount][ContentResolver::FurSectionMaxBlocks];
+		};
+
+		// [0] Default - Jazz (also the Frog morph and anything unspecified): the standard rabbit fur ranges.
+		// [1] Spaz: green rabbit gun (0x10), but his fur uses different ranges than Jazz - primary red 0x18,
+		//     secondary orange 0x28, misc green 0x20.
+		// [2] Lori: entirely different ranges. Her blonde hair is a bright highlight (0x28) plus the 0x3B-0x3F gold ramp,
+		//     recolored as one section; the ramp is mapped one gradient step below the highlight so the highlight->body
+		//     transition stays smooth instead of jumping. Her purple suit is 0x58 (secondary); her dark-blue weapon
+		//     spans the 0x20 blue body and the 0x48 steel barrel; misc (lips) 0x30. Her eyes (the cream 0x40 sclera) are
+		//     left at their original color.
+		constexpr FurScheme FurSchemes[] = {
+			//   Primary Fur                        Secondary Fur                Weapon                                      Misc
+			{ { { { 0x10, 8, 0 }, NoBlock },        { { 0x18, 8, 0 }, NoBlock }, { { 0x20, 8, 0 }, NoBlock },                { { 0x28, 8, 0 }, NoBlock } } },
+			{ { { { 0x18, 8, 0 }, NoBlock },        { { 0x28, 8, 0 }, NoBlock }, { { 0x10, 8, 0 }, NoBlock },                { { 0x20, 8, 0 }, NoBlock } } },
+			{ { { { 0x28, 7, 1 }, { 0x3B, 5, 2 } }, { { 0x58, 8, 0 }, NoBlock }, { { 0x20, 8, 0 }, { 0x48, 8, 0 } },         { { 0x30, 8, 0 }, NoBlock } } }
+		};
+		constexpr std::int32_t FurSchemeCount = (std::int32_t)(sizeof(FurSchemes) / sizeof(FurSchemes[0]));
+	}
+
+	std::int32_t ContentResolver::GetFurSchemeIndex(PlayerType playerType)
+	{
+		// Each playable character's sprites use different palette ranges, so each needs its own recolor scheme; the Frog
+		// morph and anything unspecified fall back to the Jazz (default) scheme.
+		switch (playerType) {
+			case PlayerType::Spaz: return 1;
+			case PlayerType::Lori: return 2;
+			default: return 0;
+		}
+	}
+
+	void ContentResolver::BuildPlayerColorPalette(std::uint32_t furColor, PlayerType playerType, std::uint32_t* outPalette) const
+	{
+		BuildPlayerColorPaletteForScheme(furColor, GetFurSchemeIndex(playerType), outPalette);
+	}
+
+	void ContentResolver::BuildPlayerColorPaletteForScheme(std::uint32_t furColor, std::int32_t schemeIndex, std::uint32_t* outPalette) const
+	{
+		// Start from the default sprite palette (first row of _palettes), then recolor the fur sections.
+		std::memcpy(outPalette, _palettes, ColorsPerPalette * sizeof(std::uint32_t));
+
+		if (schemeIndex < 0 || schemeIndex >= FurSchemeCount) {
+			schemeIndex = 0;
+		}
+		const FurScheme& scheme = FurSchemes[schemeIndex];
+
+		// The fur color packs one byte per section (as in the original game). The low 7 bits of each non-zero byte are
+		// the starting palette index of an 8-color gradient in the sprite palette; copy those colors into each of the
+		// section's destination blocks. If FurHueShiftFlag is set, rotate their hue by the gradient's angle first.
+		for (std::int32_t section = 0; section < FurSectionCount; section++) {
+			std::uint32_t packed = (furColor >> (section * 8)) & 0xFF;
+			std::int32_t base = (std::int32_t)(packed & ~(std::uint32_t)FurHueShiftFlag);
+			if (base == 0) {
+				// Keep the original colors for this section (the hue-shift flag on a 0 index is a no-op)
+				continue;
+			}
+
+			bool hueShift = (packed & FurHueShiftFlag) != 0;
+			float hueDegrees = HueShiftDegreesForGradient(base);
+			for (std::int32_t block = 0; block < FurSectionMaxBlocks; block++) {
+				const FurBlock& blk = scheme.Sections[section][block];
+				if (blk.Size <= 0 || blk.Start <= 0) {
+					// Unused block slot (index 0 is transparent, never a valid destination)
+					continue;
+				}
+				for (std::int32_t i = 0; i < blk.Size; i++) {
+					std::int32_t srcIdx = base + blk.SrcOffset + i;
+					std::int32_t dstIdx = blk.Start + i;
+					if (srcIdx > 0 && srcIdx < ColorsPerPalette && dstIdx > 0 && dstIdx < ColorsPerPalette) {
+						std::uint32_t color = _palettes[srcIdx];
+						if (hueShift && hueDegrees != 0.0f) {
+							color = ShiftHue(color, hueDegrees);
+						}
+						outPalette[dstIdx] = color;
+					}
+				}
+			}
+		}
+	}
+
+	void ContentResolver::ConfigurePaletteTextureChannels(Texture& texture)
+	{
+#if defined(DEATH_TARGET_BIG_ENDIAN)
+		// A palette entry is a uint32 VALUE with red in the lowest byte (0xAABBGGRR) - the convention
+		// everything downstream extracts channels with, and what nCine::Color guarantees on both
+		// endiannesses by reordering its members. The upload reinterprets that array as bytes, and the GX
+		// backend depends on it doing exactly that: it reads the very same bytes back as uint32 entries to
+		// build its TLUTs and CPU-baked copies (GxDevice::AcquireTlutForRow, GxTexture::EnsureBakedRgba),
+		// so the two reinterprets cancel out whatever the host endianness is.
+		//
+		// A backend that instead SAMPLES the palette as an ordinary RGBA8 texture sees those raw bytes, and
+		// on a big-endian host the value above is laid out A,B,G,R rather than R,G,B,A - reversed channels,
+		// including an alpha that makes parts of an indexed sprite disappear. Declaring the order through
+		// the swizzle states it once, for every backend that samples, without touching the bytes the GX
+		// round-trip needs. Little-endian needs nothing: there the two layouts already coincide.
+		texture.SetSwizzle(SwizzleChannel::Alpha, SwizzleChannel::Blue, SwizzleChannel::Green, SwizzleChannel::Red);
+#else
+		static_cast<void>(texture);
+#endif
+	}
+
+	Texture* ContentResolver::ApplyPlayerColorPalette(std::unique_ptr<Texture>& texture, std::uint32_t furColor, PlayerType playerType)
+	{
+		if (_isHeadless) {
+			return nullptr;
+		}
+
+		std::uint32_t palette[ColorsPerPalette];
+		BuildPlayerColorPalette(furColor, playerType, palette);
+
+		if (texture == nullptr) {
+			texture = std::make_unique<Texture>("PlayerColorPalette", Texture::Format::RGBA8, ColorsPerPalette, 1);
+			texture->SetMinFiltering(SamplerFilter::Nearest);
+			texture->SetMagFiltering(SamplerFilter::Nearest);
+			ConfigurePaletteTextureChannels(*texture);
+		}
+		texture->LoadFromTexels((std::uint8_t*)palette, 0, 0, ColorsPerPalette, 1);
+		return texture.get();
+	}
+
+	Texture* ContentResolver::GetPaletteTexture()
+	{
+		if (_isHeadless) {
+			return nullptr;
+		}
+
+		if (_paletteTexture == nullptr) {
+			_paletteTexture = std::make_unique<Texture>("Palettes", Texture::Format::RGBA8, ColorsPerPalette, PaletteCount);
+			_paletteTexture->SetMinFiltering(SamplerFilter::Nearest);
+			_paletteTexture->SetMagFiltering(SamplerFilter::Nearest);
+			_paletteTexture->SetWrap(SamplerWrapping::ClampToEdge);
+			ConfigurePaletteTextureChannels(*_paletteTexture);
+			// Force a full upload on first use
+			_paletteDirtyFirstRow = 0;
+			_paletteDirtyLastRow = PaletteCount - 1;
+		}
+
+		// Upload only the rows changed since the last call - cheap enough to support per-frame palette cycling
+		if (_paletteDirtyFirstRow <= _paletteDirtyLastRow) {
+			std::int32_t rowCount = _paletteDirtyLastRow - _paletteDirtyFirstRow + 1;
+			_paletteTexture->LoadFromTexels((std::uint8_t*)(_palettes + _paletteDirtyFirstRow * ColorsPerPalette),
+				0, _paletteDirtyFirstRow, ColorsPerPalette, rowCount);
+			_paletteDirtyFirstRow = PaletteCount;
+			_paletteDirtyLastRow = -1;
+		}
+
+		return _paletteTexture.get();
+	}
+
+	void ContentResolver::MarkPaletteDirty(std::int32_t firstRow, std::int32_t lastRow)
+	{
+		if (firstRow < 0) {
+			firstRow = 0;
+		}
+		if (lastRow >= PaletteCount) {
+			lastRow = PaletteCount - 1;
+		}
+		if (firstRow > lastRow) {
+			return;
+		}
+		if (firstRow < _paletteDirtyFirstRow) {
+			_paletteDirtyFirstRow = firstRow;
+		}
+		if (lastRow > _paletteDirtyLastRow) {
+			_paletteDirtyLastRow = lastRow;
+		}
+	}
+
+	std::int32_t ContentResolver::AcquirePaletteOffset(std::uint32_t furColor, PlayerType playerType)
+	{
+		// Rows are keyed by both the fur color and the recolor scheme: the same packed color produces different
+		// palettes for characters with different schemes (e.g., Jazz vs. Lori), so they can't share a row.
+		std::uint8_t scheme = (std::uint8_t)GetFurSchemeIndex(playerType);
+
+		// Reuse the row already holding this color+scheme (shared, reference-counted) while noting the first free row
+		std::int32_t freeRow = -1;
+		for (std::int32_t row = FirstDynamicPaletteRow; row < PaletteCount; row++) {
+			if (_paletteRowRefCount[row] == 0) {
+				if (freeRow < 0) {
+					freeRow = row;
+				}
+			} else if (_paletteRowColor[row] == furColor && _paletteRowScheme[row] == scheme) {
+				_paletteRowRefCount[row]++;
+				return row * ColorsPerPalette;
+			}
+		}
+
+		if (freeRow < 0) {
+			// All dynamic rows are in use (would need more than (PaletteCount - FirstDynamicPaletteRow) distinct recolors)
+			return -1;
+		}
+
+		_paletteRowRefCount[freeRow] = 1;
+		_paletteRowColor[freeRow] = furColor;
+		_paletteRowScheme[freeRow] = scheme;
+		BuildPlayerColorPaletteForScheme(furColor, scheme, _palettes + freeRow * ColorsPerPalette);
+		MarkPaletteDirty(freeRow, freeRow);
+		return freeRow * ColorsPerPalette;
+	}
+
+	void ContentResolver::ReleasePaletteOffset(std::int32_t paletteOffset)
+	{
+		// The public API deals in flat palette offsets; map back to the texture row that backs it (a negative offset,
+		// i.e. "no palette", maps to row 0 and is rejected by the bounds check below)
+		std::int32_t row = paletteOffset / ColorsPerPalette;
+		if (row >= FirstDynamicPaletteRow && row < PaletteCount && _paletteRowRefCount[row] > 0) {
+			_paletteRowRefCount[row]--;
+			// When the count hits 0 the row is free for reuse; its contents are overwritten on the next acquire
+		}
+	}
+
+	// Extended: the scheme of a row that holds the sprite palette shifted (by its colour), not a player's colours
+	static constexpr std::uint8_t ShiftedPaletteScheme = 0xFF;
+
+	static void BuildShiftedPalette(const std::uint32_t* sprite, std::uint8_t shift, std::uint32_t* out)
+	{
+		out[0] = sprite[0];
+		for (std::int32_t i = 1; i < ContentResolver::ColorsPerPalette; i++) {
+			out[i] = sprite[(i + shift) & 0xFF];
+		}
+	}
+
+	std::int32_t ContentResolver::AcquireShiftedPaletteOffset(std::uint8_t shift)
+	{
+		if (shift == 0) {
+			return 0;
+		}
+		std::int32_t freeRow = -1;
+		for (std::int32_t row = FirstDynamicPaletteRow; row < PaletteCount; row++) {
+			if (_paletteRowRefCount[row] == 0) {
+				if (freeRow < 0) {
+					freeRow = row;
+				}
+			} else if (_paletteRowScheme[row] == ShiftedPaletteScheme && _paletteRowColor[row] == shift) {
+				_paletteRowRefCount[row]++;
+				return row * ColorsPerPalette;
+			}
+		}
+		if (freeRow < 0) {
+			return -1;
+		}
+		_paletteRowRefCount[freeRow] = 1;
+		_paletteRowColor[freeRow] = shift;
+		_paletteRowScheme[freeRow] = ShiftedPaletteScheme;
+		BuildShiftedPalette(_palettes, shift, _palettes + freeRow * ColorsPerPalette);
+		MarkPaletteDirty(freeRow, freeRow);
+		return freeRow * ColorsPerPalette;
+	}
+
+	void ContentResolver::RefreshDynamicPaletteRows()
+	{
+		for (std::int32_t row = FirstDynamicPaletteRow; row < PaletteCount; row++) {
+			if (_paletteRowRefCount[row] > 0) {
+				if (_paletteRowScheme[row] == ShiftedPaletteScheme) {
+					BuildShiftedPalette(_palettes, (std::uint8_t)_paletteRowColor[row], _palettes + row * ColorsPerPalette);
+				} else {
+					BuildPlayerColorPaletteForScheme(_paletteRowColor[row], _paletteRowScheme[row], _palettes + row * ColorsPerPalette);
+				}
+				MarkPaletteDirty(row, row);
+			}
+		}
+	}
+
+	bool ContentResolver::ConfigureSpriteShader(RenderCommand& command, bool indexed)
+	{
+		bool shaderChanged = (indexed
+			? command.GetMaterial().SetShader(GetShader(PrecompiledShader::PaletteRemap))
+			: command.GetMaterial().SetShaderProgramType(Material::ShaderProgramType::Sprite));
+		if (shaderChanged) {
+			command.GetMaterial().ReserveUniformsDataMemory();
+			command.GetGeometry().SetDrawParameters(PrimitiveType::TriangleStrip, 0, 4);
+
+			RHI::UniformCache* textureUniform = command.GetMaterial().Uniform(Material::TextureUniformName);
+			if (textureUniform != nullptr && textureUniform->GetIntValue(0) != 0) {
+				textureUniform->SetIntValue(0); // GL_TEXTURE0
+			}
+			RHI::UniformCache* paletteUniform = command.GetMaterial().Uniform("uTexturePalette");
+			if (paletteUniform != nullptr) {
+				paletteUniform->SetIntValue(1); // GL_TEXTURE1
+			}
+		}
+		return shaderChanged;
+	}
+
+	void ContentResolver::BindSpritePalette(RenderCommand& command, const Texture& diffuse, bool indexed, std::uint16_t paletteOffset)
+	{
+		command.GetMaterial().SetTexture(0, diffuse);
+		if (indexed) {
+			Texture* palette = GetPaletteTexture();
+			if (palette != nullptr) {
+				command.GetMaterial().SetTexture(1, *palette);
+			}
+			RHI::UniformCache* palOffsetUniform = command.GetInstanceBlock()->GetUniform(Material::PaletteOffsetUniformName);
+			if (palOffsetUniform != nullptr) {
+				palOffsetUniform->SetFloatValue((float)paletteOffset);
+			}
+		}
+	}
+
+#if defined(DEATH_DEBUG)
+	void ContentResolver::MigrateGraphics(StringView path)
+	{
+		String auraPath = fs::CombinePath({ GetContentPath(), "Animations"_s, String(path.exceptSuffix(4) + ".aura"_s) });
+		if (fs::FileExists(auraPath)) {
+			return;
+		}
+
+		auto s = fs::Open(fs::CombinePath({ GetContentPath(), "Animations"_s, String(path + ".res"_s) }), FileAccess::Read);
+		auto fileSize = s->GetSize();
+		if (fileSize < 4 || fileSize > 64 * 1024 * 1024) {
+			// 64 MB file size limit, also if not found try to use cache
+			return;
+		}
+
+		auto buffer = std::make_unique<char[]>(fileSize);
+		s->Read(buffer.get(), fileSize);
+		s->Dispose();
+
+		Json::CharReaderBuilder builder;
+		auto reader = std::unique_ptr<Json::CharReader>(builder.newCharReader());
+		Json::Value doc; std::string errors;
+		if (reader->parse(buffer.get(), buffer.get() + fileSize, &doc, &errors)) {
+			String fullPath = fs::CombinePath({ GetContentPath(), "Animations"_s, path });
+			std::unique_ptr<ITextureLoader> texLoader = ITextureLoader::createFromFile(fullPath);
+			if (texLoader->hasLoaded()) {
+				auto texFormat = texLoader->texFormat().pixelFormat();
+				if (texFormat != PixelFormat::RGBA8 && texFormat != PixelFormat::RGB8) {
+					return;
+				}
+
+				std::int32_t w = texLoader->width();
+				std::int32_t h = texLoader->height();
+				const std::uint32_t* palette = _palettes;
+				bool needsMask = true;
+
+				std::int64_t originalFlags;
+				if (doc["Flags"].get(originalFlags) == Json::SUCCESS) {
+					// Palette already applied, keep as is
+					if ((originalFlags & 0x01) != 0x01) {
+						palette = nullptr;
+					}
+					if ((originalFlags & 0x08) == 0x08) {
+						needsMask = false;
+					}
+				}
+
+				// TODO: Use FrameDuration instead
+				double animDuration;
+				if (doc["Duration"].get(animDuration) != Json::SUCCESS) {
+					animDuration = 0.0;
+				}
+
+				std::int64_t frameCount;
+				if (doc["FrameCount"].get(frameCount) != Json::SUCCESS || frameCount < 0) {
+					frameCount = 0;
+				}
+
+				Vector2i frameDimensions = GetVector2iFromJson(doc["FrameSize"]);
+				Vector2i frameConfiguration = GetVector2iFromJson(doc["FrameConfiguration"]);
+
+				Vector2i hotspot = GetVector2iFromJson(doc["Hotspot"]);
+				Vector2i coldspot = GetVector2iFromJson(doc["Coldspot"], Vector2i(InvalidValue, InvalidValue));
+				Vector2i gunspot = GetVector2iFromJson(doc["Gunspot"], Vector2i(InvalidValue, InvalidValue));
+
+				// Write to .aura file
+				auto so = fs::Open(auraPath, FileAccess::Write);
+				if (!so->IsValid()) return;
+
+				std::uint8_t flags = 0x80;
+				if (palette == nullptr) {
+					flags |= 0x01;
+				}
+				if (!needsMask) {
+					flags |= 0x02;
+				}
+
+				so->WriteValue<std::uint64_t>(0xB8EF8498E2BFBBEF);
+				so->WriteValue<std::uint32_t>(0x0002208F | (flags << 24)); // Version 2 is reserved for sprites (or bigger images)
+
+				so->WriteValue<std::uint8_t>(4);
+				so->WriteValue<std::uint32_t>((std::uint32_t)frameDimensions.X);
+				so->WriteValue<std::uint32_t>((std::uint32_t)frameDimensions.Y);
+
+				// Include Sprite extension
+				so->WriteValue<std::uint8_t>((std::uint8_t)frameConfiguration.X);
+				so->WriteValue<std::uint8_t>((std::uint8_t)frameConfiguration.Y);
+				so->WriteValue<std::uint16_t>((std::uint16_t)frameCount);
+				so->WriteValue<std::uint16_t>((std::uint16_t)(animDuration <= 0.0 ? 0 : 256 * animDuration));
+
+				if (hotspot.X != InvalidValue || hotspot.Y != InvalidValue) {
+					so->WriteValue<std::uint16_t>((std::uint16_t)hotspot.X);
+					so->WriteValue<std::uint16_t>((std::uint16_t)hotspot.Y);
+				} else {
+					so->WriteValue<std::uint16_t>(UINT16_MAX);
+					so->WriteValue<std::uint16_t>(UINT16_MAX);
+				}
+				if (coldspot.X != InvalidValue || coldspot.Y != InvalidValue) {
+					so->WriteValue<std::uint16_t>((std::uint16_t)coldspot.X);
+					so->WriteValue<std::uint16_t>((std::uint16_t)coldspot.Y);
+				} else {
+					so->WriteValue<std::uint16_t>(UINT16_MAX);
+					so->WriteValue<std::uint16_t>(UINT16_MAX);
+				}
+				if (gunspot.X != InvalidValue || gunspot.Y != InvalidValue) {
+					so->WriteValue<std::uint16_t>((std::uint16_t)gunspot.X);
+					so->WriteValue<std::uint16_t>((std::uint16_t)gunspot.Y);
+				} else {
+					so->WriteValue<std::uint16_t>(UINT16_MAX);
+					so->WriteValue<std::uint16_t>(UINT16_MAX);
+				}
+
+				Compatibility::JJ2Anims::WriteImageContent(*so, texLoader->pixels(), w, h, 4);
+			}
+		}
+	}
+#endif
+}

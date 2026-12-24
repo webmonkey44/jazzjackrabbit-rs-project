@@ -1,0 +1,22 @@
+[package]
+name = "jazz-baseline"
+version = "0.5.0"
+license = "GPL-3.0-only"
+edition = "2024"
+
+[lib]
+name = "baseline"
+path = "lib.rs"
+
+[[bin]]
+name = "jazz-baseline"
+path = "main.rs"
+
+[dependencies]
+jazz-shared = { path = "../shared" }
+sdl2 = { version = "0.39.0", features = ["bundled", "static-link"] }
+
+# lockstep (a Linux dev tool) loads Unicorn at run time; libloading imports
+# SetThreadErrorMode (Windows 7+), so the rust9x (XP) builds go without it
+[target.'cfg(not(target_family = "rust9x"))'.dependencies]
+libloading = "0.9.1"

@@ -1,0 +1,11 @@
+# Static linking by default: the C runtime goes into the executables (glibc on Linux, the MinGW runtime on
+# Windows), so a build runs without a matching runtime installed. tools/build-all.sh passes the same flag to
+# the rust9x (XP) targets, whose RUSTFLAGS would otherwise replace these.
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.i686-pc-windows-gnu]
+rustflags = ["-C", "target-feature=+crt-static"]

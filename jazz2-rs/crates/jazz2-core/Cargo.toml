@@ -1,0 +1,11 @@
+[package]
+name = "jazz2-core"
+description = "Game logic of Jazz² Resurrection Extended (port of Sources/Jazz2)"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+# pure Rust (no OS calls): builds for rust9x too
+miniz_oxide = "0.9"
+serde_json = { version = "1", default-features = false, features = ["std"] }

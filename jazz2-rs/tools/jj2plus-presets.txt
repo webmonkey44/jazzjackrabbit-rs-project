@@ -1,0 +1,416 @@
+S 0 245
+S 1 499
+S 2 731
+S 3 709
+S 4 721
+S 5 720
+S 6 0
+S 7 532
+S 8 332
+S 9 0
+S 10 678
+S 11 472
+S 12 772
+S 13 582
+S 14 615
+S 15 491
+S 16 730
+S 17 673
+S 18 519
+S 19 523
+S 20 512
+S 21 0
+S 22 328
+S 23 0
+S 24 544
+S 25 589
+S 26 666
+S 27 624
+S 28 675
+S 29 540
+S 30 0
+S 31 548
+S 32 483
+S 33 0
+S 34 0
+S 35 0
+S 36 0
+S 37 0
+S 38 690
+S 39 456
+S 40 0
+S 41 556
+S 42 558
+S 43 560
+S 44 742
+S 45 0
+S 46 1
+S 47 694
+S 48 676
+S 49 0
+S 50 0
+S 51 680
+S 52 527
+S 53 542
+S 54 0
+S 55 5
+S 56 0
+S 57 245
+S 58 719
+S 59 480
+S 60 486
+S 61 165
+S 62 243
+S 63 245
+S 64 0
+S 65 0
+S 66 245
+S 67 549
+S 68 562
+S 69 0
+S 70 0
+S 71 352
+S 72 568
+S 73 682
+S 74 674
+S 75 574
+S 76 493
+S 77 594
+S 78 648
+S 79 567
+S 80 611
+S 81 462
+S 82 0
+S 83 537
+S 84 598
+S 85 732
+S 86 722
+S 87 684
+S 88 498
+S 89 83
+S 90 161
+S 91 0
+S 92 245
+S 93 688
+S 94 707
+S 95 686
+S 96 447
+S 97 566
+S 98 0
+S 99 504
+S 100 597
+S 101 474
+S 102 0
+S 103 462
+S 104 733
+S 105 599
+S 106 470
+S 107 0
+S 108 0
+S 109 0
+S 110 0
+S 111 599
+S 112 607
+S 113 764
+S 114 759
+S 115 751
+S 116 769
+S 117 771
+S 118 785
+S 119 0
+S 120 0
+S 121 0
+S 122 0
+S 123 0
+S 124 0
+S 125 0
+S 126 0
+S 127 0
+S 128 773
+S 129 0
+S 130 710
+S 131 0
+S 132 0
+S 133 0
+S 134 0
+S 135 0
+S 136 0
+S 137 0
+S 138 780
+S 139 0
+S 140 0
+S 141 0
+S 142 0
+S 143 0
+S 144 0
+S 145 0
+S 146 0
+S 147 0
+S 148 0
+S 149 0
+S 150 0
+S 151 0
+S 152 0
+S 153 0
+S 154 0
+S 155 0
+S 156 0
+S 157 0
+S 158 0
+S 159 0
+P0 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P1 st0 en0 pt0 an262 fr2545 ff0 fi0 dir0 lt2 li0 bh0 ph1 tgfalse fztrue bltrue tntfalse detrue scfalse ka325 sp266 as1 co0 ce35 xs6 ys0 xa0.125 ya0 ot1 beh4288304 no0 os0 dh0
+P2 st0 en0 pt0 an268 fr2577 ff0 fi0 dir0 lt2 li0 bh0 ph1 tgfalse fztrue bltrue tntfalse detrue scfalse ka249 sp268 as1 co0 ce105 xs5 ys1 xa0.25 ya0.0915527 ot1 beh4291504 no0 os0 dh0
+P3 st0 en0 pt0 an272 fr2613 ff0 fi0 dir0 lt2 li0 bh0 ph1 tgfalse fztrue bltrue tntfalse detrue scfalse ka327 sp276 as2 co0 ce35 xs6 ys0 xa0.125 ya0 ot1 beh4288304 no0 os0 dh0
+P4 st0 en0 pt0 an282 fr2671 ff0 fi0 dir0 lt2 li0 bh0 ph1 tgfalse fztrue bltrue tntfalse detrue scfalse ka250 sp283 as2 co0 ce140 xs2 ys0 xa0.25 ya0.00390625 ot1 beh4297648 no0 os0 dh0
+P5 st0 en0 pt0 an290 fr2695 ff0 fi0 dir0 lt2 li0 bh0 ph1 tgfalse fztrue bltrue tntfalse detrue scfalse ka248 sp298 as2 co0 ce40 xs1 ys0 xa0.1875 ya0 ot1 beh4293904 no0 os0 dh0
+P6 st0 en0 pt0 an300 fr2763 ff0 fi0 dir0 lt0 li0 bh0 ph1 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp300 as1 co0 ce35 xs4 ys0 xa0.125 ya0 ot1 beh4294992 no0 os0 dh0
+P7 st0 en0 pt0 an305 fr2810 ff0 fi0 dir0 lt2 li0 bh0 ph1 tgfalse fztrue bltrue tntfalse detrue scfalse ka325 sp309 as2 co0 ce45 xs11 ys0 xa0.125 ya0 ot1 beh4288304 no0 os0 dh0
+P8 st0 en0 pt0 an320 fr2903 ff0 fi4 dir0 lt2 li0 bh0 ph1 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp320 as1 co0 ce35 xs4 ys0 xa0 ya0 ot1 beh4299952 no0 os0 dh0
+P9 st0 en0 pt0 an265 fr2568 ff0 fi0 dir0 lt1 li0 bh0 ph1 tgfalse fztrue bltrue tntfalse detrue scfalse ka325 sp267 as2 co0 ce30 xs7 ys0 xa0.1875 ya0 ot1 beh4288304 no0 os0 dh0
+P10 st0 en0 pt0 an271 fr2605 ff0 fi0 dir0 lt2 li0 bh0 ph1 tgfalse fztrue bltrue tntfalse detrue scfalse ka249 sp271 as2 co0 ce105 xs5 ys1 xa0.25 ya0.0915527 ot1 beh4292320 no0 os0 dh0
+P11 st0 en0 pt0 an275 fr2636 ff0 fi0 dir0 lt2 li0 bh0 ph1 tgfalse fztrue bltrue tntfalse detrue scfalse ka327 sp277 as2 co0 ce30 xs7 ys0 xa0.1875 ya0 ot1 beh4289712 no0 os0 dh0
+P12 st0 en0 pt0 an287 fr2686 ff0 fi0 dir0 lt2 li0 bh0 ph1 tgfalse fztrue bltrue tntfalse detrue scfalse ka250 sp288 as3 co0 ce140 xs1.5 ys0 xa0.25 ya0.00390625 ot1 beh4297648 no0 os0 dh0
+P13 st0 en0 pt0 an295 fr2733 ff0 fi0 dir0 lt2 li0 bh0 ph1 tgfalse fztrue bltrue tntfalse detrue scfalse ka248 sp296 as2 co0 ce35 xs1.5 ys0 xa0.1875 ya0 ot1 beh4293904 no0 os0 dh0
+P14 st0 en0 pt0 an303 fr2792 ff0 fi0 dir0 lt0 li0 bh0 ph1 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp303 as2 co0 ce35 xs4 ys0 xa0.125 ya0 ot1 beh4294992 no0 os0 dh0
+P15 st0 en0 pt0 an308 fr2832 ff0 fi0 dir0 lt1 li0 bh0 ph1 tgfalse fztrue bltrue tntfalse detrue scfalse ka325 sp310 as3 co0 ce70 xs11 ys0 xa0.25 ya0 ot1 beh4288304 no0 os0 dh0
+P16 st0 en0 pt0 an320 fr2903 ff0 fi4 dir0 lt2 li0 bh0 ph1 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp320 as3 co0 ce35 xs4 ys0 xa0 ya0 ot1 beh4299952 no0 os0 dh0
+P17 st0 en0 pt0 an259 fr2535 ff0 fi0 dir0 lt2 li0 bh0 ph1 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as3 co0 ce46 xs2 ys0 xa0.125 ya0 ot1 beh4288304 no0 os0 dh0
+P18 st0 en0 pt0 an253 fr2495 ff0 fi0 dir0 lt1 li0 bh0 ph1 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as1 co0 ce46 xs2 ys0 xa0.125 ya0 ot1 beh4293248 no0 os0 dh0
+P19 st0 en0 pt0 an256 fr2512 ff0 fi0 dir0 lt1 li0 bh0 ph1 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as3 co0 ce46 xs2 ys0 xa0.125 ya0 ot1 beh4288304 no0 os0 dh0
+P20 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P21 st0 en0 pt0 an518 fr4299 ff0 fi0 dir0 lt0 li0 bh1 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs1 ys-0.5 xa0 ya-0.00390625 ot8 beh4208752 no1 os0 dh0
+P22 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph3 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot3 beh4206032 no0 os0 dh0
+P23 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt1 li0 bh0 ph3 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot3 beh4205904 no0 os0 dh0
+P24 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph3 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot3 beh4207664 no0 os0 dh0
+P25 st0 en0 pt100 an387 fr3341 ff0 fi0 dir1 lt0 li0 bh1 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co560 ce0 xs0 ys0 xa0 ya0 ot5 beh4210304 no1 os0 dh0
+P26 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt6 li127 bh0 ph1 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as8 co0 ce0 xs16 ys0 xa4 ya0 ot1 beh4273632 no0 os0 dh0
+P27 st0 en3 pt0 an605 fr4904 ff0 fi0 dir0 lt0 li0 bh0 ph8 tgtrue fztrue bltrue tnttrue detrue scfalse ka252 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot56 beh4323120 no0 os0 dh0
+P28 st0 en127 pt0 an0 fr0 ff0 fi0 dir1 lt2 li0 bh1 ph8 tgfalse fzfalse blfalse tntfalse detrue scfalse ka337 sp0 as-4 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4287264 no25 os0 dh0
+P29 st0 en1 pt0 an329 fr2980 ff0 fi0 dir0 lt0 li0 bh1 ph8 tgfalse fzfalse bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4202656 no9 os0 dh0
+P30 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P31 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P32 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P33 st0 en0 pt100 an274 fr2626 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P34 st0 en0 pt100 an270 fr2595 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P35 st0 en0 pt100 an279 fr2655 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P36 st0 en0 pt100 an294 fr2723 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P37 st0 en0 pt100 an302 fr2782 ff0 fi0 dir0 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P38 st0 en0 pt100 an304 fr2800 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P39 st0 en0 pt100 an307 fr2823 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P40 st0 en0 pt100 an313 fr2860 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P41 st0 en2 pt100 an466 fr3980 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4228544 no3 os0 dh0
+P42 st0 en0 pt0 an470 fr3995 ff0 fi0 dir1 lt0 li0 bh1 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4235072 no1 os0 dh0
+P43 st0 en0 pt0 an246 fr2425 ff0 fi0 dir1 lt2 li0 bh0 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka326 sp0 as0 co0 ce105 xs0 ys0 xa0 ya0 ot8 beh4295472 no0 os0 dh0
+P44 st0 en0 pt500 an436 fr3611 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P45 st0 en0 pt1000 an389 fr3357 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P46 st0 en2 pt100 an357 fr3200 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka357 sp1 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4215888 no0 os0 dh0
+P47 st0 en2 pt100 an357 fr3200 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka357 sp2 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4215888 no0 os0 dh0
+P48 st0 en2 pt100 an357 fr3200 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka357 sp3 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4215888 no0 os0 dh0
+P49 st0 en0 pt100 an355 fr3192 ff0 fi0 dir1 lt0 li0 bh3 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka0 sp-1 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4215888 no3 os0 dh0
+P50 st0 en0 pt100 an355 fr3192 ff0 fi0 dir1 lt0 li0 bh3 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka0 sp2 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4215888 no3 os0 dh0
+P51 st0 en0 pt100 an355 fr3192 ff0 fi0 dir1 lt0 li0 bh3 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka0 sp3 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4215888 no3 os0 dh0
+P52 st0 en5 pt100 an357 fr3200 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka357 sp5 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4215888 no0 os0 dh0
+P53 st0 en1 pt300 an407 fr3447 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka316 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4220192 no0 os0 dh0
+P54 st0 en1 pt300 an406 fr3446 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka316 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4220192 no0 os0 dh0
+P55 st0 en1 pt300 an408 fr3448 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka316 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4220192 no0 os0 dh0
+P56 st0 en1 pt300 an409 fr3449 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka316 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4220192 no0 os0 dh0
+P57 st0 en1 pt300 an410 fr3450 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka316 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4220192 no0 os0 dh0
+P58 st0 en1 pt0 an304 fr2800 ff0 fi0 dir0 lt1 li0 bh0 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka322 sp0 as0 co0 ce255 xs0 ys0 xa0 ya0 ot8 beh4296832 no0 os0 dh0
+P59 st0 en30 pt0 an438 fr3639 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4267456 no3 os0 dh0
+P60 st0 en0 pt0 an452 fr3703 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgfalse fztrue blfalse tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys-24 xa0 ya0 ot8 beh4211776 no19 os0 dh0
+P61 st0 en0 pt200 an381 fr3292 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P62 st0 en5 pt100 an357 fr3200 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka357 sp4 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4215888 no0 os0 dh0
+P63 st0 en0 pt100 an387 fr3341 ff0 fi0 dir1 lt0 li0 bh1 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no1 os0 dh0
+P64 st0 en0 pt500 an387 fr3341 ff0 fi0 dir1 lt0 li0 bh1 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no1 os0 dh0
+P65 st0 en0 pt1000 an387 fr3341 ff0 fi0 dir1 lt0 li0 bh1 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no1 os0 dh0
+P66 st0 en0 pt100 an387 fr3341 ff0 fi0 dir1 lt0 li0 bh1 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no1 os0 dh0
+P67 st0 en2 pt0 an386 fr3333 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fzfalse bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4218912 no8 os0 dh0
+P68 st0 en127 pt300 an0 fr0 ff0 fi0 dir1 lt2 li0 bh0 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4287568 no0 os0 dh0
+P69 st0 en0 pt100 an355 fr3192 ff0 fi0 dir1 lt0 li0 bh3 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka0 sp1 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4215888 no3 os0 dh0
+P70 st0 en2 pt100 an357 fr3200 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka357 sp-1 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4215888 no0 os0 dh0
+P71 st0 en1 pt0 an422 fr3552 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka316 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4215440 no0 os0 dh0
+P72 st0 en0 pt200 an373 fr3270 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P73 st0 en0 pt500 an434 fr3591 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P74 st0 en1 pt1000 an383 fr3312 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka316 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4215440 no0 os0 dh0
+P75 st0 en1 pt1000 an362 fr3236 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka316 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4215440 no0 os0 dh0
+P76 st0 en1 pt1000 an403 fr3434 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka316 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4215440 no0 os0 dh0
+P77 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P78 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P79 st0 en0 pt0 an385 fr3323 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tnttrue detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot37 beh4209152 no0 os0 dh0
+P80 st0 en0 pt2000 an352 fr3180 ff0 fi0 dir0 lt7 li0 bh0 ph5 tgfalse fztrue bltrue tnttrue detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot37 beh4209152 no0 os0 dh0
+P81 st0 en1 pt0 an380 fr3291 ff0 fi0 dir0 lt0 li0 bh0 ph8 tgfalse fzfalse bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4213280 no8 os0 dh0
+P82 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P83 st0 en0 pt0 an366 fr3249 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fzfalse bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4213552 no8 os0 dh0
+P84 st0 en0 pt0 an473 fr4007 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fzfalse bltrue tnttrue detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4214240 no8 os0 dh0
+P85 st0 en0 pt0 an454 fr3713 ff0 fi0 dir0 lt0 li0 bh1 ph8 tgfalse fztrue blfalse tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys-16 xa0 ya0 ot8 beh4211776 no17 os0 dh0
+P86 st0 en0 pt0 an452 fr3703 ff0 fi0 dir0 lt0 li0 bh1 ph8 tgfalse fztrue blfalse tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys-24 xa0 ya0 ot8 beh4211776 no17 os0 dh0
+P87 st0 en0 pt0 an447 fr3678 ff0 fi0 dir0 lt0 li0 bh1 ph8 tgfalse fztrue blfalse tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys-32 xa0 ya0 ot8 beh4211776 no17 os0 dh0
+P88 st0 en0 pt500 an424 fr3563 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tnttrue detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot37 beh4209152 no0 os0 dh0
+P89 st0 en0 pt200 an439 fr3646 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tnttrue detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot37 beh4209152 no0 os0 dh0
+P90 st0 en0 pt0 an394 fr3390 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tnttrue detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot37 beh4209152 no0 os0 dh0
+P91 st0 en0 pt0 an455 fr3718 ff0 fi0 dir0 lt0 li0 bh1 ph8 tgfalse fztrue blfalse tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs16 ys0 xa0 ya0 ot8 beh4211776 no21 os0 dh0
+P92 st0 en0 pt0 an453 fr3708 ff0 fi0 dir0 lt0 li0 bh1 ph8 tgfalse fztrue blfalse tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs24 ys0 xa0 ya0 ot8 beh4211776 no21 os0 dh0
+P93 st0 en0 pt0 an448 fr3683 ff0 fi0 dir0 lt0 li0 bh1 ph8 tgfalse fztrue blfalse tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs32 ys0 xa0 ya0 ot8 beh4211776 no21 os0 dh0
+P94 st0 en1 pt0 an420 fr3532 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka316 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4215440 no0 os0 dh0
+P95 st0 en0 pt250 an404 fr3444 ff0 fi0 dir1 lt0 li0 bh3 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka0 sp6 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4215888 no3 os0 dh0
+P96 st0 en0 pt300 an392 fr3379 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P97 st0 en0 pt100 an374 fr3271 ff0 fi0 dir1 lt0 li0 bh1 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no1 os0 dh0
+P98 st0 en0 pt500 an374 fr3271 ff0 fi0 dir1 lt0 li0 bh1 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no1 os0 dh0
+P99 st0 en0 pt1000 an374 fr3271 ff0 fi0 dir1 lt0 li0 bh1 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no1 os0 dh0
+P100 st0 en4 pt500 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka326 sp0 as0 co0 ce0 xs1 ys0 xa0 ya0 ot48 beh4210960 no0 os0 dh0
+P101 st0 en100 pt5000 an479 fr4044 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs1.5 ys0 xa0 ya0 ot56 beh4334080 no3 os0 dh0
+P102 st0 en1 pt200 an482 fr4071 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs1 ys0 xa0 ya0 ot48 beh4236080 no0 os0 dh0
+P103 st0 en1 pt200 an484 fr4087 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot48 beh4232640 no0 os0 dh0
+P104 st0 en1 pt100 an490 fr4120 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs1 ys0 xa0 ya0 ot48 beh4210960 no0 os0 dh0
+P105 st0 en1 pt200 an491 fr4132 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot48 beh4275584 no0 os0 dh0
+P106 st0 en2 pt300 an495 fr4162 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot48 beh4272416 no0 os0 dh0
+P107 st0 en1 pt100 an498 fr4183 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot48 beh4240288 no0 os0 dh0
+P108 st0 en1 pt100 an500 fr4196 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot48 beh4233808 no0 os0 dh0
+P109 st0 en4 pt100 an510 fr4258 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs1 ys0 xa0 ya0 ot48 beh4238128 no0 os0 dh0
+P110 st0 en127 pt0 an515 fr4292 ff0 fi0 dir0 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4224816 no0 os0 dh0
+P111 st0 en0 pt0 an521 fr4323 ff0 fi0 dir0 lt0 li0 bh1 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka326 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4221552 no1 os0 dh0
+P112 st0 en0 pt0 an525 fr4338 ff0 fi0 dir0 lt0 li0 bh1 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka326 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4222272 no1 os0 dh0
+P113 st0 en3 pt200 an531 fr4385 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka326 sp0 as0 co0 ce0 xs1 ys0 xa0 ya0 ot48 beh4223488 no0 os0 dh0
+P114 st0 en120 pt3000 an536 fr4455 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot56 beh4349920 no3 os0 dh0
+P115 st0 en3 pt200 an539 fr4479 ff0 fi0 dir0 lt0 li0 bh0 ph8 tgtrue fztrue bltrue tnttrue detrue scfalse ka326 sp0 as0 co0 ce0 xs1 ys0 xa0 ya0 ot56 beh4227696 no0 os0 dh0
+P116 st0 en3 pt200 an541 fr4500 ff0 fi0 dir0 lt0 li0 bh0 ph8 tgtrue fztrue bltrue tnttrue detrue scfalse ka326 sp0 as0 co0 ce0 xs1 ys0 xa0 ya0 ot56 beh4226208 no0 os0 dh0
+P117 st0 en1 pt100 an469 fr3983 ff0 fi0 dir0 lt0 li0 bh0 ph8 tgtrue fztrue bltrue tnttrue detrue scfalse ka326 sp0 as0 co0 ce0 xs1 ys0 xa0 ya0 ot56 beh4229648 no0 os0 dh0
+P118 st0 en1 pt100 an543 fr4512 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs1 ys0 xa0 ya0 ot48 beh4241184 no0 os0 dh0
+P119 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P120 st0 en2 pt100 an546 fr4541 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka326 sp0 as0 co0 ce0 xs1 ys0 xa0 ya0 ot48 beh4244976 no0 os0 dh0
+P121 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P122 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P123 st0 en1 pt200 an548 fr4554 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot48 beh4247808 no0 os0 dh0
+P124 st0 en3 pt200 an555 fr4606 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot48 beh4255424 no0 os0 dh0
+P125 st0 en3 pt200 an557 fr4632 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs1 ys0 xa0 ya0 ot48 beh4242528 no0 os0 dh0
+P126 st0 en3 pt400 an559 fr4649 ff0 fi0 dir0 lt0 li0 bh0 ph8 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot56 beh4243776 no0 os0 dh0
+P127 st0 en1 pt100 an561 fr4668 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot48 beh4271344 no0 os0 dh0
+P128 st0 en0 pt0 an565 fr4683 ff0 fi0 dir0 lt0 li0 bh1 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4246208 no1 os0 dh0
+P129 st0 en0 pt0 an566 fr4686 ff0 fi0 dir0 lt0 li0 bh1 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4205584 no1 os0 dh0
+P130 st0 en0 pt0 an567 fr4706 ff0 fi0 dir0 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tnttrue defalse scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot104 beh4203152 no0 os0 dh0
+P131 st0 en1 pt1000 an412 fr3452 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka316 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4215440 no0 os0 dh0
+P132 st0 en1 pt1000 an413 fr3462 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka316 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4215440 no0 os0 dh0
+P133 st0 en1 pt1000 an414 fr3472 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka316 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4215440 no0 os0 dh0
+P134 st0 en1 pt1000 an415 fr3482 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka316 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4215440 no0 os0 dh0
+P135 st0 en1 pt1000 an416 fr3492 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka316 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4215440 no0 os0 dh0
+P136 st0 en1 pt1000 an417 fr3502 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka316 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4215440 no0 os0 dh0
+P137 st0 en0 pt0 an572 fr4715 ff0 fi0 dir0 lt0 li0 bh1 ph11 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot11 beh4201216 no1 os0 dh0
+P138 st0 en0 pt0 an573 fr4719 ff0 fi0 dir0 lt0 li0 bh1 ph11 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot11 beh4201216 no1 os0 dh0
+P139 st0 en0 pt500 an569 fr4708 ff0 fi0 dir0 lt0 li0 bh1 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4202160 no1 os0 dh0
+P140 st0 en0 pt500 an571 fr4712 ff0 fi0 dir0 lt0 li0 bh1 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4202160 no1 os0 dh0
+P141 st0 en0 pt50 an353 fr3190 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P142 st0 en0 pt50 an354 fr3191 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce35 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P143 st0 en0 pt50 an368 fr3265 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P144 st0 en0 pt50 an423 fr3562 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P145 st0 en0 pt50 an426 fr3574 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P146 st0 en0 pt50 an431 fr3588 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P147 st0 en0 pt50 an433 fr3590 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P148 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt3 li20 bh1 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4235424 no1 os0 dh0
+P149 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt3 li0 bh1 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4235520 no1 os0 dh0
+P150 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt4 li0 bh1 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4235808 no1 os0 dh0
+P151 st0 en100 pt2000 an577 fr4771 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgtrue fzfalse bltrue tnttrue detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot56 beh4335984 no11 os0 dh0
+P152 st0 en4 pt200 an508 fr4244 ff0 fi0 dir0 lt0 li0 bh0 ph8 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs1 ys0 xa0 ya0 ot56 beh4239008 no0 os0 dh0
+P153 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh1 ph8 tgfalse fzfalse bltrue tntfalse defalse scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot72 beh4250016 no9 os0 dh0
+P154 st0 en0 pt50 an400 fr3431 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P155 st0 en0 pt50 an402 fr3433 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P156 st0 en0 pt50 an441 fr3657 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P157 st0 en0 pt50 an444 fr3669 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P158 st0 en0 pt50 an425 fr3573 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P159 st0 en0 pt50 an390 fr3377 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P160 st0 en0 pt50 an401 fr3432 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P161 st0 en0 pt50 an378 fr3282 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P162 st0 en0 pt50 an375 fr3279 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P163 st0 en0 pt50 an372 fr3269 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P164 st0 en0 pt50 an427 fr3575 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P165 st0 en0 pt50 an405 fr3445 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P166 st0 en0 pt50 an428 fr3576 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P167 st0 en0 pt50 an364 fr3247 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P168 st0 en0 pt50 an377 fr3281 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P169 st0 en0 pt50 an376 fr3280 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P170 st0 en0 pt50 an370 fr3267 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P171 st0 en0 pt50 an365 fr3248 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P172 st0 en0 pt50 an371 fr3268 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P173 st0 en0 pt50 an395 fr3398 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P174 st0 en0 pt50 an363 fr3246 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P175 st0 en0 pt50 an429 fr3577 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P176 st0 en0 pt50 an384 fr3322 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P177 st0 en0 pt50 an369 fr3266 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P178 st0 en0 pt50 an432 fr3589 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P179 st0 en0 pt50 an440 fr3656 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P180 st0 en0 pt50 an443 fr3668 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P181 st0 en0 pt50 an391 fr3378 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P182 st0 en0 pt50 an367 fr3264 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P183 st0 en4 pt200 an488 fr4112 ff0 fi0 dir0 lt0 li0 bh0 ph8 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs1 ys0 xa0 ya0 ot56 beh4251552 no0 os0 dh0
+P184 st0 en3 pt300 an551 fr4572 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot48 beh4255424 no0 os0 dh0
+P185 st0 en0 pt50 an589 fr4834 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4257296 no3 os0 dh0
+P186 st0 en0 pt200 an589 fr4834 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4257296 no3 os0 dh0
+P187 st0 en0 pt0 an589 fr4834 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4257296 no3 os0 dh0
+P188 st0 en0 pt50 an589 fr4834 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4257296 no3 os0 dh0
+P189 st0 en0 pt0 an589 fr4834 ff0 fi0 dir0 lt0 li0 bh1 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4260080 no1 os0 dh0
+P190 st0 en2 pt300 an595 fr4841 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot48 beh4260640 no0 os0 dh0
+P191 st0 en2 pt200 an597 fr4853 ff0 fi0 dir0 lt0 li0 bh0 ph8 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs2 ys0 xa0 ya0 ot56 beh4267760 no0 os0 dh0
+P192 st0 en0 pt1000 an387 fr3341 ff0 fi0 dir0 lt0 li0 bh1 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4262144 no1 os0 dh0
+P193 st0 en0 pt0 an598 fr4861 ff0 fi0 dir0 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tnttrue defalse scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot104 beh4263040 no0 os0 dh0
+P194 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4264528 no0 os0 dh0
+P195 st0 en100 pt3000 an601 fr4878 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgtrue fztrue bltrue tnttrue detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot56 beh4323728 no3 os0 dh0
+P196 st0 en3 pt300 an606 fr4905 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka326 sp0 as0 co0 ce0 xs1 ys0 xa0 ya0 ot48 beh4322144 no0 os0 dh0
+P197 st0 en30 pt1000 an609 fr4980 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka608 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot48 beh4277424 no0 os0 dh0
+P198 st0 en100 pt2000 an612 fr5000 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot56 beh270037968 no3 os0 dh0
+P199 st0 en92 pt4000 an615 fr5021 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot56 beh4338096 no3 os0 dh0
+P200 st0 en100 pt10000 an632 fr5171 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgtrue fzfalse bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot56 beh4340480 no11 os0 dh0
+P201 st0 en50 pt4000 an667 fr5383 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgtrue fztrue bltrue tnttrue detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot56 beh4331104 no3 os0 dh0
+P202 st0 en100 pt2000 an651 fr5324 ff0 fi0 dir0 lt0 li0 bh0 ph8 tgtrue fztrue bltrue tnttrue detrue scfalse ka0 sp0 as0 co0 ce0 xs1 ys0 xa0 ya0 ot56 beh4327024 no0 os0 dh0
+P203 st0 en0 pt0 an673 fr5422 ff0 fi0 dir0 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tnttrue defalse scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot104 beh4263040 no0 os0 dh0
+P204 st0 en0 pt0 an674 fr5423 ff0 fi0 dir0 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tnttrue defalse scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot104 beh4263040 no0 os0 dh0
+P205 st0 en0 pt0 an675 fr5424 ff0 fi0 dir0 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tnttrue defalse scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot104 beh4263040 no0 os0 dh0
+P206 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P207 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P208 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P209 st0 en0 pt0 an676 fr5425 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka677 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4265072 no3 os0 dh0
+P210 st0 en0 pt0 an678 fr5427 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka679 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4265072 no3 os0 dh0
+P211 st0 en0 pt0 an680 fr5429 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka681 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4265072 no3 os0 dh0
+P212 st0 en0 pt0 an682 fr5431 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka683 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4265072 no3 os0 dh0
+P213 st0 en0 pt0 an684 fr5433 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka685 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4265072 no3 os0 dh0
+P214 st0 en0 pt0 an686 fr5435 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka687 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4265072 no3 os0 dh0
+P215 st0 en8 pt0 an688 fr5437 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka689 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4265072 no3 os0 dh0
+P216 st0 en30 pt1 an438 fr3639 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4266896 no3 os0 dh0
+P217 st0 en30 pt0 an691 fr5441 ff0 fi0 dir0 lt0 li0 bh1 ph8 tgfalse fzfalse bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4268384 no9 os0 dh0
+P218 st0 en1 pt0 an329 fr2980 ff0 fi0 dir0 lt0 li0 bh1 ph8 tgfalse fzfalse bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4269456 no9 os0 dh0
+P219 st0 en1 pt1000 an0 fr0 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka316 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4215440 no0 os0 dh0
+P220 st0 en1 pt1000 an418 fr3512 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka316 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4215440 no0 os0 dh0
+P221 st0 en1 pt1000 an419 fr3522 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka316 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4215440 no0 os0 dh0
+P222 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P223 st0 en8 pt0 an707 fr5598 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka708 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4269920 no3 os0 dh0
+P224 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P225 st0 en1 pt100 an709 fr5600 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot48 beh4765824 no0 os0 dh0
+P226 st0 en4 pt0 an489 fr4116 ff0 fi0 dir0 lt0 li0 bh1 ph8 tgfalse fzfalse blfalse tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4254400 no25 os0 dh0
+P227 st0 en1 pt1000 an712 fr5606 ff0 fi0 dir1 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tnttrue detrue scfalse ka316 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot40 beh4215440 no0 os0 dh0
+P228 st0 en0 pt0 an439 fr3646 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tntfalse detrue scfalse ka438 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot5 beh4209152 no0 os0 dh0
+P229 st0 en0 pt0 an719 fr5650 ff0 fi0 dir0 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tnttrue defalse scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot104 beh4263040 no0 os0 dh0
+P230 st0 en0 pt0 an0 fr0 ff0 fi0 dir1 lt0 li0 bh1 ph8 tgfalse fzfalse blfalse tntfalse detrue scfalse ka0 sp472 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4274528 no25 os0 dh0
+P231 st0 en32 pt0 an720 fr5651 ff0 fi0 dir1 lt0 li0 bh3 ph8 tgfalse fztrue blfalse tntfalse detrue scfalse ka326 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4221088 no19 os0 dh0
+P232 st0 en32 pt0 an721 fr5652 ff0 fi0 dir1 lt0 li0 bh3 ph8 tgfalse fztrue blfalse tntfalse detrue scfalse ka326 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4221088 no19 os0 dh0
+P233 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P234 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4259264 no3 os0 dh0
+P235 st0 en80 pt3000 an725 fr5670 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgtrue fztrue bltrue tnttrue detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot56 beh4346352 no3 os0 dh0
+P236 st0 en1 pt100 an730 fr5700 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka0 sp0 as5 co0 ce0 xs0 ys0 xa0 ya0 ot48 beh4278624 no0 os0 dh0
+P237 st0 en1 pt200 an731 fr5712 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot48 beh4278880 no0 os0 dh0
+P238 st0 en1 pt0 an732 fr5716 ff0 fi0 dir0 lt0 li0 bh0 ph8 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4281168 no0 os0 dh0
+P239 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P240 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P241 st0 en100 pt2000 an739 fr5787 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot48 beh4335792 no0 os0 dh0
+P242 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P243 st0 en0 pt0 an388 fr3349 ff0 fi0 dir1 lt0 li0 bh0 ph5 tgfalse fztrue bltrue tnttrue detrue scfalse ka438 sp0 as0 co0 ce0 xs1.52588e-05 ys0 xa0 ya0 ot37 beh4210032 no0 os0 dh0
+P244 st0 en127 pt2000 an749 fr5859 ff0 fi0 dir0 lt0 li0 bh1 ph8 tgfalse fzfalse bltrue tntfalse detrue scfalse ka749 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot8 beh4281456 no9 os0 dh0
+P245 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P246 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P247 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P248 st0 en1 pt100 an758 fr5913 ff0 fi0 dir0 lt0 li0 bh0 ph8 tgtrue fztrue bltrue tnttrue detrue scfalse ka326 sp0 as0 co0 ce0 xs1 ys0 xa0 ya0 ot56 beh4229648 no0 os0 dh0
+P249 st0 en1 pt100 an763 fr5954 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs1 ys0 xa0 ya0 ot48 beh4210960 no0 os0 dh0
+P250 st0 en4 pt200 an761 fr5946 ff0 fi0 dir0 lt0 li0 bh0 ph8 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs1 ys0 xa0 ya0 ot56 beh4251552 no0 os0 dh0
+P251 st0 en120 pt3000 an768 fr6024 ff0 fi0 dir0 lt0 li0 bh3 ph8 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot56 beh4349920 no3 os0 dh0
+P252 st0 en3 pt200 an770 fr6037 ff0 fi0 dir0 lt0 li0 bh0 ph8 tgtrue fztrue bltrue tnttrue detrue scfalse ka326 sp0 as0 co0 ce0 xs1 ys0 xa0 ya0 ot56 beh4226208 no0 os0 dh0
+P253 st0 en2 pt100 an771 fr6045 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgtrue fztrue bltrue tnttrue detrue scfalse ka325 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot48 beh4240288 no0 os0 dh0
+P254 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0
+P255 st0 en0 pt0 an0 fr0 ff0 fi0 dir0 lt0 li0 bh0 ph0 tgfalse fztrue bltrue tntfalse detrue scfalse ka0 sp0 as0 co0 ce0 xs0 ys0 xa0 ya0 ot0 beh0 no0 os0 dh0

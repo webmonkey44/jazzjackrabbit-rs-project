@@ -1,0 +1,3410 @@
+//! `jj1engine.asc` (= `jj1to2/src/engine.asc`), translated: the script every converted JJ1 level runs.
+//!
+//! `onLevelLoad()` as the converter writes it (water, the `.j2a` set and the stand-in presets, the
+//! water-level pickups, the ripple overlays, the sounds, the palette), `onPlayer()` (`jj1Player()`: the
+//! water line, enemy bullets, pickups, the platform ride) and the stand-in enemies' behavior
+//! (`jj1Behavior()` and everything it calls, bosses included).
+//!
+//! Drawing only, so not here: the palette cycles (`jj1PaletteStep()`), the ripples' rectangles, the
+//! sprites, the effects and debris (their random numbers are drawn where the script draws them). Sounds
+//! draw no random numbers.
+//!
+//! An AngelScript exception (an array index out of range) ends the call it happens in, leaving what was
+//! already changed: here every routine that can raise one returns `Option`, `None` standing for it.
+
+use super::object::{custom_frame, handling, st, Behavior, JjObj};
+use super::{j2a, tables, LevelScript};
+use crate::actors::player::Player;
+use crate::actors::state;
+use crate::event_type::EventType;
+use crate::level::Level;
+use crate::tiles::{Aabb, TileCollisionParams};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// One JJ1 actor (`JJ1Actor`): the original 42-byte record and the script's own fields (those that only
+/// draw are left out)
+#[derive(Clone)]
+pub struct Actor {
+    pub r: [u8; 0x2A],
+    /// the sprite of the current frame, the animation's base height
+    f: i32,
+    h: i32,
+    front: bool,
+    gone: bool,
+    listed: bool,
+    hidden: bool,
+    br: Vec<i32>,
+    dphase: i32,
+    id: i32,
+    shooting: i32,
+    /// seg4:3892 calls of the behaviour this frame (5 ints each: animation, x, phase, y, frame)
+    draws: Vec<i32>,
+    self_drawn: bool,
+    parent: Option<ARef>,
+    spawned: bool,
+    flash: i32,
+    dying: bool,
+    die_timer: i32,
+    kill: bool,
+    tmpl7: i32,
+    t16: i32,
+    t17: i32,
+    bub: Vec<i32>,
+    bub_y: i32,
+}
+
+type ARef = Rc<RefCell<Actor>>;
+
+impl Actor {
+    fn new() -> Self {
+        Actor {
+            r: [0; 0x2A],
+            f: 0,
+            h: 0,
+            front: false,
+            gone: false,
+            listed: false,
+            hidden: false,
+            br: Vec::new(),
+            dphase: 0,
+            id: -1,
+            shooting: -1,
+            draws: Vec::new(),
+            self_drawn: false,
+            parent: None,
+            spawned: false,
+            flash: 0,
+            dying: false,
+            die_timer: 0,
+            kill: false,
+            tmpl7: -1,
+            t16: -1,
+            t17: -1,
+            bub: Vec::new(),
+            bub_y: 0,
+        }
+    }
+}
+
+fn s8v(v: i32) -> i32 {
+    let v = v & 0xFF;
+    if v >= 0x80 { v - 0x100 } else { v }
+}
+fn s16v(v: i32) -> i32 {
+    let v = v & 0xFFFF;
+    if v >= 0x8000 { v - 0x10000 } else { v }
+}
+
+impl Actor {
+    fn g8(&self, o: usize) -> i32 {
+        self.r[o] as i32
+    }
+    fn s8(&mut self, o: usize, v: i32) {
+        self.r[o] = v as u8;
+    }
+    fn g16(&self, o: usize) -> i32 {
+        self.r[o] as i32 | (self.r[o + 1] as i32) << 8
+    }
+    fn s16(&mut self, o: usize, v: i32) {
+        self.r[o] = v as u8;
+        self.r[o + 1] = (v >> 8) as u8;
+    }
+    fn gs16(&self, o: usize) -> i32 {
+        s16v(self.g16(o))
+    }
+    /// `selfDraw(a, n, x, phase, y, f)`
+    fn self_draw(&mut self, n: i32, x: i32, phase: i32, y: i32, f: i32) {
+        self.draws.extend_from_slice(&[n, x, phase, y, f]);
+        self.self_drawn = true;
+    }
+}
+
+/// The level's tables (the `.j2as` constants) and `jj1engine.asc`'s own
+pub struct Tables {
+    pub t: Vec<u8>,
+    pub a: Vec<u8>,
+    pub w: Vec<u8>,
+    pub p: Vec<u8>,
+    pub cells: Vec<i32>,
+    pub kind: i32,
+    pub water: i32,
+    pub wpick: Vec<i32>,
+    pub ripple: Vec<i32>,
+    /// `JJ1_HURT`: the hazard cells (7Eh), x << 6 | y in key order (none in a level converted before them)
+    pub hurt: Vec<i32>,
+    /// `JJ1_START`: the start cell (none in a level converted before it)
+    pub start: Vec<i32>,
+    pub snd: Vec<String>,
+    pub stand_ins: Vec<i32>,
+    pub j2a: String,
+    pub sin: Vec<i32>,
+}
+
+fn bytes(v: Vec<i32>) -> Vec<u8> {
+    v.into_iter().map(|x| x as u8).collect()
+}
+
+impl Tables {
+    /// From the level's `.j2as` and `jj1engine.asc`
+    pub fn parse(level: &str, engine: &str) -> Result<Tables, String> {
+        let need = |n: &str| tables::int_array(level, n).ok_or_else(|| format!("no {n} in the level script"));
+        Ok(Tables {
+            t: bytes(need("JJ1_T")?),
+            a: bytes(need("JJ1_A")?),
+            w: bytes(need("JJ1_W")?),
+            p: bytes(need("JJ1_P")?),
+            cells: need("JJ1_CELLS")?,
+            kind: tables::int_const(level, "JJ1_TYPE").ok_or("no JJ1_TYPE")?,
+            water: tables::int_const(level, "JJ1_WATER").ok_or("no JJ1_WATER")?,
+            wpick: need("JJ1_WPICK")?,
+            ripple: need("JJ1_RIPPLE")?,
+            hurt: tables::int_array(level, "JJ1_HURT").unwrap_or_default(),
+            start: tables::int_array(level, "JJ1_START").unwrap_or_default(),
+            snd: tables::string_array(level, "JJ1_SND").ok_or("no JJ1_SND")?,
+            stand_ins: need("JJ1_STANDINS")?,
+            j2a: tables::call_string_arg(level, "jj1Load").ok_or("no jj1Load call")?,
+            sin: tables::int_array(engine, "JJ1_SIN").ok_or("no JJ1_SIN in jj1engine.asc")?,
+        })
+    }
+}
+
+/// `JJ1Bullet`
+#[derive(Clone, Copy)]
+struct Bullet {
+    x: i32,
+    y: i32,
+    vx: i32,
+    vy: i32,
+    spr: i32,
+    flags: i32,
+}
+
+/// The event type a stand-in's JJ2 event converts to (`EventConverter::TryConvert()`)
+fn stand_in_event(jj2: i32) -> EventType {
+    match jj2 {
+        0x66 => EventType::ENEMY_LAB_RAT,
+        0x6B => EventType::ENEMY_SPARKS,
+        0x6C => EventType::ENEMY_BAT,
+        0x75 => EventType::ENEMY_TURTLE,
+        0x7F => EventType::ENEMY_FISH,
+        // the JJ1 springs (red, green, blue: one type)
+        0x55..=0x57 => EventType::SPRING,
+        0x2C => EventType::COIN,
+        0x80 => EventType::MOTH,
+        _ => unimplemented!("a JJ1 stand-in for JJ2 event {jj2:#x}"),
+    }
+}
+
+/// The script's globals
+pub struct Jj1Script {
+    pub tables: Tables,
+    /// `jj1SndOk` / the samples `jj1SoundsInit()` loaded into slots 1 to 32 (audio only)
+    pub snd: Vec<Option<std::path::PathBuf>>,
+    /// The `.j2a` set as `jjANIMSET::load()` left it (`None`: it failed to load)
+    pub anims: Option<Rc<Vec<j2a::Anim>>>,
+    pub ready: bool,
+    pub dead: bool,
+    pub water: bool,
+    pub water_base: i32,
+    pub water_target: i32,
+    pub water_start: i32,
+    pub water_line: i32,
+    pub pickups: Vec<Option<Actor>>,
+    /// x (columns), y, colour of each ripple overlay
+    pub ripples: Vec<i32>,
+    /// `jj1SpringHold` / `jj1SpringDir`: ticks the strongest spring push is given again, and its way
+    pub spring_hold: i32,
+    pub spring_dir: f32,
+    /// `jj1JumpBase` / `jj1JumpSet`
+    pub jump_base: f32,
+    pub jump_set: bool,
+    /// `jj1Shield2` / `jj1Shield4`: the two- and four-ball shields (E20Ch, E456h)
+    pub shield2: bool,
+    pub shield4: i32,
+    /// `jj1BlinkSnd` / `jj1BlinkPrev`: class 1's warning sound (E206h), the blink seen last tick
+    pub blink_snd: i32,
+    pub blink_prev: i32,
+    /// `jj1Placed`: the player was put at JJ1's start
+    pub placed: bool,
+    /// `jj1Actors`, by object number
+    actors: Vec<Option<ARef>>,
+    bullets: [Option<Bullet>; 16],
+    on: bool,
+    ride: i32,
+    ride_dx: i32,
+    ride_dy: i32,
+    hit_guard: bool,
+    left48: i32,
+    target48: i32,
+    x48: i32,
+    y48: i32,
+    dir48: i32,
+    ticks: i32,
+}
+
+/// `JJ2_SPRING_RISE`: JJ2's rise in pixels for a spring of speed 0, 8, 12, .. 32
+const SPRING_RISE: [i32; 8] = [0, 77, 151, 288, 368, 467, 550, 630];
+
+/// `jj1SpringRise(k)`: how high a JJ1 spring of impulse -k throws
+fn spring_rise(k: i32) -> i32 {
+    let mut h = 0;
+    for i in 1..=k {
+        h += 2 * (i.min(12) + 1);
+    }
+    h
+}
+
+/// `jj1SpringSpeed(h)`: the JJ2 spring speed that rises as high (at most 32)
+fn spring_speed(h: i32) -> f32 {
+    for j in 1..SPRING_RISE.len() {
+        if h <= SPRING_RISE[j] {
+            let (r0, r1) = (SPRING_RISE[j - 1], SPRING_RISE[j]);
+            let v0 = if j == 1 { 0.0 } else { (j * 4) as f32 };
+            let v1 = (j * 4 + 4) as f32;
+            return v0 + (v1 - v0) * (h - r0) as f32 / (r1 - r0) as f32;
+        }
+    }
+    32.0
+}
+
+/// `jjP.spring(0, ys, true, false)`
+fn jjp_spring(level: &mut Level, ys: f32) {
+    let Some(id) = level.players.first().copied() else { return };
+    let Some(mut p) = level.take_actor(id) else { return };
+    if let Some(pl) = p.as_any().downcast_mut::<Player>() {
+        pl.script_spring(level, 0.0, ys, true);
+    }
+    level.put_actor(id, p);
+}
+
+/// `jjP`: the first player
+fn jjp(level: &mut Level) -> Option<&mut Player> {
+    let id = *level.players.first()?;
+    level.actor(id)?.as_any().downcast_mut::<Player>()
+}
+
+/// `jjP.xPos = v` / `jjP.yPos = v` (each `ResetPathTracking()`)
+fn set_player_pos(level: &mut Level, x: Option<f32>, y: Option<f32>) {
+    if let Some(p) = jjp(level) {
+        // the hitbox goes along (`jjPLAYER::set_xPos()` / `set_yPos()`)
+        if let Some(x) = x {
+            p.base.aabb_inner = p.base.aabb_inner.offset(crate::actors::Vec2::new(x - p.base.pos.x, 0.0));
+            p.base.pos.x = x;
+        }
+        if let Some(y) = y {
+            p.base.aabb_inner = p.base.aabb_inner.offset(crate::actors::Vec2::new(0.0, y - p.base.pos.y));
+            p.base.pos.y = y;
+        }
+        p.base.reset_path_tracking();
+    }
+}
+
+fn player_pos(level: &mut Level) -> (f32, f32) {
+    jjp(level).map_or((0.0, 0.0), |p| (p.base.pos.x, p.base.pos.y))
+}
+
+/// `JJ1_DY`: JJ2's yPos less JJ1's E188h (measured with the player at rest in both games)
+const JJ1_DY: i32 = 10;
+
+/// `jj1PlayerX()` (columns), `jj1PlayerY()`: of `jjP`, the first local player
+fn player_xy(level: &mut Level) -> (i32, i32) {
+    let (x, y) = player_pos(level);
+    ((x as i32) / 4 - 3, y as i32 - JJ1_DY)
+}
+
+/// `jj1PlayerXpx()`
+fn player_xpx(level: &mut Level) -> i32 {
+    player_pos(level).0 as i32 - 12
+}
+
+/// `jj1PlayerFacesRight()`: `jjP.direction >= 0`
+fn player_faces_right(level: &mut Level) -> bool {
+    jjp(level).is_none_or(|p| !p.base.has(state::IS_FACING_LEFT))
+}
+
+fn player_speed(level: &mut Level) -> (f32, f32) {
+    jjp(level).map_or((0.0, 0.0), |p| (p.base.speed.x, p.base.speed.y))
+}
+
+/// `jjP.cameraX`, `jjP.cameraY`: the view's top-left corner
+fn camera(level: &Level) -> (f32, f32) {
+    let c = level.cameras[0];
+    (c.x - (level.view_size.0 / 2) as f32, c.y - (level.view_size.1 / 2) as f32)
+}
+
+/// `jjP.invincibility`: negative while blinking, in 70ths
+fn invincibility(level: &mut Level) -> i32 {
+    jjp(level).map_or(0, |p| {
+        let ticks = (p.invulnerable_time * 70.0 / 60.0) as i32;
+        if p.invulnerable_type() == crate::actors::player::InvulnerableType::Blinking { -ticks } else { ticks }
+    })
+}
+
+/// `jjP.invincibility = v`
+fn set_invincibility(level: &mut Level, v: i32) {
+    if let Some(p) = jjp(level) {
+        use crate::actors::player::InvulnerableType;
+        let ty = if v < 0 { InvulnerableType::Blinking } else { InvulnerableType::Shielded };
+        p.set_invulnerability(v.unsigned_abs() as f32 * 60.0 / 70.0, ty);
+        p.script_blink = 0.0;
+    }
+}
+
+/// `jjP.fly == FLIGHT::AIRBOARD` then `jjP.fly = FLIGHT::NONE`
+fn airboard_off(level: &mut Level) {
+    use crate::actors::player::Modifier;
+    let Some(id) = level.players.first().copied() else { return };
+    let Some(mut p) = level.take_actor(id) else { return };
+    if let Some(pl) = p.as_any().downcast_mut::<Player>() {
+        if pl.active_modifier == Modifier::Airboard {
+            pl.set_modifier(level, Modifier::None);
+        }
+    }
+    level.put_actor(id, p);
+}
+
+/// `jjP.hurt()`
+fn hurt(level: &mut Level) {
+    let Some(id) = level.players.first().copied() else { return };
+    let Some(mut p) = level.take_actor(id) else { return };
+    if let Some(pl) = p.as_any().downcast_mut::<Player>() {
+        pl.take_damage(level, 1, 0.0);
+    }
+    level.put_actor(id, p);
+}
+
+/// seg9:0002 `mapFree(x columns, y pixels)`: no mask in that pixel (`jjMaskedPixel()`)
+fn map_free(level: &Level, x: i32, y: i32) -> bool {
+    let (px, py) = (((x & 0x7FF) * 4) as f32, (y & 0x7FF) as f32);
+    let mut params = TileCollisionParams::default();
+    level.tile_map.is_box_empty(&Aabb { l: px, t: py, r: px, b: py }, &mut params)
+}
+
+/// `jj1WaterY()`: E180h as JJ2 has it (no water: below the map)
+fn water_y(level: &Level) -> i32 {
+    if level.water_level < 32767.0 { level.water_level as i32 } else { 0x7FFF }
+}
+
+impl Jj1Script {
+    /// `anims`: the result of loading set 0 of `tables.j2a` (the caller opens the file the way
+    /// `OpenScriptFile()` does)
+    pub fn new(tables: Tables, anims: Option<Vec<j2a::Anim>>) -> Self {
+        Jj1Script {
+            tables,
+            snd: Vec::new(),
+            anims: anims.map(Rc::new),
+            ready: false,
+            dead: false,
+            water: false,
+            water_base: 0,
+            water_target: 0,
+            water_start: 0,
+            water_line: 0x7FFF,
+            pickups: Vec::new(),
+            ripples: Vec::new(),
+            spring_hold: 0,
+            spring_dir: 0.0,
+            jump_base: 0.0,
+            jump_set: false,
+            shield2: false,
+            shield4: 0,
+            blink_snd: 0,
+            blink_prev: 0,
+            placed: false,
+            actors: Vec::new(),
+            bullets: [None; 16],
+            on: false,
+            ride: -1,
+            ride_dx: 0,
+            ride_dy: 0,
+            hit_guard: false,
+            left48: 0,
+            target48: 0,
+            x48: 0,
+            y48: 0,
+            dir48: 0,
+            ticks: 0,
+        }
+    }
+
+    fn anim(&self, n: i32, k: i32) -> Option<i32> {
+        self.tables.a.get(((n & 0x7F) * 64 + k) as usize).map(|&b| b as i32)
+    }
+    /// `JJ1_A[i]`
+    fn ab(&self, i: i32) -> Option<i32> {
+        self.tables.a.get(usize::try_from(i).ok()?).map(|&b| b as i32)
+    }
+    /// `JJ1_T[i]`
+    fn tb(&self, i: i32) -> Option<i32> {
+        self.tables.t.get(usize::try_from(i).ok()?).map(|&b| b as i32)
+    }
+    /// `wB(w, k)`: `JJ1_W[(w & 0xFF) * 0x14 + k]`
+    fn wb(&self, w: i32, k: i32) -> Option<i32> {
+        self.tables.w.get(((w & 0xFF) * 0x14 + k) as usize).map(|&b| b as i32)
+    }
+
+    fn random(level: &mut Level, n: i32) -> i32 {
+        if n <= 0 { 0 } else { (level.rng.next_u32() % n as u32) as i32 }
+    }
+
+    /// `jjAnimations[jj1First + n].frameCount`
+    fn anim_frame_count(&self, n: i32) -> i32 {
+        let a = self.anims.as_ref().and_then(|s| s.get(n as usize));
+        a.and_then(|a| a.graphics).map_or(0, |g| g.0)
+    }
+
+    /// `jjAnimFrames[jjAnimations[jj1First + n].firstFrame + f]`'s width and height
+    fn frame_size(&self, n: i32, f: i32) -> (i32, i32) {
+        let a = self.anims.as_ref().and_then(|s| s.get(n as usize));
+        match a {
+            Some(a) => match a.frames.get(f as usize) {
+                Some(fr) => (fr.width as i32, fr.height as i32),
+                // the animation's graphic: its cell
+                None => a.graphics.map_or((0, 0), |g| (g.1, g.2)),
+            },
+            None => (0, 0),
+        }
+    }
+
+    /// `jjAnimFrames[jjAnimations[jj1First + n].firstFrame + f]`'s hot spot
+    fn frame_hot(&self, n: i32, f: i32) -> (i32, i32) {
+        let a = self.anims.as_ref().and_then(|s| s.get(n as usize));
+        a.and_then(|a| a.frames.get(f as usize)).map_or((0, 0), |fr| (fr.hotspot.0 as i32, fr.hotspot.1 as i32))
+    }
+
+    /// `sprWidth(spr)`: a raw sprite's width in columns
+    fn spr_width(&self, spr: i32) -> i32 {
+        if spr < 0 || spr >= self.anim_frame_count(128) {
+            return 0;
+        }
+        (self.frame_size(128, spr).0 + 3) / 4
+    }
+
+    /// `sprHeight(spr)`
+    fn spr_height(&self, spr: i32) -> i32 {
+        if spr < 0 || spr >= self.anim_frame_count(128) {
+            return 0;
+        }
+        self.frame_size(128, spr).1
+    }
+
+    /// `spriteW(a)`: the sprite's width in columns
+    fn sprite_w(&self, a: &Actor) -> i32 {
+        self.frame_size(Self::facing_anim(a), a.g8(7)).0 / 4
+    }
+
+    /// `templateAt(x, y)`
+    fn template_at(&self, x: i32, y: i32) -> Option<i32> {
+        let key = x << 6 | y;
+        let c = &self.tables.cells;
+        let (mut lo, mut hi) = (0i32, (c.len() / 2) as i32 - 1);
+        while lo <= hi {
+            let mid = (lo + hi) / 2;
+            let k = *c.get((mid * 2) as usize)?;
+            if k == key {
+                return c.get((mid * 2 + 1) as usize).copied();
+            }
+            if k < key {
+                lo = mid + 1;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        Some(0)
+    }
+
+    /// `jj1Spawn(x, y, t)`
+    fn spawn(&self, level: &mut Level, x: i32, y: i32, t: i32) -> Option<Actor> {
+        let mut a = Actor::new();
+        for i in 0..0x20 {
+            a.r[i] = *self.tables.t.get(usize::try_from(t * 32).ok()? + i)?;
+        }
+        let rnd = Self::random(level, 0x1F);
+        a.s8(7, rnd);
+        a.s16(0x22, x << 3);
+        a.s16(0x24, y << 5);
+        a.s16(0x26, x << 3);
+        let base = s8v(self.anim(a.g8(5), 5)?);
+        a.s16(0x28, (y << 5) + 0x20 - base);
+        a.s8(0x20, x);
+        a.s8(0x21, y);
+        Some(a)
+    }
+
+    fn facing_anim(a: &Actor) -> i32 {
+        if s8v(a.g8(8)) < 0 { a.g8(5) } else { a.g8(6) }
+    }
+
+    /// `selectFrame(a)`
+    fn select_frame(&self, a: &mut Actor) -> Option<()> {
+        let fr = Self::facing_anim(a);
+        let mut n = self.anim(fr, 6)?;
+        if n == 0 {
+            n = 1;
+        }
+        a.s8(7, a.g8(7) % n);
+        a.f = self.anim(fr, 7 + a.g8(7))?;
+        a.h = s8v(self.anim(fr, 5)?);
+        Some(())
+    }
+
+    fn sine_mul(&self, v: i32, a: i32) -> Option<i32> {
+        Some((s16v(2 * v).wrapping_mul(*self.tables.sin.get((a & 0x3FF) as usize)?)) >> 16)
+    }
+    fn cos_mul(&self, v: i32, a: i32) -> Option<i32> {
+        self.sine_mul(v, a.wrapping_add(0xFF))
+    }
+
+    /// `jj1Tick()`
+    fn tick(&self) -> i32 {
+        self.ticks & 0xFFFF
+    }
+    /// `jj1Page()`
+    fn page(&self) -> i32 {
+        self.ticks & 1
+    }
+
+    fn template_speed(&self, a: &Actor) -> Option<i32> {
+        Some(s8v(self.tb(a.g8(0x14) * 32 + 8)?))
+    }
+
+    /// `pathB(p, o)`, `pathW(p, o)`
+    fn path_b(&self, p: i32, o: i32) -> i32 {
+        let i = (((p & 0xFF) << 9) as u32).wrapping_add((o & 0x1FF) as u32) as usize;
+        self.tables.p.get(i).map_or(0, |&b| b as i32)
+    }
+    fn path_w(&self, p: i32, o: i32) -> i32 {
+        self.path_b(p, o) | self.path_b(p, o + 1) << 8
+    }
+
+    // ---- the water line, pickups, ripples
+
+    /// `jj1WaterInit()`
+    fn water_init(&mut self, level: &mut Level) {
+        let (kind, mut l) = (self.tables.kind, self.tables.water);
+        if l > 0x7FF {
+            l = 0x8A6;
+        }
+        self.water_base = l;
+        self.water_target = l;
+        self.water_start = l;
+        self.water_line = l;
+        self.water = (3..=7).contains(&kind) || kind == 0x0B;
+        if self.water {
+            level.water_level = l as f32;
+        }
+    }
+
+    /// `jj1WaterStep()`
+    fn water_step(&mut self, level: &mut Level) -> Option<()> {
+        if !self.water {
+            return Some(());
+        }
+        let (t, mut w) = (self.water_target, self.water_base);
+        if t > w {
+            w += 1;
+            if t > w {
+                w += 1;
+            }
+        } else if t < w {
+            w -= 1;
+            if t < w {
+                w -= 1;
+            }
+        }
+        self.water_base = w;
+        self.water_line = w + 0x10 + self.sine_mul(0x0F, self.tick() * 8)?;
+        level.water_level = self.water_line as f32;
+        Some(())
+    }
+
+    /// `jj1Load()`: the set, and the stand-in presets when it loaded (see [`LevelScript::preset_override`])
+    fn load(&mut self) {
+        self.ready = self.anims.is_some() && self.anim_frame_count(0) > 0;
+        if self.ready {
+            self.actors = vec![None; super::object::OBJECT_MAX as usize];
+        }
+    }
+
+    /// `jj1PickupsInit()`
+    fn pickups_init(&mut self, level: &mut Level) -> Option<()> {
+        self.pickups.clear();
+        if !self.ready {
+            return Some(());
+        }
+        let cells = self.tables.wpick.clone();
+        let mut i = 0;
+        while i + 1 < cells.len() {
+            let a = self.spawn(level, cells[i] >> 6, cells[i] & 0x3F, cells[i + 1])?;
+            self.pickups.push(Some(a));
+            i += 2;
+        }
+        Some(())
+    }
+
+    /// `jj1RippleInit()`
+    fn ripple_init(&mut self, level: &mut Level) -> Option<()> {
+        self.ripples.clear();
+        let cells = self.tables.ripple.clone();
+        let mut i = 0;
+        while i + 1 < cells.len() {
+            let a = self.spawn(level, cells[i] >> 6, cells[i] & 0x3F, cells[i + 1])?;
+            self.ripples.push(a.gs16(0x26));
+            self.ripples.push(a.gs16(0x28) - 2);
+            self.ripples.push(if a.g8(4) == 42 { 0x28 } else { 0x38 });
+            i += 2;
+        }
+        Some(())
+    }
+
+    /// `jj1PickupsStep()`
+    fn pickups_step(&mut self, level: &mut Level) -> Option<()> {
+        for i in 0..self.pickups.len() {
+            let Some(mut a) = self.pickups[i].clone() else { continue };
+            a.s8(0x12, a.g8(0x12) + 1);
+            if a.g8(0x12) > a.g8(0x11) {
+                a.s8(0x12, 0);
+                a.s8(7, a.g8(7) + 1);
+            }
+            let r = self.select_frame(&mut a);
+            self.pickups[i] = Some(a.clone());
+            r?;
+            let n = Self::facing_anim(&a);
+            let len = self.anim(n, 6)?;
+            let (x, y) = (a.gs16(0x26), a.gs16(0x28));
+            let (mut w, mut h) = (8, 0x20);
+            if len > 0 {
+                let (fw, fh) = self.frame_size(n, a.g8(7) % len);
+                w = (fw + 3) / 4;
+                h = fh;
+            }
+            // Not JJ1: not used up, hidden while the water is at its height (see jj1PickupsStep())
+            if self.water_target == y {
+                continue;
+            }
+            let (px, py) = player_xy(level);
+            if self.water && self.water_base < 0x7FF && x < px + 8 && px < x + w && y < py + 0x20 && py < y + h {
+                self.water_target = y;
+                if !self.sound(level, a.g8(0x15), (x * 4) as f32, y as f32) {
+                    let water = level.water_level;
+                    let pos = crate::actors::Vec2 { x: (x * 4) as f32, y: y as f32 };
+                    level.sound.play(crate::sound::SoundSet::Content("Pickup/ammo.wav".into()), true, "", pos, false, 63.0 / 64.0, 1.0, water);
+                }
+                continue;
+            }
+        }
+        Some(())
+    }
+
+    // ---- enemy weapons
+
+    fn free_bullet(&self) -> i32 {
+        self.bullets.iter().position(|b| b.is_none()).map_or(-1, |i| i as i32)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn new_bullet(&mut self, s: i32, x: i32, y: i32, spr: i32, vx: i32, vy: i32, flags: i32) {
+        self.bullets[s as usize] = Some(Bullet { x, y, spr, vx: s8v(vx), vy: s8v(vy), flags: flags & 0xFF });
+    }
+
+    /// `jj1WeaponsReset()` (the effects and debris are drawing only)
+    fn weapons_reset(&mut self) {
+        self.bullets = [None; 16];
+    }
+
+    /// `jj1Fire(x, y, dir, w)`
+    fn fire(&mut self, level: &mut Level, x: i32, y: i32, dir: i32, w: i32) -> Option<()> {
+        let mode = self.wb(w, 0x12)?;
+        let mut face = if mode != 0 || dir == 0 { 0 } else { 0x80 };
+        let id = w & 0xFF;
+        if mode == 2 || mode == 3 {
+            let s = self.free_bullet();
+            if s < 0 {
+                return Some(());
+            }
+            let r = Self::random(level, 4);
+            let spr = self.wb(w, if r == 3 { 0 } else { r + 1 })?;
+            let sp = s8v(self.wb(w, 8)?);
+            let vy = -1 - Self::random(level, sp.abs());
+            let xs = x - (self.spr_width(spr) >> 1);
+            self.new_bullet(s, xs, y, spr, if mode == 3 { 0 } else { dir }, vy, id + 0x40);
+            return Some(());
+        }
+        let drift = mode == 4;
+        if drift {
+            face = 0x80;
+        }
+        let dm = dir & 0xFFFF & face;
+        for k in 0..4 {
+            let spr = self.wb(w, k)?;
+            if spr == 0 {
+                continue;
+            }
+            let vx = self.wb(w, 4 + k)?;
+            if vx != 0 && (s8v(vx) & 0xFFFF & face) != dm {
+                continue;
+            }
+            if self.wb(w, 0x0C + k)? == 4 {
+                self.spawn_actor(level, spr, x, y, dm, 0, 0, None, false)?;
+                continue;
+            }
+            let s = self.free_bullet();
+            if s < 0 {
+                continue;
+            }
+            let (by, vy, fl) = (y - (self.spr_height(spr) >> 1), self.wb(w, 8 + k)?, id + self.wb(w, 0x0C + k)?);
+            self.new_bullet(s, x, by, spr, vx, vy, fl);
+            let sw = self.spr_width(spr);
+            let b = self.bullets[s as usize].as_mut().unwrap();
+            if b.vx < 0 {
+                b.x -= sw;
+            }
+            if drift {
+                let xs = player_speed(level).0 as i32 / 4;
+                let b = self.bullets[s as usize].as_mut().unwrap();
+                b.vx = s8v(b.vx + xs);
+            }
+        }
+        let s = self.wb(w, 0x13)?;
+        self.sound(level, s, (x * 4) as f32, y as f32);
+        Some(())
+    }
+
+    /// `fireFrom(a, fr)`
+    fn fire_from(&mut self, level: &mut Level, a: &Actor, fr: i32) -> Option<()> {
+        let x = s8v(self.anim(fr, 0)?) + a.gs16(0x26);
+        let y = s8v(self.anim(fr, 1)?) + a.gs16(0x28);
+        self.fire(level, x, y, s8v(a.g8(8)), a.g8(0x0C))
+    }
+
+    /// `shootAnim(a)`
+    fn shoot_anim(&mut self, level: &mut Level, a: &mut Actor) -> Option<bool> {
+        if a.g8(0x0D) == 0 || a.g8(4) == 8 {
+            return Some(false);
+        }
+        a.s8(0x0E, a.g8(0x0E) + 1);
+        let lim = self.tb(a.g8(0x14) * 32 + 1)?;
+        if a.g8(0x0E) < a.g8(0x0D) || (lim != 0 && a.g8(1) == 0) {
+            return Some(false);
+        }
+        a.s8(1, a.g8(1) - 1);
+        if a.g8(0x0E) == a.g8(0x0D) {
+            a.s8(7, 0);
+        }
+        let left = s8v(a.g8(8)) < 0;
+        let (cur, shoot) = if left { (5, 0x1E) } else { (6, 0x1F) };
+        if a.g8(cur) == a.g8(shoot) {
+            let fr = a.g8(cur);
+            self.fire_from(level, a, fr)?;
+            a.s8(0x0E, 0);
+            return Some(false);
+        }
+        if a.g8(4) == 0x15 || a.g8(4) == 0x1C {
+            return Some(false);
+        }
+        a.s8(0x12, a.g8(0x12) + 1);
+        if a.g8(0x12) > a.g8(0x11) {
+            a.s8(7, a.g8(7) + 1);
+            a.s8(0x12, 0);
+        }
+        let sf = a.g8(shoot);
+        let n = self.anim(sf, 6)?;
+        if n <= a.g8(7) {
+            a.s8(7, 0);
+            a.s8(0x0E, 0);
+            return Some(false);
+        }
+        let l = if n - 2 < 0 { 0 } else { n - 2 };
+        if a.g8(7) == l {
+            self.fire_from(level, a, sf)?;
+            a.s8(7, a.g8(7) + 1);
+        }
+        a.shooting = sf;
+        Some(true)
+    }
+
+    /// `jj1Aim(x, y, dir, w, busy)`
+    fn aim(&mut self, level: &mut Level, x: i32, y: i32, mut dir: i32, w: i32, busy: i32) -> Option<i32> {
+        let (px, py) = player_xy(level);
+        if y > py {
+            let d = x - px;
+            if d < -0x28 {
+                dir = 1;
+            } else if d > 0x28 {
+                dir = -1;
+            }
+            return Some(dir);
+        }
+        let a = py - y;
+        let b1b = if self.wb(w, 0x12)? != 0 || dir == 0 { 0 } else { 0x80 };
+        let dm = dir & 0xFFFF & b1b;
+        let mut miss = [0i32; 2];
+        for k in 0..2 {
+            let (vx, vy) = (s8v(self.wb(w, 4 + k)?), s8v(self.wb(w, 8 + k)?));
+            if vy == 0 {
+                return Some(dir);
+            }
+            let r = s16v(s16v(a.wrapping_mul(vx)) / vy);
+            miss[k as usize] = r;
+            if busy == 0 && self.wb(w, k)? != 0 && (vx & 0xFFFF & b1b) == dm {
+                let s = self.free_bullet();
+                let hx = x + r;
+                if s >= 0 && hx > px && hx < px + 10 {
+                    let (spr, fl) = (self.wb(w, k)?, self.wb(w, 0x0C + k)? + w);
+                    self.new_bullet(s, x, y, spr, vx, vy, fl);
+                }
+            }
+        }
+        let m0 = s16v(x + miss[0] - (px + 4)) / 2;
+        let m1 = s16v(x + miss[1] - (px + 4)) / 2;
+        let r = if m0.abs() > m1.abs() { -m1 } else { -m0 };
+        Some(r.clamp(-1, 1))
+    }
+
+    /// `hitsPlayer(spr, x, y)`
+    fn hits_player(&self, level: &mut Level, spr: i32, x: i32, y: i32) -> bool {
+        let (px, py) = player_xy(level);
+        x < px + 8 && px < x + self.spr_width(spr) && y < py + 0x20 && py < y + self.spr_height(spr)
+    }
+
+    /// `jj1BulletsStep()`
+    fn bullets_step(&mut self, level: &mut Level) -> Option<()> {
+        let (cx, cy) = camera(level);
+        let (cam_x, cam_y) = (cx as i32 / 4, cy as i32);
+        let (vw, vh) = (level.view_size.0 / 4, level.view_size.1);
+        for i in 0..16 {
+            let Some(b) = self.bullets[i] else { continue };
+            let (w, h) = (self.spr_width(b.spr), self.spr_height(b.spr));
+            if (b.flags & 0xC0) > 0x40 {
+                let an = self.wb(b.flags & 0x1F, 0x10)?;
+                let boom = self.anim(an, 7)?;
+                if boom != 0 && self.hits_player(level, boom, b.x, b.y) {
+                    self.jj1_hurt(level);
+                }
+                let s = self.wb(b.flags & 0x1F, 0x11)?;
+                self.sound(level, s, (b.x * 4) as f32, b.y as f32);
+            }
+            if b.y < 0 || b.y + 0x3C < cam_y || cam_y + vh + 0x3C < b.y || b.x + 0x14 < cam_x || b.x > cam_x + vw + 0x13 {
+                self.bullets[i] = None;
+                continue;
+            }
+            if self.hits_player(level, b.spr, b.x, b.y) {
+                self.jj1_hurt(level);
+                self.wb(b.flags & 0x1F, 0x10)?;
+                let s = self.wb(b.flags & 0x1F, 0x11)?;
+                self.sound(level, s, (b.x * 4) as f32, b.y as f32);
+                self.bullets[i] = None;
+                continue;
+            }
+            let ex = if b.vx > 0 { w + b.x } else { b.x };
+            let ey = if b.vy > 0 { h + b.y } else { b.y };
+            if !map_free(level, ex, ey) {
+                self.wb(b.flags & 0x1F, 0x10)?;
+                let s = self.wb(b.flags & 0x1F, 0x11)?;
+                self.sound(level, s, (ex * 4) as f32, ey as f32);
+                self.bullets[i] = None;
+                continue;
+            }
+            let page = self.page();
+            let b = self.bullets[i].as_mut().unwrap();
+            b.x += b.vx;
+            b.y += b.vy;
+            if page != 0 && (b.flags & 0x40) != 0 {
+                b.vy = s8v(b.vy + 1);
+            }
+        }
+        Some(())
+    }
+
+    // ---- actors made by the script
+
+    /// `jj1SpawnActor(t, x, y, b8, b16, b17, parent, dir)`
+    #[allow(clippy::too_many_arguments)]
+    fn spawn_actor(&mut self, level: &mut Level, t: i32, x: i32, y: i32, b8: i32, b16: i32, b17: i32, parent: Option<ARef>, dir: bool) -> Option<()> {
+        if t <= 0 || t >= 0x7A || !self.ready {
+            return Some(());
+        }
+        let mut a = Actor::new();
+        for i in 0..0x20 {
+            a.r[i] = *self.tables.t.get((t * 32) as usize + i)?;
+        }
+        a.s8(0x14, t);
+        a.s8(7, 0);
+        if dir {
+            a.s8(0x16, b16);
+            a.s8(0x17, b17);
+            a.s8(8, 0);
+        } else {
+            a.s8(8, b8);
+        }
+        a.s16(0x22, x);
+        a.s16(0x24, y);
+        a.s16(0x26, x);
+        a.s16(0x28, y + 0x20 - s8v(self.anim(a.g8(5), 5)?));
+        a.s8(0x20, x >> 3);
+        a.s8(0x21, y >> 5);
+        a.parent = parent;
+        a.spawned = true;
+        let id = level.add_script_controlled_object(JjObj::from_preset(0x75, None), (x * 4) as f32, y as f32, Behavior::Jj1, self.anims.clone().map(super::anims::Source::Set));
+        if id <= 0 {
+            return Some(());
+        }
+        a.id = id;
+        *self.actors.get_mut(id as usize)? = Some(Rc::new(RefCell::new(a)));
+        Some(())
+    }
+
+    // ---- behaviours (seg8 jump table at 488Ah)
+
+    fn b_face_player(&self, level: &mut Level, a: &mut Actor) {
+        let (x, px) = (a.gs16(0x26), player_xy(level).0);
+        a.s8(8, if x < px { 1 } else if x > px { 0xFF } else { 0 });
+    }
+
+    fn b_sink(a: &mut Actor) {
+        if a.g8(0x10) > a.g8(0x0F) {
+            a.s16(0x28, a.g16(0x28) + 1);
+            a.s8(0x10, 0);
+        }
+    }
+
+    fn b_patrol(&self, level: &mut Level, a: &mut Actor) {
+        if a.g8(0x10) <= a.g8(0x0F) {
+            return;
+        }
+        a.s8(0x10, 0);
+        let y = a.gs16(0x28) + 2;
+        if a.g8(8) == 0xFF {
+            let x = a.gs16(0x26) - 1;
+            if map_free(level, x, y + (a.h >> 1)) && !map_free(level, x, y + a.h) && a.gs16(0x26) > 1 {
+                a.s16(0x26, a.g16(0x26) - 1);
+            } else {
+                a.s8(8, 1);
+            }
+        } else {
+            let x = self.sprite_w(a) + a.gs16(0x26);
+            if map_free(level, x, y + (a.h >> 1)) && !map_free(level, x, y + a.h) && a.gs16(0x26) < 0xFA6 {
+                a.s16(0x26, a.g16(0x26) + 1);
+            } else {
+                a.s8(8, 0xFF);
+            }
+        }
+    }
+
+    fn b_chase(&self, level: &mut Level, a: &mut Actor, sneaky: bool) {
+        if a.g8(0x10) <= a.g8(0x0F) {
+            return;
+        }
+        a.s8(0x10, 0);
+        let (px, x) = (player_xy(level).0, a.gs16(0x26));
+        let ymid = (a.h >> 1) + a.gs16(0x28);
+        let yfeet = a.gs16(0x28) + a.h + 2;
+        let facing = player_faces_right(level);
+        if px + 10 < x && !(sneaky && facing) {
+            if map_free(level, x - 1, ymid) && !map_free(level, x - 1, yfeet) && x > 1 {
+                a.s16(0x26, x - 1);
+                a.s8(8, 0xFF);
+            }
+        } else if x + 10 < px && (!sneaky || facing) {
+            let w = self.sprite_w(a);
+            if map_free(level, w + x, ymid) && !map_free(level, w + x, yfeet) && x < 0xFA6 {
+                a.s16(0x26, x + 1);
+                a.s8(8, 1);
+            }
+        }
+    }
+
+    fn b_walker(&self, level: &mut Level, a: &mut Actor, turn: bool) {
+        let w = self.sprite_w(a);
+        if a.g8(0x16) > 0 {
+            if a.g8(0x16) == 1 {
+                a.s16(0x26, a.g16(0x26) + s8v(a.g8(8)));
+            }
+            let mut v = a.g8(0x16) + self.page();
+            if v > 3 {
+                v = 3;
+            }
+            a.s8(0x16, v);
+            a.s16(0x28, a.g16(0x28) + v);
+            if !map_free(level, (w >> 1) + a.gs16(0x26), a.gs16(0x28) + 2 + a.h) {
+                a.s8(0x16, 0);
+            }
+        }
+        if a.g8(0x10) <= a.g8(0x0F) {
+            return;
+        }
+        a.s8(0x10, 0);
+        let left = a.g8(8) == 0xFF;
+        if map_free(level, (w >> 1) + a.gs16(0x26), a.gs16(0x28) + 2 + a.h) {
+            if a.g8(0x16) == 0 {
+                a.s8(0x16, 1);
+            }
+            return;
+        }
+        if turn {
+            let (px, x) = (player_xy(level).0, a.gs16(0x26));
+            if left && px - 0x1E > x {
+                a.s8(8, 1);
+            } else if !left && px + 0x1E < x {
+                a.s8(8, 0xFF);
+            }
+        }
+        a.s8(0x16, 0);
+        let y = (a.h >> 1) + a.gs16(0x28);
+        if left {
+            if map_free(level, a.gs16(0x26), y) && a.gs16(0x26) > 1 {
+                a.s16(0x26, a.g16(0x26) - 1);
+            } else {
+                a.s8(8, 1);
+            }
+        } else if map_free(level, w + a.gs16(0x26), y) && a.gs16(0x26) < 0xFA6 {
+            a.s16(0x26, a.g16(0x26) + 1);
+        } else {
+            a.s8(8, 0xFF);
+        }
+    }
+
+    fn b_counter(a: &mut Actor) {
+        if a.g8(0x10) > a.g8(0x0F) {
+            a.s8(0x10, 0);
+        }
+    }
+
+    fn b_switch_frame(a: &mut Actor) {
+        let v = if a.g8(0x17) == 1 { a.g8(0x16) } else { a.g8(6) };
+        a.s8(5, v);
+    }
+
+    /// `pathStep(a, pf, under)`
+    fn path_step(&self, level: &mut Level, a: &mut Actor, pf: usize, under: bool) {
+        let p = a.g8(pf);
+        let len = self.path_w(p, 0);
+        let k = a.g8(0x1B);
+        if !(a.g8(0x10) > a.g8(0x0F) || k < 2 || k > len) {
+            return;
+        }
+        a.s8(0x10, 0);
+        let x0 = a.gs16(0x26);
+        if k >= len || k < 2 {
+            a.s8(0x1B, 2);
+        } else {
+            a.s8(0x1B, k + 1);
+        }
+        let e = self.path_w(p, a.g8(0x1B) << 1);
+        let x = s16v(a.g16(0x22) + s8v(e >> 8));
+        a.s16(0x26, x);
+        let y = s16v(a.g16(0x24) + s8v(e));
+        a.s16(0x28, y);
+        if under && y < water_y(level) {
+            a.s16(0x28, water_y(level));
+        }
+        if x > x0 {
+            a.s8(8, 1);
+        } else if x < x0 {
+            a.s8(8, 0xFF);
+        }
+    }
+
+    fn b_walk(&self, level: &mut Level, a: &mut Actor) {
+        if a.g8(0x10) <= a.g8(0x0F) {
+            return;
+        }
+        a.s8(0x10, 0);
+        let y = (a.h >> 1) + a.gs16(0x28);
+        if a.g8(8) == 0xFF {
+            if map_free(level, a.gs16(0x26) - 1, y) {
+                if a.gs16(0x26) > 1 {
+                    a.s16(0x26, a.g16(0x26) - 1);
+                }
+            } else {
+                a.s8(8, 1);
+            }
+        } else {
+            let w = self.sprite_w(a);
+            if map_free(level, w + a.gs16(0x26) + 1, y) {
+                if s16v(w + a.g16(0x26)) < 0x7AF {
+                    a.s16(0x26, a.g16(0x26) + 1);
+                }
+            } else {
+                a.s8(8, 0xFF);
+            }
+        }
+    }
+
+    fn b_fly_off(&self, level: &mut Level, a: &mut Actor) {
+        if a.g8(0x10) <= a.g8(0x0F) {
+            return;
+        }
+        let x = s16v(a.g16(0x26) + s8v(a.g8(8)));
+        a.s16(0x26, x);
+        // jj1CameraX(), jj1Margin() (jjSubscreenWidth is the view's width)
+        let c = camera(level).0 as i32 / 4;
+        let mg = ((level.view_size.0 - 320) / 4).max(0);
+        if x > c + 0x9F + mg || s16v(x + 0x50) < c - mg {
+            a.gone = true;
+        }
+        a.s8(0x10, 0);
+    }
+
+    fn b_sneaker(&self, level: &mut Level, a: &mut Actor) {
+        if a.g8(0x10) <= a.g8(0x0F) {
+            return;
+        }
+        a.s8(0x10, 0);
+        let (px, py) = player_xy(level);
+        let x = a.gs16(0x26);
+        let facing = player_faces_right(level);
+        let (dx, dir) = if px - 0x0B > x && facing {
+            (1, 1)
+        } else if px + 0x0A < x && !facing {
+            (-1, 0xFF)
+        } else {
+            return;
+        };
+        a.s16(0x26, x + dx);
+        a.s8(8, dir);
+        let y = a.gs16(0x28);
+        if py - 0x20 > y {
+            a.s16(0x28, y + 1);
+        } else if py + 0x20 < y {
+            a.s16(0x28, y - 1);
+        }
+    }
+
+    fn b_jumper(&self, a: &mut Actor) -> Option<()> {
+        if a.g8(0x10) > a.g8(0x0F) {
+            a.s8(0x10, 0);
+            if a.g8(0x1A) == 1 {
+                a.s8(0x1A, 0);
+                a.s8(8, -a.g8(0x16));
+                a.s8(0x19, 0);
+            }
+        }
+        a.s8(0x19, a.g8(0x19) + 1);
+        if (a.g8(0x19) & 3) == 0 {
+            a.s8(8, a.g8(8) + 1);
+        }
+        if s8v(a.g8(8)) > 5 {
+            a.s8(8, 5);
+        }
+        let y = s16v(a.g16(0x28) + s8v(a.g8(8)));
+        a.s16(0x28, y);
+        let home = a.g16(0x24);
+        if y >= home {
+            a.s16(0x28, home);
+            let r = a.g8(0x17);
+            if r > 0 {
+                a.s8(0x17, r - 1);
+            } else {
+                a.s8(0x17, self.tb(a.g8(0x14) * 32 + 0x17)?);
+                a.s8(0x1A, 1);
+            }
+        }
+        Some(())
+    }
+
+    fn b_fall(&self, level: &mut Level, a: &mut Actor) {
+        let mx = (self.sprite_w(a) >> 1) + a.gs16(0x26);
+        let free = map_free(level, mx, a.gs16(0x28) + 2 + a.h);
+        a.s8(0x16, free as i32);
+        if free {
+            let mut v = 1 + self.page();
+            if v > 3 {
+                v = 3;
+            }
+            a.s8(0x16, v);
+            let y = s16v(a.g16(0x28) + v);
+            a.s16(0x28, y);
+            if !map_free(level, (self.sprite_w(a) >> 1) + a.gs16(0x26), y + 2 + a.h) {
+                a.s8(0x16, 0);
+            }
+        } else {
+            let (x, px) = (a.gs16(0x26), player_xy(level).0);
+            a.s8(8, if x < px { 1 } else if x > px { 0xFF } else { 0 });
+        }
+    }
+
+    fn b_climb(&self, level: &mut Level, a: &mut Actor) {
+        if a.g8(0x10) <= a.g8(0x0F) {
+            return;
+        }
+        a.s8(0x10, 0);
+        let x = a.gs16(0x26) + 4;
+        if a.g8(8) == 0xFF {
+            if map_free(level, x, a.gs16(0x28) - 1) && a.gs16(0x28) > 1 {
+                a.s16(0x28, a.g16(0x28) - 1);
+            } else {
+                a.s8(8, 1);
+            }
+        } else if map_free(level, x, a.gs16(0x28) + a.h + 1) && s16v(a.g16(0x28) + a.h) < 0x7FF {
+            a.s16(0x28, a.g16(0x28) + 1);
+        } else {
+            a.s8(8, 0xFF);
+        }
+    }
+
+    fn b_vchaser(&self, level: &mut Level, a: &mut Actor) {
+        if a.g8(0x10) > a.g8(0x0F) {
+            a.s8(0x10, 0);
+            let (y, py, x3) = (a.gs16(0x28), player_xy(level).1, a.gs16(0x26) + 3);
+            if y > py {
+                if map_free(level, x3, y - 1) && a.gs16(0x28) > 1 {
+                    a.s16(0x28, a.g16(0x28) - 1);
+                }
+            } else if y < py && map_free(level, x3, y + a.h + 1) && s16v(a.g16(0x28) + a.h) < 0x7FF {
+                a.s16(0x28, a.g16(0x28) + 1);
+            }
+        }
+        let v = if a.gs16(0x26) > player_xy(level).0 { 0xFF } else { 1 };
+        a.s8(8, v);
+    }
+
+    fn b_floater(&self, level: &mut Level, a: &mut Actor) {
+        let (x, px) = (a.gs16(0x26), player_xy(level).0);
+        a.s8(8, if x < px { 1 } else if x > px { 0xFF } else { 0 });
+        let y0 = a.gs16(0x28);
+        let (wl, cy) = (water_y(level), camera(level).1 as i32);
+        if wl > cy && cy + 0xA7 > wl {
+            let mut y = wl - a.h;
+            if y > y0 {
+                y = y0 + 1;
+            } else if y < y0 {
+                y = y0 - 1;
+            }
+            a.s16(0x28, y);
+            if !map_free(level, a.gs16(0x26), y + a.h) {
+                a.s16(0x28, y0);
+            }
+        } else {
+            a.s16(0x28, a.g16(0x24) + 0x20 - a.h);
+        }
+    }
+
+    fn b_chain(&self, a: &mut Actor) {
+        let p = a.g8(0x16);
+        if a.g8(0x10) > a.g8(0x0F) {
+            a.s8(0x10, 0);
+            a.s8(0x1B, a.g8(0x1B) + 1);
+            if a.g8(0x1B) >= self.path_w(p, 0) {
+                a.s8(0x1B, 2);
+            }
+        }
+        // (the tail and body parts are drawing only)
+        let (bx, by) = (a.gs16(0x22), a.gs16(0x24));
+        let w = self.path_w(p, a.g8(0x1B) * 2);
+        let ox = a.gs16(0x26);
+        a.s16(0x26, s8v(w >> 8) + bx);
+        a.s16(0x28, s8v(w) + by);
+        if a.gs16(0x26) > ox {
+            a.s8(8, 1);
+        } else if a.gs16(0x26) < ox {
+            a.s8(8, 0xFF);
+        }
+    }
+
+    /// `platformAt(a, dx, ox, y)`
+    fn platform_at(a: &mut Actor, mut dx: i32, ox: i32, y: i32) {
+        if dx < 0 {
+            a.s8(7, 3 - ((-dx) & 3));
+            dx -= 4;
+        } else {
+            a.s8(7, dx & 3);
+        }
+        a.dphase = a.g8(7) - a.g8(0x1C);
+        a.s8(0x1C, a.g8(7));
+        let old = a.gs16(0x26);
+        a.s16(0x26, ox + dx / 4);
+        a.s16(0x28, y);
+        a.s8(8, if a.gs16(0x26) > old { 1 } else { 0xFF });
+        a.listed = true;
+    }
+
+    fn b_spin_chain(&self, a: &mut Actor, swing: bool) -> Option<()> {
+        let mut ang = (self.template_speed(a)? + 1) * self.tick() + a.g8(0x1A) * 4;
+        if swing {
+            ang = self.sine_mul(0x100, ang)?;
+        }
+        let (ox, oy, mut r) = (a.gs16(0x22), a.gs16(0x24), a.g8(0x19));
+        for _ in 1..=a.g8(0x18) {
+            // (the links are drawing only)
+            self.sine_mul(r, ang)?;
+            self.cos_mul(r, ang)?;
+            r += a.g8(0x19);
+        }
+        let (dx, dy) = (self.sine_mul(r, ang)?, self.cos_mul(r, ang)?);
+        Self::platform_at(a, dx, ox, oy + dy);
+        Some(())
+    }
+
+    fn b_orbit(&self, a: &mut Actor) -> Option<()> {
+        let t = if self.template_speed(a)? < 0 { -self.tick() } else { self.tick() };
+        let dx = self.sine_mul(a.g8(0x16), a.g8(0x18) * t + a.g8(0x1A) * 4)?;
+        let dy = self.cos_mul(a.g8(0x17), a.g8(0x19) * t + a.g8(0x1B) * 4)?;
+        let (ox, oy) = (a.gs16(0x22), a.gs16(0x24));
+        Self::platform_at(a, dx, ox, oy + dy);
+        Some(())
+    }
+
+    fn b_pendulum(&self, a: &mut Actor) -> Option<()> {
+        let sw = self.sine_mul(0x100, (self.template_speed(a)? + 1) * self.tick() + a.g8(0x1A) * 4)?;
+        let dx = self.sine_mul(a.g8(0x16), sw)?;
+        let dy = self.cos_mul(a.g8(0x17), sw)?;
+        let (ox, oy) = (a.gs16(0x22), a.gs16(0x24));
+        Self::platform_at(a, dx, ox, oy + dy);
+        Some(())
+    }
+
+    /// `bridgeSetup(a)`
+    fn bridge_setup(&self, a: &mut Actor) -> Option<()> {
+        let spr = self.anim(a.g8(5), 7)?;
+        let h = if spr < self.anim_frame_count(128) { self.frame_size(128, spr).1 } else { 8 };
+        let mut n = a.g8(0x16) - 1;
+        if !(0..=0x1F).contains(&n) {
+            n = 0x1F;
+        }
+        a.br.clear();
+        a.br.extend_from_slice(&[spr, a.g8(0x18), h, a.gs16(0x26), a.gs16(0x28), 0, n]);
+        let step = if n > 0 { 0x200 / n } else { 0 };
+        let mut ang = 0;
+        for _ in 0..=n {
+            a.br.push(a.gs16(0x28));
+            let v = a.gs16(0x28) + self.sine_mul(a.g8(0x17), ang)?;
+            a.br.push(v);
+            ang += step;
+        }
+        a.hidden = true;
+        Some(())
+    }
+
+    fn b_bridge(&self, level: &mut Level, a: &mut Actor) -> Option<()> {
+        if a.br.is_empty() {
+            self.bridge_setup(a)?;
+        }
+        let (sp, depth, x0, base, n) = (a.br[1], a.br[2], a.br[3], a.br[4], a.br[6]);
+        let (px, py) = player_xy(level);
+        let mut found = false;
+        let mut x = x0;
+        for k in 1..=n {
+            let mut y = a.br[(7 + 2 * k) as usize];
+            let feet = py + 0x1F;
+            if px <= x && px + 8 > x && feet > y && feet <= depth + y && player_speed(level).1 >= 0.0 {
+                a.br[5] = k;
+                found = true;
+                y += 1;
+                if y > a.br[(8 + 2 * k) as usize] {
+                    y = a.br[(8 + 2 * k) as usize];
+                }
+                a.br[(7 + 2 * k) as usize] = y;
+                set_player_pos(level, None, Some((y - 0x1E + JJ1_DY) as f32));
+                if let Some(p) = jjp(level) {
+                    p.base.speed.y = 0.0;
+                }
+                break;
+            }
+            x += sp;
+        }
+        if self.page() != 0 && !found {
+            let q = (7 + 2 * a.br[5]) as usize;
+            if a.br[q] > base {
+                a.br[q] -= 1;
+            } else {
+                a.br[5] = 0;
+            }
+        }
+        let sag = a.br[5];
+        if sag > 0 {
+            let d = a.br[(7 + 2 * sag) as usize] - base;
+            let mut step = 0x100 / sag;
+            let mut ang = 0;
+            for k in 0..sag {
+                a.br[(7 + 2 * k) as usize] = base + self.sine_mul(d, ang)?;
+                ang += step;
+            }
+            let span = n - sag + 1;
+            step = 0x100 / span;
+            for k in sag + 1..=n {
+                a.br[(7 + 2 * k) as usize] = base - self.sine_mul(d, (k - n) * step)?;
+            }
+        }
+        Some(())
+    }
+
+    fn b_falling_block(&self, level: &mut Level, a: &mut Actor) {
+        let riding = a.g8(0x0A) == 6 && self.on && self.ride == a.id;
+        let (px, x) = (player_xy(level).0, a.gs16(0x26));
+        let under = px - 4 < x && px + 8 > x;
+        if riding || under {
+            let (t, d) = (a.g8(0x17), a.g8(0x16));
+            if t < d {
+                a.s8(0x17, t + 1);
+            } else {
+                if self.page() != 0 {
+                    let v = (a.g8(0x18) + 1) & 0xFF;
+                    a.s8(0x18, if v > 6 { 6 } else { v });
+                }
+                a.s16(0x28, a.gs16(0x28) + a.g8(0x18));
+            }
+        } else {
+            a.s8(0x17, 0);
+        }
+    }
+
+    fn b_swimmer(&self, level: &mut Level, a: &mut Actor) {
+        if a.gs16(0x28) + a.h - 3 > self.water_line {
+            a.hidden = false;
+            self.b_patrol(level, a);
+        } else {
+            a.hidden = true;
+        }
+    }
+
+    fn b_lurker(&self, level: &mut Level, a: &mut Actor) -> Option<()> {
+        if a.gs16(0x28) + a.h < self.water_line {
+            a.s8(0x0E, 0);
+            a.hidden = true;
+            return Some(());
+        }
+        a.hidden = false;
+        let (x, px) = (a.gs16(0x26), player_xy(level).0);
+        a.s8(8, if x < px { 1 } else if x > px { 0xFF } else { 0 });
+        a.s8(0x1B, a.g8(0x1B) + 1);
+        let wait = self.tb(a.g8(0x14) * 32 + 0x0D)?;
+        if wait < a.g8(0x1B) {
+            a.s8(0x0E, if self.page() != 0 { a.g8(0x0D) + 2 } else { 0 });
+            if a.g8(0x1B) > a.g8(0x16) + wait {
+                a.s8(0x1B, 0);
+            }
+        } else {
+            a.s8(0x0E, 0);
+        }
+        Some(())
+    }
+
+    /// `bSteer(a)` (behaviour 8)
+    fn b_steer(&mut self, level: &mut Level, a: &mut Actor) -> Option<()> {
+        let t = (a.g8(0x0E) + 1) & 0xFF;
+        a.s8(0x0E, if t > a.g8(0x0D) { 0 } else { t });
+        let dir = s8v(a.g8(8));
+        let fr = if dir < 0 { a.g8(5) } else { a.g8(6) };
+        let (x, y) = (s8v(self.anim(fr, 0)?) + a.gs16(0x26), s8v(self.anim(fr, 1)?) + a.gs16(0x28));
+        let d = self.aim(level, x, y, dir, a.g8(0x0C), a.g8(0x0E))?;
+        a.s8(8, d);
+        if a.g8(0x10) > a.g8(0x0F) {
+            a.s8(0x10, 0);
+            a.s16(0x26, a.g16(0x26) + s8v(a.g8(8)));
+        }
+        Some(())
+    }
+
+    // ---- bosses (class 8) and what they make
+
+    /// `bossDies(a, obj)`
+    fn boss_dies(a: &mut Actor, obj: &mut JjObj) {
+        if a.dying {
+            return;
+        }
+        a.dying = true;
+        if a.die_timer <= 0 {
+            a.die_timer = 0x7E;
+        }
+        obj.player_handling = handling::PARTICLE;
+        obj.bullet_handling = handling::IGNORE_BULLET;
+        obj.is_target = false;
+    }
+
+    /// `bossDying(a, obj)`
+    fn boss_dying(&self, level: &mut Level, a: &mut Actor, obj: &mut JjObj) -> Option<()> {
+        self.select_frame(a)?;
+        if self.page() != 0 && a.die_timer > 0 {
+            a.die_timer -= 1;
+            if a.die_timer == 0 {
+                self.sound(level, a.g8(0x15), obj.x_pos, obj.y_pos);
+                // jjNxt(): the level ends (warp and fast default to false)
+                level.begin_level_change(None, crate::level::exit_type::NORMAL, "");
+            }
+        }
+        let w = self.sprite_w(a);
+        if map_free(level, (w >> 1) + a.gs16(0x26), a.gs16(0x28) + a.h) {
+            a.s16(0x28, a.g16(0x28) + self.page());
+        }
+        obj.x_pos = (a.gs16(0x26) * 4) as f32;
+        obj.y_pos = a.gs16(0x28) as f32;
+        if ((self.tick() >> 2) & 1) == 0 {
+            return Some(());
+        }
+        // jj1Shake(random(8) - 4), jj1Effect(..., random(w + 1), random(sh)): only the random numbers count
+        Self::random(level, 8);
+        let sh = if a.h < 8 { 8 } else { a.h };
+        Self::random(level, w + 1);
+        Self::random(level, sh);
+        Some(())
+    }
+
+    fn b_blink_walker(&self, level: &mut Level, a: &mut Actor) -> Option<()> {
+        if a.g8(0x0E) == 0 {
+            let t = a.g8(0x14) * 32;
+            let four = a.g8(0x0C) == 4;
+            a.s8(0x0C, if four { 9 } else { 4 });
+            let k = if four { 0x1E } else { 0x18 };
+            a.s8(0x1E, self.tb(t + k)?);
+            a.s8(0x1F, self.tb(t + k + 1)?);
+        }
+        if a.g8(0x10) <= a.g8(0x0F) {
+            return Some(());
+        }
+        a.s8(0x10, 0);
+        let y = a.gs16(0x28) + 2 + (a.h >> 1);
+        if a.g8(8) == 0xFF {
+            if map_free(level, a.gs16(0x26) - 1, y) && a.gs16(0x26) > 1 {
+                a.s16(0x26, a.g16(0x26) - 1);
+            } else {
+                a.s8(8, 1);
+            }
+        } else if map_free(level, self.sprite_w(a) + a.gs16(0x26), y) {
+            a.s16(0x26, a.g16(0x26) + 1);
+        } else {
+            a.s8(8, 0xFF);
+        }
+        Some(())
+    }
+
+    fn b_roller(&self, level: &mut Level, a: &mut Actor) -> Option<()> {
+        let y = a.gs16(0x28);
+        if s8v(a.g8(8)) < 0 {
+            let fo = s8v(self.anim(a.g8(5), 0x1A + a.f)?);
+            if map_free(level, a.gs16(0x26) - fo - 1, y) {
+                a.s16(0x26, a.g16(0x26) - 1);
+            } else {
+                a.gone = true;
+            }
+        } else if map_free(level, self.spr_width(a.f) + a.gs16(0x26) + 1, y) {
+            a.s16(0x26, a.g16(0x26) + 1);
+        } else {
+            a.gone = true;
+        }
+        if map_free(level, a.gs16(0x26), y + a.h + 4) {
+            a.s16(0x28, y + 4);
+            let fr = (if s8v(a.g8(8)) < 0 { a.g8(0x1E) } else { a.g8(0x1F) }) & 0x7F;
+            let (x, f) = (a.gs16(0x26), a.g8(7));
+            a.self_draw(fr, x, 0, y + 4, f);
+        }
+        Some(())
+    }
+
+    fn b_bouncer(&self, level: &mut Level, a: &mut Actor) {
+        if a.g8(0x1B) == 0 {
+            a.s8(0x1B, 1);
+            a.s8(0x1A, 0xF8);
+            a.s8(0x16, 0xF8);
+        }
+        if self.page() != 0 && s8v(a.g8(0x16)) < 8 {
+            a.s8(0x16, a.g8(0x16) + 1);
+        }
+        let y = a.gs16(0x28) + s8v(a.g8(0x16));
+        a.s16(0x28, y);
+        if !map_free(level, a.gs16(0x26) + 4, y) {
+            let v = (a.g8(0x1A) + 1) & 0xFF;
+            a.s8(0x1A, v);
+            a.s8(0x16, v);
+            a.s8(0x19, 2);
+        }
+        let step = self.page() + 1;
+        let (x, px) = if s8v(a.g8(8)) < 0 {
+            let x = a.gs16(0x26) - step;
+            (x, x)
+        } else {
+            let x = a.gs16(0x26) + step;
+            (x, x + 6)
+        };
+        a.s16(0x26, x);
+        if !map_free(level, px, a.gs16(0x28) - 0x14) {
+            a.s8(0x18, 2);
+            a.gone = true;
+        }
+        for k in 0x18..=0x19 {
+            if a.g8(k) > 0 {
+                a.s8(k, a.g8(k) - 1);
+                Self::random(level, 0x11);
+            }
+        }
+    }
+
+    fn b_carried(&self, level: &mut Level, a: &mut Actor) -> Option<()> {
+        match a.g8(0x1B) {
+            0 => {
+                a.s8(0x0A, 0);
+                if (self.tick() & 3) == 0 {
+                    a.s8(0x17, a.g8(0x17) + 1);
+                }
+                a.s16(0x28, a.g16(0x28) + a.g8(0x17));
+                a.s8(7, 0);
+                if !map_free(level, a.gs16(0x26) + 3, a.gs16(0x28) + a.h) {
+                    a.s8(0x1B, 1);
+                    a.s8(0x1A, 0);
+                    a.s8(0x18, 4);
+                }
+            }
+            1 => {
+                a.s8(0x0A, 7);
+                let t = (a.g8(0x1A) + 1) & 0xFF;
+                a.s8(0x1A, t);
+                if t < 0x3C {
+                    a.s8(7, 0);
+                } else if t < 0x78 {
+                    a.s8(7, 1);
+                } else if t < 0xB4 {
+                    a.s8(7, 2);
+                } else {
+                    a.s8(0x1B, 2);
+                    a.s8(0x1A, 0);
+                }
+            }
+            2 => {
+                a.s8(0x0A, 7);
+                a.s8(0x1A, 1);
+                for k in 0..=5 {
+                    Self::random(level, 5);
+                    Self::random(level, 0x14);
+                    Self::random(level, 4);
+                    Self::random(level, 0x10);
+                    self.anim(a.g8(0x16), 7 + k)?;
+                }
+                a.s8(0x1B, 3);
+            }
+            3 => {
+                a.s8(0x0A, 0);
+                let y = a.gs16(0x28);
+                if y < self.y48 {
+                    a.s16(0x28, y + 1);
+                } else if y > self.y48 {
+                    a.s16(0x28, y - 1);
+                }
+                let x = a.gs16(0x26);
+                a.s8(8, if x < self.x48 { 1 } else if x > self.x48 { 0xFF } else { 0 });
+                if self.y48 + 0x40 > a.gs16(0x28) {
+                    a.s16(0x26, x + s8v(a.g8(8)));
+                }
+                let n = if s8v(a.g8(8)) < 0 { 0x2A } else { 0x2B };
+                let (x, y) = (a.gs16(0x26), a.gs16(0x28));
+                a.self_draw(n, x, 0, y, self.tick() >> 2);
+                let t = (a.g8(0x1A) + 1) & 0xFF;
+                a.s8(0x1A, t);
+                if t > 0x80 {
+                    a.s8(0x1A, 0);
+                    a.s8(0x1B, 4);
+                }
+            }
+            4 => {
+                let ang = (self.tick() * -8 + (a.id % 5) * 0xCD) & 0xFFFF;
+                a.s16(0x26, self.x48 + 4 + self.sine_mul(0x10, ang)?);
+                a.s16(0x28, self.y48 + 0x18 + self.cos_mul(0x2D, ang)?);
+                let n = if self.dir48 == 0 {
+                    if self.y48 + 0x18 > a.gs16(0x28) { 0x2B } else { 0x2A }
+                } else if self.dir48 < 0 {
+                    0x2A
+                } else {
+                    0x2B
+                };
+                let (x, y) = (a.gs16(0x26), a.gs16(0x28));
+                a.self_draw(n, x, 0, y, self.tick() >> 2);
+            }
+            _ => {}
+        }
+        if a.g8(0x18) > 0 {
+            a.s8(0x18, a.g8(0x18) - 1);
+            Self::random(level, 0x0A);
+        }
+        Some(())
+    }
+
+    fn b_bubble(&self, level: &mut Level, a: &mut Actor) -> Option<()> {
+        if a.g8(0x16) == 0 {
+            a.s16(0x22, a.g16(0x26) << 2);
+            a.s8(0x16, 1);
+        }
+        let (q, y1) = (a.g16(0x22), a.gs16(0x28) - 1);
+        if a.gs16(0x28) > 0 && map_free(level, q >> 2, y1) {
+            a.s16(0x28, y1);
+        } else if map_free(level, ((q - 1) & 0xFFFF) >> 2, y1) {
+            a.s8(8, 0xFF);
+            a.s16(0x22, q - 1);
+            a.s16(0x28, y1);
+        } else if map_free(level, ((q + 1) & 0xFFFF) >> 2, y1) {
+            a.s8(8, 1);
+            a.s16(0x22, q + 1);
+            a.s16(0x28, y1);
+        } else {
+            a.gone = true;
+        }
+        let v = (a.g16(0x22) + self.sine_mul(8, ((a.id << 7) + (self.tick() << 4) + a.g16(0x28)) & 0xFFFF)?) & 0xFFFF;
+        a.s16(0x26, v >> 2);
+        if a.gs16(0x28) < self.water_line {
+            a.gone = true;
+        }
+        let (n, y, f) = (Self::facing_anim(a), a.gs16(0x28), a.g8(7));
+        a.self_draw(n, v >> 2, v & 3, y, f);
+        Some(())
+    }
+
+    fn b_swoop_boss(&self, level: &mut Level, a: &mut Actor) -> Option<()> {
+        if a.g8(0x19) < 3 {
+            a.s8(0x0E, 0);
+            let mut t = a.g8(0x18);
+            a.s8(8, if self.cos_mul(0x80, t * 4 + 0x100)? > 0 { 1 } else { 0xFF });
+            let dx = self.sine_mul(0x50, t * 4 + 0x100)?;
+            let dy = 0x14 - self.sine_mul(0x28, t * 8 + 0x300)?;
+            t = (t + 1) & 0xFF;
+            a.s8(0x18, t);
+            if (t & 0x7F) == 0 {
+                a.s8(0x19, a.g8(0x19) + 1);
+            }
+            a.s16(0x26, a.g16(0x22) + dx);
+            a.s16(0x28, a.g16(0x24) + dy);
+            return Some(());
+        }
+        if a.g8(0x19) == 3 {
+            a.s8(0x18, 0);
+            a.s8(0x19, 4);
+        }
+        let ph = a.g8(0x19);
+        if a.g8(0x18) == 0 && (ph == 4 || ph == 5) {
+            a.s8(0x1A, (player_xpx(level) + 0x10) >> 5);
+        }
+        if a.g8(0x18) == 0 && ph == 0x0A {
+            a.s8(0x1A, (a.g16(0x22) + 0x50) >> 3);
+        }
+        if ph == 4 || ph == 5 || ph == 0x0A {
+            a.s8(0x0E, 1);
+            let old = a.gs16(0x26);
+            if a.g8(0x18) < 0x80 {
+                let t = a.g8(0x18);
+                let mut x = a.g16(0x26);
+                let d = s16v((x - (a.g8(0x1A) << 3)) * t) / 0x80;
+                x = s16v(x - d);
+                a.s16(0x26, x);
+                let mut ahead = 0;
+                if x < old {
+                    a.s8(8, 0xFF);
+                } else {
+                    if x > old {
+                        a.s8(8, 1);
+                    }
+                    ahead = 0x0E;
+                }
+                let px = a.gs16(0x26) + ahead;
+                if map_free(level, px, a.gs16(0x28) + 0x14) || map_free(level, px, a.gs16(0x28) + 0x28) {
+                    a.s8(0x18, a.g8(0x18) + 1);
+                } else {
+                    a.s8(0x18, 0x80);
+                }
+            }
+            if a.g8(0x18) > 0x7F {
+                a.s8(0x18, 0);
+                let mut p = a.g8(0x19) + 1;
+                if p > 0x0A {
+                    p = 0;
+                }
+                a.s8(0x19, p);
+                if p == 6 {
+                    a.s8(0x0E, a.g8(0x0D) - 1);
+                }
+            }
+        } else {
+            a.s8(8, if player_xy(level).0 < a.gs16(0x26) { 0xFF } else { 1 });
+            if a.g8(0x0E) == 0 {
+                a.s8(0x19, a.g8(0x19) + 1);
+            }
+        }
+        Some(())
+    }
+
+    /// `jj1TileIs(x, y, t)`
+    fn tile_is(level: &Level, x: i32, y: i32, t: i32) -> bool {
+        let tm = &level.tile_map;
+        tm.get_tile(tm.map_jj2_layer(4), x, y) as i32 == t + 1
+    }
+
+    /// `jj1SetCell(x, y, t)`: `jjTileSet(4, x, y, t + 1)`
+    fn set_cell(level: &mut Level, x: i32, y: i32, t: i32) {
+        let tm = &mut level.tile_map;
+        let layer = tm.map_jj2_layer(4);
+        tm.set_tile(layer, x, y, (t + 1) as u16);
+    }
+
+    fn b_stomp_boss(&self, level: &mut Level, a: &mut Actor) -> Option<()> {
+        let half = s8v(self.tb(a.g8(0x14) * 32 + 9)?) / 2;
+        if s8v(a.g8(9)) > half {
+            let dx = self.cos_mul(a.g8(0x16), a.g8(0x18) * 4)?;
+            let dy = self.sine_mul(a.g8(0x17), a.g8(0x18) * 8)?;
+            let k = (a.g8(0x18) + 1) & 0xFF;
+            a.s8(0x18, k);
+            a.s16(0x26, a.g16(0x22) + dx);
+            a.s16(0x28, a.g16(0x24) + dy);
+            a.s8(8, if k < 0x80 { 0xFF } else { 1 });
+            return Some(());
+        }
+        if (a.g8(0x1C) & 0x7F) != a.g8(5) {
+            let left = s8v(a.g8(8)) < 0;
+            let k = if left { a.g8(5) } else { a.g8(6) };
+            self.anim(k, 3)?;
+            self.anim(k, 4)?;
+            self.anim(k, 2)?;
+            let (l, r) = (a.g8(0x1C) & 0x7F, a.g8(0x1D) & 0x7F);
+            a.s8(5, l);
+            a.s8(0x1E, l);
+            a.s8(6, r);
+            a.s8(0x1F, r);
+        }
+        let mut off = if s8v(a.g8(8)) < 0 { 7 } else { 0x0D };
+        if a.g8(0x1B) == 0 {
+            if a.g8(8) == 0xFF {
+                let x = a.gs16(0x26) - 1;
+                a.s16(0x26, x);
+                if !map_free(level, x, a.gs16(0x28) + 0x0A) {
+                    a.s8(8, 1);
+                }
+            } else {
+                let x = a.gs16(0x26) + 1;
+                a.s16(0x26, x);
+                if !map_free(level, self.sprite_w(a) + x, a.gs16(0x28) + 0x0A) {
+                    a.s8(8, 0xFF);
+                }
+            }
+            a.s8(0x0E, 0);
+            a.s16(0x28, a.g16(0x28) + s8v(a.g8(0x1A)));
+            if (self.tick() & 3) == 0 && s8v(a.g8(0x1A)) < 7 {
+                a.s8(0x1A, a.g8(0x1A) + 1);
+            }
+            if a.gs16(0x28) >= 0x1A2 {
+                off = if s8v(a.g8(8)) < 0 { 7 } else { 0x0D };
+                if !Self::tile_is(level, (a.gs16(0x26) + off) >> 3, 0x0E, 5) {
+                    a.s8(0x1B, 1);
+                }
+                a.s8(0x1A, 0xF9);
+            }
+            return Some(());
+        }
+        let n = (a.g8(0x1B) + 1) & 0xFF;
+        a.s8(0x1B, n);
+        a.s8(0x0E, 0);
+        if n > 0x14 {
+            let col = a.gs16(0x26) + off;
+            Self::set_cell(level, ((col as u32) >> 3) as i32, 0x0E, 5);
+            // the debris (drawing only) still draws its random numbers
+            for _ in 0..8 {
+                Self::random(level, 5);
+                Self::random(level, 0x14);
+                Self::random(level, 4);
+                Self::random(level, 0x10);
+            }
+            a.s8(0x1B, 0);
+            a.s16(0x28, a.g16(0x28) - 8);
+        } else {
+            let v = if ((self.tick() & 3) >> 1) == 0 { a.g16(0x28) - 1 } else { a.g16(0x28) + 1 };
+            a.s16(0x28, v);
+        }
+        Some(())
+    }
+
+    /// `bossFloor(a)`
+    fn boss_floor(&self, a: &Actor) -> Option<i32> {
+        Some(a.g16(0x24) + 0x20 - s8v(self.ab(0x45)?))
+    }
+
+    fn b_leap_boss(&self, level: &mut Level, a: &mut Actor) -> Option<()> {
+        let mut an = 0;
+        a.s8(0x12, 0);
+        match a.g8(0x1B) {
+            0 => {
+                if a.g8(0x1A) == 0 {
+                    a.s8(0x1A, 1);
+                    a.s16(0x26, a.g16(0x22));
+                    a.s16(0x28, self.boss_floor(a)?);
+                    a.s8(8, if player_xy(level).0 < a.gs16(0x26) { 0xFF } else { 1 });
+                }
+                if s8v(a.g8(8)) < 0 {
+                    let x = a.gs16(0x26) - 1;
+                    a.s16(0x26, x);
+                    an = a.g8(5);
+                    if x < 0x18 {
+                        a.s8(0x1A, 0);
+                        a.s8(0x1B, 1);
+                    }
+                } else {
+                    let x = a.gs16(0x26) + 1;
+                    a.s16(0x26, x);
+                    an = a.g8(6);
+                    if !map_free(level, x + 0x14, a.gs16(0x24)) {
+                        a.s8(0x1A, 0);
+                        a.s8(0x1B, 1);
+                    }
+                }
+                if (self.tick() & 3) == 0 {
+                    a.s8(7, a.g8(7) + 1);
+                }
+            }
+            1 => {
+                let c = (player_xy(level).0 >> 3) & 0xFF;
+                a.s8(0x19, c);
+                a.s8(8, if c < (a.g16(0x26) >> 3) { 0xFF } else { 1 });
+                a.s8(0x1B, 3);
+            }
+            2 => {
+                let h = a.g16(0x22);
+                if a.g8(0x1A) == 0 {
+                    a.s8(0x1A, 1);
+                    a.s16(0x28, self.boss_floor(a)?);
+                    a.s8(8, if h < a.gs16(0x26) { 0xFF } else { 1 });
+                }
+                if h < a.gs16(0x26) {
+                    a.s8(8, 0xFF);
+                    a.s16(0x26, a.g16(0x26) - 1);
+                    an = a.g8(5);
+                } else if h > a.gs16(0x26) {
+                    a.s8(8, 1);
+                    a.s16(0x26, a.g16(0x26) + 1);
+                    an = a.g8(6);
+                } else {
+                    a.s8(0x1A, 0);
+                    a.s8(0x1B, 0);
+                }
+                if (self.tick() & 3) == 0 {
+                    a.s8(7, a.g8(7) + 1);
+                }
+            }
+            3 => {
+                a.s8(0x0E, 0);
+                let (f, x) = (s8v(a.g8(8)), a.gs16(0x26));
+                if f < 0 {
+                    if x > 0x18 {
+                        a.s16(0x26, x - 1);
+                    }
+                    an = a.g8(5);
+                } else if f > 0 {
+                    if x < 0x80 {
+                        a.s16(0x26, x + 1);
+                    }
+                    an = a.g8(6);
+                }
+                let k = (a.g8(0x1A) + 1) & 0xFF;
+                a.s8(0x1A, k);
+                a.s16(0x28, self.boss_floor(a)? - self.sine_mul(0x78, k << 3)?);
+                if k == 0x3E {
+                    a.s8(0x18, 5);
+                }
+                if k > 0x3F {
+                    a.s8(0x1A, 0);
+                    a.s8(0x1B, 2);
+                }
+                if (self.tick() & 0x0F) == 0 {
+                    a.s8(7, a.g8(7) + 1);
+                }
+            }
+            _ => {}
+        }
+        if a.g8(0x18) > 0 {
+            a.s8(0x18, a.g8(0x18) - 1);
+            Self::random(level, 0x14);
+        }
+        let (x, y, f) = (a.gs16(0x26), a.gs16(0x28), a.g8(7));
+        a.self_draw(an, x, 0, y, f);
+        Some(())
+    }
+
+    /// `stateAfter200(a, st)`
+    fn state_after_200(a: &mut Actor, st: i32) {
+        let v = (a.g8(0x1A) + 1) & 0xFF;
+        a.s8(0x1A, v);
+        if v > 0xC8 {
+            a.s8(0x1A, 0);
+            a.s8(0x1B, st);
+        }
+    }
+
+    /// `jj1Pull(to)`
+    fn pull(level: &mut Level, to: i32) {
+        let x = player_pos(level).0;
+        if to < 0 {
+            set_player_pos(level, Some(x - 1.0), None);
+        } else if to > 0 {
+            set_player_pos(level, Some(x + 1.0), None);
+        }
+    }
+
+    fn b_pull_boss(&self, level: &mut Level, a: &mut Actor) -> Option<()> {
+        let mut an = 0;
+        a.s8(0x12, 0);
+        match a.g8(0x1B) {
+            0 => {
+                if a.g8(0x1A) == 0 {
+                    a.s8(0x1A, 1);
+                    a.s16(0x26, a.g16(0x22));
+                    a.s16(0x28, self.boss_floor(a)?);
+                    a.s8(8, 0xFF);
+                }
+                a.s16(0x26, a.g16(0x26) - 1);
+                if self.tick() % 5 == 0 {
+                    a.s8(7, a.g8(7) + 1);
+                }
+                an = 1;
+                if a.gs16(0x26) < 0x28 {
+                    a.s8(0x1A, 0);
+                    a.s8(0x1B, 1);
+                }
+            }
+            1 => {
+                if a.g8(0x1A) == 0 {
+                    a.s8(0x19, 0xF7);
+                    a.s8(8, 0xFF);
+                }
+                if a.g8(8) == 0xFF {
+                    a.s16(0x28, a.g16(0x28) + s8v(a.g8(0x19)));
+                    if a.gs16(0x26) > 0 {
+                        a.s16(0x26, a.g16(0x26) - 1);
+                    }
+                    if (a.g8(0x1A) & 3) == 0 {
+                        a.s8(0x19, a.g8(0x19) + 1);
+                    }
+                    an = 0x0C;
+                    a.s8(7, if s8v(a.g8(0x19)) < 0 { 0 } else { 1 });
+                }
+                let landed = a.g16(0x26) == 0 && !map_free(level, 0, s8v(self.ab(0x305)?) + a.gs16(0x28));
+                if landed {
+                    if a.g8(8) == 0xFF {
+                        a.s8(0x18, 5);
+                    }
+                    a.s8(8, 1);
+                    an = 4;
+                    a.s8(7, 0);
+                } else {
+                    a.s8(0x0E, 0);
+                }
+                Self::state_after_200(a, 2);
+            }
+            2 => {
+                if a.g8(0x1A) == 0 {
+                    a.s8(0x19, 0xFD);
+                }
+                a.s8(0x0E, 0);
+                a.s16(0x28, a.g16(0x28) + s8v(a.g8(0x19)));
+                if a.gs16(0x26) < 0x50 {
+                    a.s16(0x26, a.g16(0x26) + 1);
+                }
+                if (a.g8(0x1A) & 3) == 0 {
+                    a.s8(0x19, a.g8(0x19) + 1);
+                }
+                if s8v(a.g8(0x19)) < 0 {
+                    an = 0x0C;
+                    a.s8(7, 0);
+                } else {
+                    an = 0x0D;
+                    a.s8(7, 1);
+                }
+                if a.gs16(0x28) > ((a.g16(0x24) - 0x64) & 0xFFFF) && !map_free(level, a.gs16(0x26), s8v(self.ab(0x345)?) + a.gs16(0x28)) {
+                    a.s8(0x1A, 0xC8);
+                    a.s8(0x18, 4);
+                }
+                Self::state_after_200(a, 3);
+            }
+            3 => {
+                if a.g8(0x1A) < 4 {
+                    Self::random(level, 0x14);
+                }
+                a.s16(0x28, self.boss_floor(a)?);
+                let (px, py) = player_xy(level);
+                let deep = py > ((a.g16(0x24) - 0x20) & 0xFFFF);
+                if a.gs16(0x26) + 8 < px {
+                    a.s8(8, 1);
+                    an = 0x11;
+                    a.s8(7, 0);
+                    if deep {
+                        Self::pull(level, -2);
+                    }
+                } else {
+                    a.s8(8, 0xFF);
+                    an = 0x10;
+                    a.s8(7, 0);
+                    if deep && px < a.gs16(0x26) {
+                        Self::pull(level, 2);
+                    }
+                }
+                Self::state_after_200(a, 4);
+            }
+            4 => {
+                if a.g8(0x1A) == 0 {
+                    a.s8(8, 1);
+                }
+                a.s16(0x26, a.g16(0x26) + 1);
+                if self.tick() % 5 == 0 {
+                    a.s8(7, a.g8(7) + 1);
+                }
+                an = 2;
+                if a.gs16(0x26) >= a.g16(0x22) {
+                    a.s8(0x1A, 0);
+                    a.s8(0x1B, 0);
+                }
+            }
+            _ => {}
+        }
+        if a.g8(0x18) > 0 {
+            a.s8(0x18, a.g8(0x18) - 1);
+            Self::random(level, 0x14);
+        }
+        let (x, y, f) = (a.gs16(0x26), a.gs16(0x28), a.g8(7));
+        a.self_draw(an, x, 0, y, f);
+        Some(())
+    }
+
+    fn b_carry_boss(&mut self, level: &mut Level, a: &mut Actor) -> Option<()> {
+        let (mut an, mut carry) = (0, 0);
+        a.s8(0x0E, 0);
+        a.s8(0x12, 0);
+        let h = a.g16(0x22);
+        match a.g8(0x1B) {
+            0 => {
+                self.left48 = 5;
+                a.s8(0x1B, 1);
+            }
+            1 => {
+                if a.g8(0x1A) == 0 {
+                    a.s8(0x1A, 1);
+                    let mut t = player_xy(level).0;
+                    let (lo, hi) = ((h - 0x10) & 0xFFFF, (h + 0x20) & 0xFFFF);
+                    if t > lo && t < h {
+                        t = lo;
+                    } else if t < hi && t >= h {
+                        t = hi;
+                    }
+                    self.target48 = t & 0xFFFF;
+                    a.s16(0x26, h);
+                    a.s16(0x28, a.g16(0x24) + 0x20 - s8v(self.anim(1, 5)?));
+                    a.s8(8, 0xFF);
+                }
+                let (x, tt) = (a.gs16(0x26), s16v(self.target48));
+                if x > tt {
+                    a.s16(0x26, x - 1);
+                    a.s8(8, 0xFF);
+                    an = a.g8(5);
+                    carry = a.g8(0x1E);
+                } else if x < tt {
+                    a.s16(0x26, x + 1);
+                    a.s8(8, 1);
+                    an = a.g8(6);
+                    carry = a.g8(0x1F);
+                }
+                if carry != 0 && a.g8(0x16) < 5 {
+                    let x = s8v(self.anim(an, 0)?) + a.gs16(0x26);
+                    let y = s8v(self.anim(an, 1)?) + a.gs16(0x28);
+                    let f = a.g8(0x19);
+                    a.self_draw(carry, x, 0, y, f);
+                }
+                if a.g16(0x26) == self.target48 {
+                    a.s8(0x1B, 2);
+                    a.s8(0x1A, 0);
+                }
+                if self.tick() % 5 == 0 {
+                    a.s8(7, a.g8(7) + 1);
+                }
+            }
+            2 => {
+                if a.g8(0x16) < 5 {
+                    self.left48 -= 1;
+                    a.s8(0x16, a.g8(0x16) + 1);
+                    let x = s8v(self.anim(0, 0)?) + a.gs16(0x26);
+                    let y = a.gs16(0x28) + 0x14 + s8v(self.anim(0, 1)?);
+                    let b8 = a.g8(2);
+                    self.spawn_actor(level, 4, x, y, b8, 0, 0, None, false)?;
+                    a.s8(0x1B, 3);
+                    a.s8(8, 0);
+                } else {
+                    a.s8(0x1B, 5);
+                }
+            }
+            3 => {
+                let x = a.gs16(0x26);
+                if x > h {
+                    a.s8(8, 0xFF);
+                    a.s16(0x26, x - 1);
+                    an = a.g8(5);
+                } else if x < h {
+                    a.s8(8, 1);
+                    a.s16(0x26, x + 1);
+                    an = a.g8(6);
+                }
+                if self.tick() % 5 == 0 {
+                    a.s8(7, a.g8(7) + 1);
+                }
+                if a.gs16(0x26) == h {
+                    a.s8(0x1A, 0);
+                    a.s8(0x1B, 4);
+                }
+            }
+            4 => {
+                a.s8(7, 1);
+                an = a.g8(5);
+                let v = (a.g8(0x1A) + 1) & 0xFF;
+                a.s8(0x1A, v);
+                if v > 0xC8 {
+                    a.s8(0x1A, 0);
+                    a.s8(0x1B, 1);
+                }
+            }
+            5 => {
+                if s8v(a.g8(8)) < 0 {
+                    a.s8(8, 0xFF);
+                    a.s16(0x26, a.g16(0x26) - 1);
+                    an = a.g8(5);
+                    if a.gs16(0x26) < 0x18 {
+                        a.s8(8, 1);
+                    }
+                } else if a.g8(8) == 1 {
+                    a.s16(0x26, a.g16(0x26) + 1);
+                    an = a.g8(6);
+                    if a.gs16(0x26) > ((h + 0x10) & 0xFFFF) {
+                        a.s8(8, 0xFF);
+                    }
+                }
+                if self.tick() % 5 == 0 {
+                    a.s8(7, a.g8(7) + 1);
+                }
+            }
+            _ => {}
+        }
+        if self.left48 > 0 {
+            self.hit_guard = true;
+        }
+        if a.g8(0x18) > 0 {
+            a.s8(0x18, a.g8(0x18) - 1);
+            Self::random(level, 0x14);
+        }
+        self.x48 = a.gs16(0x26);
+        self.y48 = a.gs16(0x28);
+        self.dir48 = s8v(a.g8(8));
+        // the body first: it is the collision frame
+        let carried = std::mem::take(&mut a.draws);
+        let (x, y, f) = (a.gs16(0x26), a.gs16(0x28), a.g8(7));
+        a.self_draw(an, x, 0, y, f);
+        a.draws.extend_from_slice(&carried);
+        Some(())
+    }
+
+    /// `gunShoot(a, right)`
+    fn gun_shoot(&mut self, level: &mut Level, a: &mut Actor, right: bool) -> Option<i32> {
+        let n = (a.g8(0x19) - 1) & 0xFF;
+        a.s8(0x19, n);
+        a.tmpl7 = if n == 0 { 4 } else { self.tick() & 1 };
+        if (self.tick() & 7) == 0 {
+            let (x, y) = (a.gs16(0x26), a.gs16(0x28));
+            let w = a.g8(0x0C);
+            if right {
+                self.fire(level, x + 6, y + 0x16, 1, w)?;
+            } else {
+                self.fire(level, x, y + 0x16, -1, w)?;
+            }
+        }
+        Some(if right { 0x7F } else { 0x7E })
+    }
+
+    /// `gunStand(a, idle, burst, f16, v, sa, sb)`
+    #[allow(clippy::too_many_arguments)]
+    fn gun_stand(&self, a: &mut Actor, idle: i32, burst: i32, f16: bool, v: i32, sa: i32, sb: i32) -> i32 {
+        let mut an = idle;
+        if (self.tick() & 3) == 0 {
+            a.tmpl7 += 1;
+        }
+        if a.g8(0x19) == 0 && a.tmpl7 == 3 {
+            a.s8(0x19, 0x20);
+            an = burst;
+            a.tmpl7 = 0;
+        }
+        if a.tmpl7 == 6 {
+            let flag = if f16 { a.t16 } else { a.t17 };
+            let mut nf = v;
+            if flag == v {
+                a.s8(0x1B, sa);
+                nf = v ^ 1;
+            } else {
+                a.s8(0x1B, sb);
+            }
+            if f16 {
+                a.t16 = nf;
+            } else {
+                a.t17 = nf;
+            }
+            a.s8(0x1A, 0);
+            a.tmpl7 = 5;
+        }
+        an
+    }
+
+    /// `gunOnce(a, k, nx)`
+    fn gun_once(&self, a: &mut Actor, k: i32, nx: i32) -> Option<i32> {
+        if (self.tick() & 3) == 0 {
+            a.tmpl7 += 1;
+        }
+        if self.anim(k, 6)? == a.tmpl7 {
+            a.s8(0x1A, 0);
+            a.s8(0x1B, nx);
+            a.tmpl7 -= 1;
+        }
+        Some(k)
+    }
+
+    fn first_step(a: &mut Actor) -> bool {
+        if a.g8(0x1A) != 0 {
+            return false;
+        }
+        a.s8(0x1A, 1);
+        true
+    }
+
+    fn b_gun_boss(&mut self, level: &mut Level, a: &mut Actor) -> Option<()> {
+        a.s8(0x0E, 0);
+        a.s8(0x12, 0);
+        let t = a.g8(0x14) * 32;
+        if a.t16 < 0 {
+            a.tmpl7 = self.tb(t + 7)?;
+            a.t16 = self.tb(t + 0x16)?;
+            a.t17 = self.tb(t + 0x17)?;
+        }
+        let mut an = 0;
+        let hard = level.difficulty > 1;
+        match a.g8(0x1B) {
+            0 => {
+                if Self::first_step(a) {
+                    a.s16(0x26, a.g16(0x22));
+                    a.s16(0x28, a.g16(0x24) + 0x20 - 0x2C);
+                    a.tmpl7 = 0;
+                    a.s8(8, 0xFF);
+                }
+                if a.g8(0x19) > 0 {
+                    let right = hard && player_xy(level).0 > a.gs16(0x26);
+                    an = self.gun_shoot(level, a, right)?;
+                } else {
+                    an = self.gun_stand(a, 5, 0x7E, false, 1, 1, 3);
+                }
+            }
+            1 | 5 => {
+                if Self::first_step(a) {
+                    a.tmpl7 = 0;
+                }
+                let nx = if a.g8(0x1B) == 1 { 2 } else { 6 };
+                an = self.gun_once(a, 3, nx)?;
+            }
+            2 => {
+                if Self::first_step(a) {
+                    a.tmpl7 = 0;
+                    a.s16(0x26, 0x10);
+                }
+                an = self.gun_once(a, 4, 4)?;
+            }
+            3 => {
+                an = 1;
+                a.s16(0x26, a.g16(0x26) - 1);
+                if (self.tick() & 3) == 0 {
+                    a.tmpl7 += 1;
+                }
+                if a.g16(0x26) == 0x10 {
+                    a.s8(0x1A, 0);
+                    a.s8(0x1B, 4);
+                }
+            }
+            4 => {
+                if Self::first_step(a) {
+                    a.tmpl7 = 0;
+                    a.s8(8, 1);
+                }
+                if a.g8(0x19) > 0 {
+                    let right = !(hard && player_xy(level).0 < a.gs16(0x26));
+                    an = self.gun_shoot(level, a, right)?;
+                } else {
+                    an = self.gun_stand(a, 6, 0x7F, true, 0, 5, 7);
+                }
+            }
+            6 => {
+                if Self::first_step(a) {
+                    a.tmpl7 = 0;
+                    a.s16(0x26, a.g16(0x22));
+                }
+                an = self.gun_once(a, 4, 0)?;
+            }
+            7 => {
+                an = 2;
+                a.s16(0x26, a.g16(0x26) + 1);
+                if (self.tick() & 3) == 0 {
+                    a.tmpl7 += 1;
+                }
+                if a.gs16(0x26) == a.g16(0x22) {
+                    a.s8(0x1A, 0);
+                    a.s8(0x1B, 0);
+                }
+            }
+            _ => {}
+        }
+        a.tmpl7 &= 0xFF;
+        let (x, y, f) = (a.gs16(0x26), a.gs16(0x28), a.tmpl7);
+        a.self_draw(an, x, 0, y, f);
+        Some(())
+    }
+
+    fn b_homing(&self, level: &mut Level, a: &mut Actor) -> Option<()> {
+        if a.g8(0x1B) == 0 {
+            if s8v(a.g8(9)) > 1 {
+                a.s8(9, 1);
+            }
+            let x4 = (a.g16(0x26) << 2) & 0xFFFF;
+            a.s16(0x22, x4);
+            let dx = s16v(player_xpx(level) - x4);
+            let dy = s16v(player_xy(level).1 - a.g16(0x28));
+            let (adx, ady) = (dx.abs(), dy.abs());
+            let r = if dx > dy { adx + ady / 2 } else { ady + adx / 2 };
+            let r = r + Self::random(level, 0x64);
+            a.s16(0x24, r);
+            let v = Self::random(level, 0x40) + 0xC0;
+            a.s8(0x19, v);
+            a.s8(0x1B, 1);
+        }
+        if a.parent.as_ref().is_none_or(|p| s8v(p.borrow().g8(9)) <= 0) {
+            a.kill = true;
+            return Some(());
+        }
+        let tx = player_xpx(level) - self.sine_mul(a.g16(0x24) >> 2, a.g8(0x19) << 3)?;
+        let ty = player_xy(level).1 + 0x0A - self.cos_mul(a.g16(0x24) / 3, a.g8(0x19) << 2)?;
+        let mut d = s16v(tx - a.g16(0x22));
+        if d != 0 {
+            let sg = if d < 0 { -1 } else { 1 };
+            a.s8(8, sg);
+            let x4 = a.g16(0x22);
+            if level.difficulty <= 1 {
+                a.s16(0x22, x4 + sg);
+            } else {
+                d = d.clamp(-2, 2);
+                let free = map_free(level, ((x4 + 2 * sg) & 0xFFFF) >> 2, a.gs16(0x28));
+                a.s16(0x22, x4 + if free { d } else { sg });
+            }
+        }
+        let y = a.gs16(0x28);
+        let dy = s16v(ty - y);
+        if dy < 0 {
+            a.s16(0x28, y - 1);
+        } else if dy > 0 {
+            a.s16(0x28, y + 1);
+        }
+        a.s8(0x19, a.g8(0x19) + 1);
+        if a.g16(0x24) > 0xA0 {
+            a.s16(0x24, a.g16(0x24) - 1);
+        }
+        let xq = a.g16(0x22);
+        a.s16(0x26, xq >> 2);
+        let (n, y, f) = (Self::facing_anim(a), a.gs16(0x28), a.g8(7));
+        a.self_draw(n, xq >> 2, xq & 3, y, f);
+        Some(())
+    }
+
+    /// `seaWobble(a)`
+    fn sea_wobble(&self, a: &mut Actor) -> Option<()> {
+        a.s8(0x18, self.sine_mul(0x14, self.tick())? + 0x3C);
+        let y = a.gs16(0x28);
+        if y + 0x22 > self.water_line {
+            a.s16(0x28, y - 1);
+        } else if y + 0x24 < self.water_line {
+            a.s16(0x28, y + 1);
+        }
+        Some(())
+    }
+
+    /// `seaBody(a, fr)`
+    fn sea_body(a: &mut Actor, fr: i32) {
+        let q = a.g16(0x22) + 0x0B;
+        let y = a.gs16(0x28) + 0x2E;
+        a.self_draw(4, q >> 2, q & 3, y, fr);
+    }
+
+    fn b_sea_boss(&mut self, level: &mut Level, a: &mut Actor, me: &ARef) -> Option<()> {
+        if a.g8(0x19) == 0 {
+            let n = level.difficulty + 2;
+            for k in 0..=n {
+                let (x, y) = (a.gs16(0x26), a.gs16(0x28));
+                self.spawn_actor(level, 0x74, x, y, 0, (k << 8) / (level.difficulty + 3), 0, Some(me.clone()), true)?;
+            }
+            a.bub = vec![0; 32 * 3];
+            a.s16(0x22, a.g16(0x26) << 2);
+            a.s16(0x24, 0);
+            a.s8(0x19, 1);
+        }
+        let mut streams = Vec::new();
+        match a.g8(0x1B) {
+            0 => {
+                a.s16(0x22, (a.g8(0x20) << 5) + self.sine_mul(0xA0, self.tick())?);
+                self.sea_wobble(a)?;
+                Self::sea_body(a, self.tick() / 12);
+                let c = a.g16(0x24) + 1;
+                a.s16(0x24, c);
+                if c >= 0x100 {
+                    a.s8(0x1B, 1);
+                    a.s8(0x1A, 0);
+                    a.s16(0x24, 0);
+                }
+            }
+            1 => {
+                if a.g8(0x1A) == 0 {
+                    a.s8(0x1A, 1);
+                    a.s8(0x17, 0xC0);
+                    for k in 0..32 {
+                        a.bub[k * 3] = (Self::random(level, 0x50) + ((k as i32) << 7)) & 0xFFFF;
+                        a.bub[k * 3 + 1] = Self::random(level, 0x0C) + 0x0E;
+                    }
+                    for k in 0..32 {
+                        a.bub[k * 3 + 2] = ((k as i32) << 1) - 100;
+                    }
+                }
+                let rising = a.g16(0x24) < 0x384;
+                let s17 = a.g8(0x17);
+                if rising {
+                    if s17 > 0x10 {
+                        a.s8(0x17, s17 - 1);
+                    }
+                } else if s17 < 0xC0 {
+                    a.s8(0x17, s17 + 1);
+                }
+                self.sea_wobble(a)?;
+                let mut sp = a.g8(0x17) >> 4;
+                Self::sea_body(a, if sp > 0 { self.tick() / sp } else { 0 });
+                sp = 0x0E - sp;
+                if rising && sp > 8 {
+                    let (px, c) = (player_xpx(level), a.g16(0x22));
+                    if px > c - 0x78 && px < c + 0x78 && player_xy(level).1 > self.water_line {
+                        let x = player_pos(level).0;
+                        if px < c {
+                            set_player_pos(level, Some(x + 1.0), None);
+                        } else if px > c {
+                            set_player_pos(level, Some(x - 1.0), None);
+                        }
+                    }
+                }
+                a.bub_y = a.gs16(0x28) + 0x74;
+                for k in 0..32 {
+                    let mut h = a.bub[k * 3 + 2];
+                    if rising {
+                        a.bub[k * 3] = (a.bub[k * 3] - sp) & 0xFFFF;
+                        h += 1;
+                        if h > 0x3F {
+                            h = 0;
+                        }
+                    } else if h < 0x3F {
+                        a.bub[k * 3] = (a.bub[k * 3] - sp) & 0xFFFF;
+                        h = (h + 1) & 0x3F;
+                    } else {
+                        continue;
+                    }
+                    a.bub[k * 3 + 2] = h;
+                    streams.push((k, h));
+                }
+                let c = a.g16(0x24) + 1;
+                a.s16(0x24, c);
+                if c >= 0x400 {
+                    a.s8(0x1B, 0);
+                    a.s8(0x1A, 0);
+                    a.s8(0x17, 8);
+                    a.s16(0x24, 0);
+                }
+            }
+            _ => {}
+        }
+        let x = a.g16(0x22) >> 2;
+        a.s16(0x26, x);
+        let (n, ph, y) = (a.g8(5), a.g16(0x22) & 3, a.gs16(0x28));
+        a.self_draw(n, x, ph, y, self.tick() >> 3);
+        for (k, h) in streams {
+            // seaStream(a, k, h)
+            let d = self.sine_mul(s16v(a.bub[k * 3 + 1] - (h >> 3)), a.bub[k * 3] << 1)?;
+            let x = a.g16(0x22) + 0x13 + d;
+            let y = a.bub_y - h;
+            a.self_draw(2, x >> 2, x & 3, y, 0);
+        }
+        Some(())
+    }
+
+    fn b_sea_part(&mut self, level: &mut Level, a: &mut Actor) -> Option<()> {
+        if a.g8(0x19) == 1 {
+            let v = (a.g8(0x18) + self.page()) & 0xFF;
+            a.s8(0x18, v);
+            for _ in 0..v {
+                if !map_free(level, a.gs16(0x26), a.gs16(0x28) + 0x0A) {
+                    break;
+                }
+                a.s16(0x28, a.g16(0x28) + 1);
+            }
+            if Self::random(level, 0x0A) < 3 {
+                let (x, y) = (a.gs16(0x26) + 2, a.gs16(0x28) - 0x14);
+                self.spawn_actor(level, 0x12, x, y, 0, 0, 0, None, false)?;
+            }
+            let (n, x, ph, y) = (a.g8(5), a.gs16(0x26), a.g16(0x22) & 3, a.gs16(0x28));
+            a.self_draw(n, x, ph, y, 0);
+            return Some(());
+        }
+        let p = a.parent.clone();
+        let beaten = p.as_ref().is_none_or(|p| {
+            let p = p.borrow();
+            p.dying || s8v(p.g8(9)) <= 0
+        });
+        if beaten {
+            if s8v(a.g8(9)) > 0 {
+                a.s8(9, 0);
+                a.s8(0x0A, 7);
+                a.s8(0x18, 0);
+                a.s8(0x19, 1);
+            }
+            if p.is_none() {
+                return Some(());
+            }
+        }
+        let p = p.unwrap();
+        let p = p.borrow();
+        let f = p.g8(8);
+        a.s8(8, f);
+        let ang = (self.tick() * s8v(f) * (level.difficulty + 2) + (a.g8(0x16) << 2)) & 0xFFFF;
+        let r = p.g8(0x18);
+        let x4 = (p.g16(0x22) + 0x0E + self.sine_mul(r, ang)?) & 0xFFFF;
+        let y = p.g16(0x28) + 0x0E + self.cos_mul(r, ang)?;
+        a.s16(0x28, y);
+        a.s16(0x26, x4 >> 2);
+        let (n, y) = (a.g8(5), a.gs16(0x28));
+        a.self_draw(n, x4 >> 2, x4 & 3, y, 0);
+        a.s16(0x22, x4);
+        Some(())
+    }
+
+    fn b_machine_boss(&mut self, level: &mut Level, a: &mut Actor, me: &ARef) -> Option<()> {
+        if s8v(a.g8(9)) <= 0 {
+            return Some(());
+        }
+        a.s8(0x0E, 0);
+        a.s8(0x12, 0);
+        let hp = s8v(a.g8(9));
+        if a.g8(0x19) < hp {
+            a.s8(0x19, a.g8(9));
+        }
+        let mx = a.g8(0x19);
+        let (x, pose);
+        if hp > (mx * 2) / 3 {
+            (x, pose) = (0x80, 0x1D);
+        } else if hp > mx / 3 {
+            if Self::tile_is(level, 0x10, 7, 0xA3) {
+                // (jj1AddDebris(): drawing only)
+                Self::set_cell(level, 0x10, 7, 0xA0);
+            }
+            (x, pose) = (0x95, 0x1E);
+        } else {
+            if Self::tile_is(level, 0x12, 7, 0xA5) {
+                Self::set_cell(level, 0x12, 7, 0xA2);
+            }
+            (x, pose) = (0x82, 0x1F);
+        }
+        a.s16(0x26, x);
+        a.s16(0x28, 0xE0);
+        a.s8(8, 0xFF);
+        a.s8(5, pose);
+        a.s8(7, 0);
+        a.self_draw(pose, x, 0, 0xE0, 0);
+        let f8 = (self.tick() & 0x3F) >> 3;
+        a.self_draw(3, 0xA4, 0, 0xB0, f8);
+        if f8 == 4 {
+            // (this actor itself is borrowed: it is `a`)
+            let found = self.actors.iter().flatten().any(|o| if Rc::ptr_eq(o, me) { a.g8(4) == 0x3D } else { o.borrow().g8(4) == 0x3D });
+            if !found {
+                for _ in 0..3 {
+                    self.spawn_actor(level, 0x74, 0xA8, 0xBE, 0, 0, 0, Some(me.clone()), true)?;
+                }
+            }
+        }
+        if a.g8(0x18) == 0 {
+            if (self.tick() & 0x3F) == 0 && Self::random(level, 4) == 0 {
+                a.s8(0x18, 1);
+            }
+            a.self_draw(1, 0x88, 0, 0x83, 0);
+        } else {
+            let f = (a.g8(0x18) - 1) >> 3;
+            a.self_draw(2, 0x88, 0, 0x83, f);
+            let v = a.g8(0x18) + 1;
+            a.s8(0x18, if v > 0x60 { 0 } else { v });
+        }
+        if a.g8(0x17) == 0 {
+            if a.flash > 0 {
+                a.s8(0x17, 1);
+            }
+            a.self_draw(4, 0x98, 0, 0x8C, self.tick() >> 3);
+        } else {
+            self.ab(0x11A)?;
+            self.ab(0x12D)?;
+            let v = a.g8(0x17) + 1;
+            a.s8(0x17, if v > 0x0F { 0 } else { v });
+        }
+        Some(())
+    }
+
+    /// `behave(a)`
+    fn behave_actor(&mut self, level: &mut Level, a: &mut Actor, me: &ARef) -> Option<()> {
+        match a.g8(4) {
+            0 => self.b_face_player(level, a),
+            1 => Self::b_sink(a),
+            2 => self.b_patrol(level, a),
+            3 => self.b_chase(level, a, false),
+            4 => self.b_walker(level, a, false),
+            6 => self.path_step(level, a, 0x16, false),
+            7 => self.b_chain(a),
+            8 => self.b_steer(level, a)?,
+            11 => self.b_fall(level, a),
+            12 => self.b_walk(level, a),
+            13 => self.b_climb(level, a),
+            15 => self.b_vchaser(level, a),
+            16 => self.b_fly_off(level, a),
+            21 | 25 => a.front = true,
+            20 => Self::b_counter(a),
+            26 => Self::b_switch_frame(a),
+            27 => self.b_floater(level, a),
+            28 => self.b_bridge(level, a)?,
+            29 => self.b_spin_chain(a, false)?,
+            30 => self.b_spin_chain(a, true)?,
+            31 => self.b_orbit(a)?,
+            32 => self.b_pendulum(a)?,
+            33 => self.b_sneaker(level, a),
+            34 => self.b_jumper(a)?,
+            35 => self.b_chase(level, a, true),
+            36 => self.b_walker(level, a, true),
+            39 => self.b_falling_block(level, a),
+            41 => self.b_stomp_boss(level, a)?,
+            44 => self.b_swoop_boss(level, a)?,
+            46 => self.b_pull_boss(level, a)?,
+            48 => self.b_carry_boss(level, a)?,
+            49 => self.b_blink_walker(level, a)?,
+            47 => self.b_roller(level, a)?,
+            50 => self.b_bouncer(level, a),
+            51 => self.b_carried(level, a)?,
+            58 => self.b_bubble(level, a)?,
+            52 => self.b_leap_boss(level, a)?,
+            59 => self.b_gun_boss(level, a)?,
+            61 => self.b_homing(level, a)?,
+            62 => self.b_sea_boss(level, a, me)?,
+            63 => self.b_sea_part(level, a)?,
+            53 => self.b_swimmer(level, a),
+            57 => self.b_lurker(level, a)?,
+            _ => {}
+        }
+        Some(())
+    }
+
+    /// `step(a)`
+    fn step(&mut self, level: &mut Level, a: &mut Actor, me: &ARef) -> Option<()> {
+        a.draws.clear();
+        a.self_drawn = false;
+        if a.g8(4) == 0x3C {
+            return self.b_machine_boss(level, a, me);
+        }
+        a.s8(0x10, a.g8(0x10) + 1);
+        a.shooting = -1;
+        if self.shoot_anim(level, a)? {
+            return Some(());
+        }
+        a.s8(0x12, a.g8(0x12) + 1);
+        if a.g8(0x12) > a.g8(0x11) {
+            a.s8(0x12, 0);
+            a.s8(7, a.g8(7) + 1);
+        }
+        if a.g8(4) == 0x1A {
+            let n = self.anim(a.g8(0x16), 6)?;
+            if n <= a.g8(7) {
+                a.s8(5, a.g8(6));
+                a.s8(7, 1);
+                a.s8(0x17, 0);
+            }
+        }
+        self.select_frame(a)?;
+        self.behave_actor(level, a, me)
+    }
+
+    /// `draw(a, obj)`: only the frame it puts in `obj.curFrame` (the object's hitbox) counts
+    fn draw(&self, a: &Actor, obj: &mut JjObj) -> Option<()> {
+        let mut n = Self::facing_anim(a);
+        let mut len = self.anim(n, 6)?;
+        if a.shooting >= 0 {
+            n = a.shooting;
+            len = self.anim(n, 6)?;
+        }
+        if len > 0 {
+            obj.cur_frame = custom_frame(n, if a.listed { 0 } else { a.g8(7) % len });
+        }
+        if a.self_drawn && a.draws.len() >= 5 {
+            let dn = a.draws[0];
+            let dl = self.anim(dn, 6)?;
+            if dl > 0 {
+                obj.cur_frame = custom_frame(dn, a.draws[4] % dl);
+            }
+        }
+        Some(())
+    }
+
+    /// `jj1Behavior(obj)`
+    fn jj1_behavior(&mut self, level: &mut Level, obj: &mut JjObj, boss: &mut bool) -> Option<()> {
+        let oid = obj.object_id as usize;
+        if obj.state == st::DEACTIVATE {
+            *self.actors.get_mut(oid)? = None;
+            obj.remove = true;
+            return Some(());
+        }
+        let cur = self.actors.get(oid)?.clone();
+        if obj.state == st::KILL {
+            if let Some(a) = cur.as_ref().filter(|a| a.borrow().g8(0x0A) == 8) {
+                // class 8 (a boss): no hit points left starts its dying
+                Self::boss_dies(&mut a.borrow_mut(), obj);
+                obj.state = st::FLY;
+            }
+        }
+        if obj.state == st::KILL {
+            // the template's sound (obj[15h])
+            if let Some(k) = cur.as_ref() {
+                let n = k.borrow().g8(0x15);
+                self.sound(level, n, obj.x_pos, obj.y_pos);
+                // a shot box gives its pickup at once (obj[9] = 9Dh counts as touching)
+                if matches!(k.borrow().g8(0x0A), 33 | 36) {
+                    self.apply_pickup(level, &k.borrow());
+                }
+            }
+            *self.actors.get_mut(oid)? = None;
+            obj.remove = true;
+            return Some(());
+        }
+        let me = match cur {
+            Some(a) if obj.state != st::START => a,
+            cur => {
+                let a = match cur {
+                    Some(a) if a.borrow().spawned => a,
+                    _ => {
+                        let (tx, ty) = (obj.x_org as i32 / 32, obj.y_org as i32 / 32);
+                        let t = self.template_at(tx, ty)?;
+                        if t == 0 {
+                            obj.behavior = Behavior::None;
+                            return Some(());
+                        }
+                        Rc::new(RefCell::new(self.spawn(level, tx, ty, t)?))
+                    }
+                };
+                {
+                    let mut b = a.borrow_mut();
+                    b.id = obj.object_id as i32;
+                    obj.energy = s8v(b.g8(9)) as i8;
+                    obj.points = (b.g8(0x0B) * 10) as u16;
+                }
+                *self.actors.get_mut(oid)? = Some(a.clone());
+                let alive = obj.energy > 0;
+                obj.player_handling = if alive { handling::ENEMY } else { handling::PARTICLE };
+                obj.bullet_handling = if alive { handling::HURT_BY_BULLET } else { handling::IGNORE_BULLET };
+                obj.is_target = alive;
+                if a.borrow().g8(0x0A) == 7 {
+                    // class 7 neither hurts nor can be shot (seg5:369D)
+                    obj.player_handling = handling::PARTICLE;
+                    obj.bullet_handling = handling::IGNORE_BULLET;
+                    obj.is_target = false;
+                }
+                if matches!(a.borrow().g8(0x0A), 6 | 33 | 36) {
+                    // platforms and boxes never hurt; with hit points they can be shot (SPECIAL)
+                    obj.player_handling = if obj.energy > 0 { handling::SPECIAL } else { handling::PARTICLE };
+                }
+                obj.cur_anim = Self::facing_anim(&a.borrow());
+                obj.state = st::WALK;
+                if a.borrow().g8(0x0A) == 8 {
+                    // jjP.boss = obj.objectID; jjP.activateBoss(true)
+                    *boss = true;
+                }
+                a
+            }
+        };
+        let mut a = me.borrow_mut();
+        if a.dying {
+            return self.boss_dying(level, &mut a, obj);
+        }
+        if (obj.energy as i32) < s8v(a.g8(9)) {
+            a.s8(9, obj.energy as i32);
+            a.flash = 4;
+            if a.g8(0x0A) == 8 {
+                if self.hit_guard {
+                    self.hit_guard = false;
+                } else {
+                    a.die_timer = 0x7E;
+                }
+            }
+        }
+        let (ox, oy) = (a.gs16(0x26), a.gs16(0x28));
+        a.dphase = 0;
+        self.step(level, &mut a, &me)?;
+        if a.g8(0x0A) == 6 && self.ride == oid as i32 {
+            self.ride_dx = (a.gs16(0x26) - ox) * 4 + a.dphase;
+            self.ride_dy = a.gs16(0x28) - oy;
+        }
+        if a.gone {
+            // (jjEventSet() does nothing in this engine; the record stays in jj1Actors)
+            obj.remove = true;
+            return Some(());
+        }
+        if a.kill {
+            drop(a);
+            *self.actors.get_mut(oid)? = None;
+            obj.remove = true;
+            return Some(());
+        }
+        if s8v(a.g8(9)) != obj.energy as i32 {
+            obj.energy = s8v(a.g8(9)) as i8;
+            if obj.energy <= 0 {
+                obj.player_handling = handling::PARTICLE;
+                obj.bullet_handling = handling::IGNORE_BULLET;
+                obj.is_target = false;
+                if a.g8(0x0A) == 8 {
+                    Self::boss_dies(&mut a, obj);
+                }
+            }
+        }
+        obj.x_pos = (a.gs16(0x26) * 4) as f32;
+        obj.y_pos = a.gs16(0x28) as f32;
+        obj.direction = 1;
+        if (a.g8(0x0A) == 0x1D || a.g8(0x0A) == 0x2B) && self.spring_touch(level, &mut a)? {
+            drop(a);
+            *self.actors.get_mut(oid)? = None;
+            obj.remove = true;
+            return Some(());
+        }
+        let cls = a.g8(0x0A);
+        if matches!(cls, 1 | 5 | 38) && self.pickup_touch(level, &a)? {
+            drop(a);
+            *self.actors.get_mut(oid)? = None;
+            obj.remove = true;
+            return Some(());
+        }
+        if cls == 0 && a.g8(4) != 0x15 && obj.energy > 0 && self.shield_touch(level, &mut a, obj)? {
+            obj.state = st::KILL;
+            return Some(());
+        }
+        if a.flash > 0 {
+            a.flash -= 1;
+        }
+        self.draw(&a, obj)
+    }
+
+    /// `jj1SpringTouch(a)`: whether the spring is gone
+    fn spring_touch(&mut self, level: &mut Level, a: &mut Actor) -> Option<bool> {
+        let (x, y) = (a.gs16(0x26), a.gs16(0x28));
+        if !self.touches(level, a)? {
+            return Some(false);
+        }
+        let imp = s8v(*self.tables.t.get((a.g8(0x14) * 32 + 8) as usize)? as i32);
+        if imp == 0 {
+            return Some(false);
+        }
+        let rise = spring_rise(imp.abs());
+        let v = spring_speed(rise);
+        self.spring_dir = if imp < 0 { -1.0 } else { 1.0 };
+        let top = SPRING_RISE[SPRING_RISE.len() - 1];
+        self.spring_hold = if rise > top { (rise - top) / 8 } else { 0 };
+        let (_, pyf) = player_pos(level);
+        set_player_pos(level, None, Some(pyf - 4.0));
+        jjp_spring(level, v * self.spring_dir);
+        if a.g8(0x0A) == 0x1D {
+            a.s8(0x17, 1);
+        }
+        if !self.sound(level, a.g8(0x15), (x * 4) as f32, y as f32) {
+            // jjSample(x, y, SOUND::SPRING_SPRING1)
+            let water = level.water_level;
+            let pos = crate::actors::Vec2 { x: (x * 4) as f32, y: y as f32 };
+            level.sound.play(crate::sound::SoundSet::Content("Spring/spring.wav".into()), true, "", pos, false, 63.0 / 64.0, 1.0, water);
+        }
+        Some(a.g8(0x0A) == 0x1D && a.g8(0x1B) == 1)
+    }
+
+    /// `jj1Touches(a)`: the sprite's box against the player's
+    fn touches(&self, level: &mut Level, a: &Actor) -> Option<bool> {
+        self.sprite_touch(level, Self::facing_anim(a), a.g8(7), a.gs16(0x26), a.gs16(0x28))
+    }
+
+    /// `jj1SpriteTouch(n, f, x, y)`: seg4:3beb, the sprite and its linked parts against the player's box
+    fn sprite_touch(&self, level: &mut Level, mut n: i32, f: i32, mut x: i32, mut y: i32) -> Option<bool> {
+        let (px, py) = player_xy(level);
+        let (bx0, bx1, by0, by1) = (px + 1, px + 7, py, py + 34);
+        let mut k = 0;
+        loop {
+            let len = self.anim(n, 6)?;
+            if len > 0 && self.anim(n, 7 + f % len)? != 0xFF {
+                let (fw, h) = self.frame_size(n, f % len);
+                let (hx, hy) = self.frame_hot(n, f % len);
+                let (x0, y0, w) = (x + hx / 4, y + hy, (fw + 3) / 4);
+                if bx1 > x0 && x0 + w > bx0 && by1 > y0 && y0 + h > by0 {
+                    return Some(true);
+                }
+            }
+            let link = self.anim(n, 2)?;
+            if link == 0 || link >= 0x81 || k >= 9 {
+                return Some(false);
+            }
+            x += s8v(self.anim(n, 3)?);
+            y += s8v(self.anim(n, 4)?);
+            n = link;
+            k += 1;
+        }
+    }
+
+    /// `jj1ApplyPickup(a)`: by class, 5 the jump, 1 the blink, 33 / 36 the shields, 38 the airboard off
+    fn apply_pickup(&mut self, level: &mut Level, a: &Actor) {
+        match a.g8(0x0A) {
+            5 => {
+                if let Some(p) = jjp(level) {
+                    p.jump_strength -= 1.0;
+                }
+            }
+            1 => {
+                set_invincibility(level, -a.g8(0x16) * 60);
+                self.blink_snd = a.g8(0x15);
+            }
+            33 => self.shield2 = true,
+            36 => self.shield4 = 4,
+            38 => airboard_off(level),
+            _ => {}
+        }
+    }
+
+    /// `jj1PickupTouch(a)`: score, the pickup and its sound
+    fn pickup_touch(&mut self, level: &mut Level, a: &Actor) -> Option<bool> {
+        if !self.touches(level, a)? {
+            return Some(false);
+        }
+        let (x, y) = (a.gs16(0x26), a.gs16(0x28));
+        if let Some(p) = jjp(level) {
+            // jjP.score = jjP.score + 10 * obj[0Bh] (the C++ setter writes the field)
+            p.score += 10 * a.g8(0x0B) as i32;
+        }
+        self.apply_pickup(level, a);
+        if !self.sound(level, a.g8(0x15), (x * 4) as f32, y as f32) {
+            let water = level.water_level;
+            let pos = crate::actors::Vec2 { x: (x * 4) as f32, y: y as f32 };
+            level.sound.play(crate::sound::SoundSet::Content("Pickup/ammo.wav".into()), true, "", pos, false, 63.0 / 64.0, 1.0, water);
+        }
+        Some(true)
+    }
+
+    /// `jj1Hurt()`: unless blinking, a shield takes the hit (the two-ball one first) and the player blinks
+    fn jj1_hurt(&mut self, level: &mut Level) {
+        if invincibility(level) == 0 && (self.shield2 || self.shield4 > 0) {
+            if self.shield2 {
+                self.shield2 = false;
+            } else {
+                self.shield4 -= 1;
+            }
+            set_invincibility(level, -0x78);
+            return;
+        }
+        hurt(level);
+    }
+
+    /// `jj1ShieldTouch(a, obj)`: shielded and not blinking, a touched enemy loses a hit point a frame and does
+    /// not hurt; its last one kills it and takes a ball. Whether it died.
+    fn shield_touch(&mut self, level: &mut Level, a: &mut Actor, obj: &mut JjObj) -> Option<bool> {
+        let on = invincibility(level) >= 0 && (self.shield2 || self.shield4 > 0);
+        obj.player_handling = if on { handling::SPECIAL } else { handling::ENEMY };
+        if !on || !self.touches(level, a)? {
+            return Some(false);
+        }
+        let hp = s8v(a.g8(9)) - 1;
+        a.s8(9, hp);
+        obj.energy = hp as i8;
+        if hp > 0 {
+            return Some(false);
+        }
+        if self.shield4 > 0 {
+            self.shield4 -= 1;
+        } else {
+            self.shield2 = false;
+        }
+        let pts = obj.points as i32;
+        if let Some(p) = jjp(level) {
+            p.score += pts;
+        }
+        Some(true)
+    }
+
+    /// `jj1PlaceStart(p)`: the player at JJ1's start, x * 32 + 12, y * 32 + 2 + `JJ1_DY`, once
+    fn place_start(&mut self, level: &mut Level) {
+        if self.placed {
+            return;
+        }
+        self.placed = true;
+        if let [sx, sy] = self.tables.start[..] {
+            set_player_pos(level, Some((sx * 32 + 12) as f32), Some((sy * 32 + 2 + JJ1_DY) as f32));
+        }
+    }
+
+    /// `jj1HurtAt(x, y)`: a hazard cell at pixel (x, y)
+    fn hurt_at(&self, x: i32, y: i32) -> bool {
+        x >= 0 && y >= 0 && self.tables.hurt.binary_search(&((x >> 5) << 6 | (y >> 5))).is_ok()
+    }
+
+    /// `jj1HazardStep(p)`: not blinking and below the top, a hazard cell under one of four points hurts
+    fn hazard_step(&mut self, level: &mut Level, health: i32) {
+        if self.tables.hurt.is_empty() || health <= 0 || invincibility(level) < 0 {
+            return;
+        }
+        let x = player_xpx(level);
+        let y = player_xy(level).1;
+        if y <= 0 {
+            return;
+        }
+        if self.hurt_at(x + 0x0A, y) || self.hurt_at(x + 0x14, y) || self.hurt_at(x + 0x14, y + 0x1B) || self.hurt_at(x + 0x0A, y + 0x1B) {
+            self.jj1_hurt(level);
+        }
+    }
+
+    /// `jj1BlinkStep(p)`: the warning sound as the blink passes 78h and 3Ch frames left
+    fn blink_step(&mut self, level: &mut Level) {
+        let inv = -invincibility(level);
+        let prev = self.blink_prev;
+        if self.blink_snd > 0 && inv > 0 && ((prev > 0x78 && inv <= 0x78) || (prev > 0x3C && inv <= 0x3C)) {
+            let (x, y) = player_pos(level);
+            let n = self.blink_snd;
+            self.sound(level, n, x, y);
+        }
+        self.blink_prev = inv;
+    }
+
+    /// `jj1ShieldsStep(p)` without the drawing: the four-ball shield clears the two-ball one
+    fn shields_step(&mut self) {
+        if self.shield4 > 0 {
+            self.shield2 = false;
+            self.shield4 = self.shield4.min(4);
+        }
+    }
+
+    /// `jj1SpringsStep(p)` (for `jjP`)
+    fn springs_step(&mut self, level: &mut Level) {
+        if self.spring_hold <= 0 {
+            return;
+        }
+        let vy = jjp(level).map_or(0.0, |p| p.base.speed.y);
+        if if self.spring_dir < 0.0 { vy >= 0.0 } else { vy <= 0.0 } {
+            self.spring_hold = 0;
+            return;
+        }
+        self.spring_hold -= 1;
+        jjp_spring(level, 32.0 * self.spring_dir);
+    }
+
+    /// `jj1Player(p)`
+    fn player(&mut self, level: &mut Level, index: usize) -> Option<()> {
+        let health = level.players.get(index).copied().and_then(|id| level.actor(id)).map_or(0, |p| p.health());
+        if !self.jump_set {
+            self.jump_base = jjp(level).map_or(-10.0, |p| p.jump_strength);
+            self.jump_set = true;
+        }
+        if (health as i8) <= 0 {
+            if !self.dead {
+                self.water_base = self.water_start;
+                self.water_target = self.water_start;
+            }
+            let base = self.jump_base;
+            if let Some(p) = jjp(level) {
+                p.jump_strength = base;
+            }
+            self.shield2 = false;
+            self.shield4 = 0;
+            self.blink_snd = 0;
+            self.dead = true;
+        } else {
+            self.dead = false;
+        }
+        self.place_start(level);
+        self.water_step(level)?;
+        self.hazard_step(level, health as i8 as i32);
+        if !self.ready {
+            return Some(());
+        }
+        if self.dead {
+            self.weapons_reset();
+        }
+        self.bullets_step(level)?;
+        self.pickups_step(level)?;
+        self.springs_step(level);
+        self.blink_step(level);
+        self.shields_step();
+        let Some(pid) = level.players.get(index).copied() else { return Some(()) };
+        let pos_of = |level: &mut Level| level.actor(pid).map_or((0.0, 0.0), |p| (p.base().pos.x, p.base().pos.y));
+        let set_p = |level: &mut Level, x: Option<f32>, y: Option<f32>| {
+            if let Some(p) = level.actor(pid) {
+                let b = p.base_mut();
+                // the hitbox goes along (`jjPLAYER::set_xPos()` / `set_yPos()`)
+                if let Some(x) = x {
+                    b.aabb_inner = b.aabb_inner.offset(crate::actors::Vec2::new(x - b.pos.x, 0.0));
+                    b.pos.x = x;
+                }
+                if let Some(y) = y {
+                    b.aabb_inner = b.aabb_inner.offset(crate::actors::Vec2::new(0.0, y - b.pos.y));
+                    b.pos.y = y;
+                }
+                b.reset_path_tracking();
+            }
+        };
+        // seg5:876F: riding moves the player by the platform's motion
+        if self.on {
+            for _ in 0..self.ride_dx.max(0) {
+                let (px, py) = player_xy(level);
+                if map_free(level, px + 8, py + 8) && map_free(level, px + 8, py + 0x12) {
+                    let x = pos_of(level).0;
+                    set_p(level, Some(x + 1.0), None);
+                }
+            }
+            for _ in 0..(-self.ride_dx).max(0) {
+                let (px, py) = player_xy(level);
+                if map_free(level, px + 1, py + 8) && map_free(level, px + 1, py + 0x12) {
+                    let x = pos_of(level).0;
+                    set_p(level, Some(x - 1.0), None);
+                }
+            }
+            for _ in 0..self.ride_dy.max(0) {
+                let (px, py) = player_xy(level);
+                if map_free(level, px + 2, py + 0x1F) && map_free(level, px + 6, py + 0x1F) && py < 0x7FF {
+                    let y = pos_of(level).1;
+                    set_p(level, None, Some(y + 1.0));
+                }
+            }
+            if self.ride_dy < 0 && player_xy(level).1 > 0 {
+                let y = pos_of(level).1;
+                set_p(level, None, Some(y + self.ride_dy as f32));
+                let (px, py) = player_xy(level);
+                if !(map_free(level, px + 2, py + 3) && map_free(level, px + 6, py + 3)) {
+                    let left = level.actor(pid).is_some_and(|p| p.base().has(state::IS_FACING_LEFT));
+                    if let Some(p) = level.actor(pid) {
+                        p.base_mut().speed.x = if !left { -4.0 } else { 4.0 };
+                    }
+                    let y = pos_of(level).1;
+                    set_p(level, None, Some(y + 13.0));
+                    if let Some(p) = level.actor(pid) {
+                        p.base_mut().speed.y = 0.0;
+                    }
+                }
+            }
+        }
+        self.ride_dx = 0;
+        self.ride_dy = 0;
+        // seg5:369D: standing on a platform (class 6)
+        self.on = false;
+        for i in 1..level.objects.count {
+            let Some(a) = self.actors.get(i as usize).cloned().flatten() else { continue };
+            if level.script_object(i).is_none() || a.borrow().g8(0x0A) != 6 {
+                continue;
+            }
+            self.ride = i;
+            let a = a.borrow();
+            let (n, f) = (a.g8(5), a.g8(7));
+            let ax = s8v(self.anim(n, 0x1A + f)?) + a.gs16(0x26);
+            let by = s8v(self.anim(n, 0x2D + f)?) + a.gs16(0x28);
+            let c = self.spr_width(self.anim(n, 7 + f)?) - 2;
+            let (px, py) = player_xy(level);
+            let ys = level.actor(pid).map_or(0.0, |p| p.base().speed.y);
+            if ax < px + 6 && px < ax + c && py < by + 5 && by < py + 0x1E && ys >= 0.0 {
+                self.on = true;
+                set_p(level, None, Some((by - 0x1D + JJ1_DY) as f32));
+                if let Some(p) = level.actor(pid) {
+                    p.base_mut().speed.y = 0.0;
+                }
+                break;
+            }
+        }
+        Some(())
+    }
+}
+
+impl Jj1Script {
+    /// `jj1SoundsInit(JJ1_SND)`
+    fn sounds_init(&mut self, level: &Level) {
+        // (the files are only looked up; nothing of them reaches the logic)
+        self.snd = vec![None; 33];
+        for n in 1..self.tables.snd.len().min(33) {
+            let f = &self.tables.snd[n];
+            if !f.is_empty() {
+                self.snd[n] = level.sound.script_file(f);
+            }
+        }
+    }
+
+    /// `jj1Sound(n, x, y)`: slot n's sample at (x, y); false when the slot has none
+    fn sound(&self, level: &mut Level, n: i32, x: f32, y: f32) -> bool {
+        let Some(Some(path)) = (if (1..=32).contains(&n) { self.snd.get(n as usize) } else { None }) else { return false };
+        let water = level.water_level;
+        // `jjSample(x, y, sample)`: volume 63 of 64, the sample's own rate
+        level.sound.play(crate::sound::SoundSet::File(path.clone()), true, "", crate::actors::Vec2 { x, y }, false, 63.0 / 64.0, 1.0, water);
+        true
+    }
+}
+
+impl LevelScript for Jj1Script {
+    /// `TouchScriptObjects()`: no JJ1 object is a SPECIAL or PICKUP one, so only each object's hitbox, in object order
+    fn after_tick(&mut self, level: &mut Level, _ticks: i32) {
+        for id in 0..level.objects.count {
+            level.update_script_aabb(id);
+        }
+    }
+
+    fn on_level_load(&mut self, level: &mut Level) {
+        let _ = (|| {
+            self.water_init(level);
+            self.load();
+            self.pickups_init(level)?;
+            self.ripple_init(level)?;
+            self.sounds_init(level);
+            // jj1PaletteInit(): drawing
+            Some(())
+        })();
+    }
+
+    fn on_player(&mut self, level: &mut Level, index: usize, ticks: i32) {
+        self.ticks = ticks;
+        let _ = self.player(level, index);
+    }
+
+    fn behave(&mut self, level: &mut Level, obj: &mut JjObj, ticks: i32, boss: &mut bool) {
+        self.ticks = ticks;
+        if obj.behavior == Behavior::Jj1 {
+            let _ = self.jj1_behavior(level, obj, boss);
+        }
+    }
+
+    /// `jj1Load()` gives the stand-ins' presets `jj1Behavior` (`scriptedCollisions` false, `deactivates`)
+    fn preset_override(&self, ty: EventType) -> Option<(u8, JjObj)> {
+        if !self.ready {
+            return None;
+        }
+        // (RebuildPresetOverrides() goes through the events in order: the last one for a type wins)
+        let mut ids: Vec<i32> = self.tables.stand_ins.clone();
+        ids.sort();
+        let id = ids.into_iter().filter(|&id| stand_in_event(id) == ty).last()?;
+        let preset = JjObj { behavior: Behavior::Jj1, scripted_collisions: false, deactivates: true, ..JjObj::from_preset(id as u8, None) };
+        Some((id as u8, preset))
+    }
+
+    fn anims(&self) -> Option<super::anims::Source> {
+        self.anims.clone().map(super::anims::Source::Set)
+    }
+}
+
+/// The script of a level, if it has one: `<level>.j2as` next to the `.j2l`, which must be a JJ1 conversion
+/// (it includes `jj1engine.asc` or its copy `jj1xengine.asc`, found in `source`, as `OnProcessInclude()` finds it). The `.j2a` comes from
+/// the content files, else from `source` (`OpenScriptFile()`).
+pub fn open(level_file: &std::path::Path, source: &std::path::Path, files: &crate::content::ContentFiles) -> Result<Option<Jj1Script>, String> {
+    // (no script is no script; one that is not UTF-8, as many JJ2+ scripts are not, is still one: not the JJ1's)
+    let Ok(bytes) = std::fs::read(level_file.with_extension("j2as")) else { return Ok(None) };
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    // the converter's prefix names the engine copy (jj1engine.asc, jj1xengine.asc: the same file)
+    let Some(name) = ["jj1engine.asc", "jj1xengine.asc"].into_iter().find(|n| text.contains(&format!("#include \"{n}\""))) else {
+        return Err(format!("{}: only the JJ1 conversions' scripts are ported", level_file.display()));
+    };
+    let engine = std::fs::read_to_string(source.join(name)).map_err(|e| format!("{name}: {e}"))?;
+    let tables = Tables::parse(&text, &engine)?;
+    let data = files.read(&tables.j2a).or_else(|| std::fs::read(source.join(&tables.j2a)).ok());
+    let anims = data.and_then(|d| j2a::load_set(&d, 0));
+    Ok(Some(Jj1Script::new(tables, anims)))
+}

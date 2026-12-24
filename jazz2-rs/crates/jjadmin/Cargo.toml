@@ -1,0 +1,8 @@
+[package]
+name = "jjadmin"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+description = "Web management for the game servers: start, stop, settings and logs (std only)"
+
+[dependencies]

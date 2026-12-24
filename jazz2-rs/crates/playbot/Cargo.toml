@@ -1,0 +1,9 @@
+[package]
+name = "playbot"
+description = "A bot that learns to play levels and reports what is broken in them (JJ1 -> JJ2 conversions first)"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+jazz2-core = { path = "../jazz2-core" }

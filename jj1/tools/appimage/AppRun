@@ -1,0 +1,4 @@
+#!/bin/sh
+# Jazz Jackrabbit 1 (Rust port). Saves go to --save (default ./save).
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/usr/bin/jazzsdl" "$@"

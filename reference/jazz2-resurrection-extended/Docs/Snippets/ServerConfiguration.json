@@ -1,0 +1,122 @@
+{
+	/* The file can contain both multi-line comments */
+	// and single-line comments
+	
+	/* "$include" directive can be used to include configuration from another file */
+	"$include": "BaseConfig.json",
+	
+	"ServerName": "{PlayerName}'s Server",
+	
+	"ServerPort": 7438,
+	"WsPort": 7438,
+	"WsCertPath": "cert.pem",
+	"WsKeyPath": "key.pem",
+
+	/* "ServerAddressOverride" allows to specify alternative public server address */
+	/*"ServerAddressOverride": "123.123.123.123",*/
+	
+	"WelcomeMessage": "Welcome to the {PlayerName}'s server!",
+	"MaxPlayerCount": 16,
+	"MinPlayerCount": 1,
+	"IsPrivate": false,
+	"UPnP": true, /* Extended: ask the home router to forward ServerPort (UDP), removed again on shutdown */
+	"RequiresDiscordAuth": false,
+	"AllowedPlayerTypes": 7, /* Jazz + Spaz + Lori */
+	"IdleKickTimeSecs": 600,
+	"ReconnectWindowSecs": 600, /* 0 or less disables reconnect resume */
+
+	/* Only whitelisted players can join if the whitelist is specified */
+	/*"WhitelistedUniquePlayerIDs": {
+		"8C0D:9387:CDE3:F357:8D8B:8667:3123:1645": "User-defined comment 1"
+	},*/
+	
+	/* Admins can use server commands in the console */
+	"AdminUniquePlayerIDs": {
+		"370D:9320:3785:3216:9876:8843:323C:1401": "*"
+	},
+
+	/* Admins can use cheats in any game mode, other players only in Cooperation */
+	"AllowCheats": false,
+	
+	"BannedUniquePlayerIDs": {
+		"8C0D:8887:CDE3:F357:8D8B:8837:3123:1645": "User-defined comment 1",
+		"990D:9320:3755:3216:9876:8843:323C:1401": "User-defined comment 2"
+	},
+	"BannedIPAddresses": {
+		"192.168.1.2": "User-defined comment 1",
+		"111.222.333.444": "User-defined comment 2"
+	},
+
+	/* Server events can be posted to a webhook (mainly Discord), so they show up
+	   as notifications in the linked channel - every notification carries the server
+	   name, so multiple servers can be aggregated into a single channel */
+	/*"WebhookUrl": "https://discord.com/api/webhooks/000000000000000000/XXXXXXXXXXXXXXXXXXXX",*/
+	/* If "WebhookEvents" is not specified, the default set below is used, "RoundStarted",
+	   "ChatMessages", "PlayerRoasted", "PlayerLapFinished" and "FlagCaptured" can also be enabled */
+	/*"WebhookEvents": [ "ServerLifecycle", "PlayerConnected", "PlayerDisconnected",
+	   "PlayerKicked", "LevelChanged", "RoundEnded", "ChampionshipEnded" ],*/
+
+	"ReforgedGameplay": true,
+	/* "AllowLedgeClimb" defaults to the value of "ReforgedGameplay", players can still
+	   disable ledge climbing for themselves, but they can never enable it if the server
+	   doesn't allow it */
+	"AllowLedgeClimb": true,
+	/* Extended: taken pickups come back after this many seconds (0: never, only generators, as JJ2+) */
+	"PickupRespawnSecs": 0,
+	/* Extended: JJ2+'s fast respawn of generated ammo and weapon power-ups (5 seconds at most) */
+	"FastAmmoRespawn": false,
+	"FastPowerupRespawn": false,
+	"RandomizePlaylist": false,
+	"TotalPlayerPoints": 100,
+	"PlayerStacking": true,
+	
+	/* These properties are redundant, because they are overriden by the playlist */
+	"GameMode": "battle",
+	"Elimination": false,
+	"InitialPlayerHealth": -1,
+	"MaxGameTimeSecs": 900,
+	"PreGameSecs": 60,
+	"SpawnInvulnerableSecs": 4,
+	"TotalKills": 10,
+	"TotalLaps": 3,
+	"TotalTreasureCollected": 0,
+	"OvertimeSecs": 0,
+	
+	/* Spectating */
+	"EnableSpectate": true,
+	"EnableFreeCamera": true,
+	"AllowJoinDuringRound": true,
+	"JoinCooldownSecs": 0,
+
+	/* Playlist can contain unlimited number of entries */
+	"Playlist":
+	[
+		{
+			"LevelName": "arace1",
+			"GameMode": "race",
+			"Elimination": false,
+			"InitialPlayerHealth": -1,
+			"MaxGameTimeSecs": 900,
+			"PreGameSecs": 60,
+			"SpawnInvulnerableSecs": 4,
+			"TotalKills": 10,
+			"TotalLaps": 3,
+			"TotalTreasureCollected": 0,
+			"OvertimeSecs": 60
+		},
+		{
+			"LevelName": "battle1",
+			"GameMode": "battle",
+			"Elimination": false,
+			"InitialPlayerHealth": -1,
+			"MaxGameTimeSecs": 900,
+			"PreGameSecs": 60,
+			"SpawnInvulnerableSecs": 4,
+			"TotalKills": 10,
+			"TotalLaps": 3,
+			"TotalTreasureCollected": 0
+		}
+	],
+	
+	"PlaylistIndex": 0
+}

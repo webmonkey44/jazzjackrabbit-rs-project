@@ -1,0 +1,11 @@
+[package]
+name = "resnet"
+description = "Jazz² Resurrection's own multiplayer protocol (3.8.1 wire, as the C++ tree) on the enet crate, std only"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+enet = { path = "../enet" }
+# UpdateAllActors is raw deflate (already a dependency of jazz2-core)
+miniz_oxide = "0.9"
