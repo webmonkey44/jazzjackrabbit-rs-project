@@ -21,6 +21,7 @@
 //! [--character 1..3] LEVEL...` where LEVEL is `EPISODE/LEVEL` or `@FILE` (one per line). No learning crates
 //! or GPU code: the model is a small table, trained with a policy-gradient rule (see [`Model`]).
 
+mod extras;
 mod jj1;
 
 use jazz2_core::actors::player::Player;
@@ -1200,6 +1201,98 @@ fn trace(moves: &str, name: &str, game: &str, dir: &Path, character: u8, jj1: (&
     }
 }
 
+/// --extras on one JJ1 level: explore it as it is, then per enhancement replay the deepest inputs with it on
+/// (compared with the same input without it) and explore a while with it (a private copy of the model, so an
+/// enhancement's moves do not train the shared one). Reports of one kind repeat per level and enhancement only
+/// once (the count goes into the summary).
+fn extras_level(
+    env: &mut jj1::Jj1Env,
+    name: &str,
+    model: &Mutex<Model>,
+    model_path: &Path,
+    list: &[&'static extras::Extra],
+    (rounds, deadline, extra_seconds, replays): (usize, Instant, u64, usize),
+    seed: u64,
+    stop: &AtomicBool,
+) -> Vec<Report> {
+    let mut out = Vec::new();
+    let (base_reps, archive, _) = explore(env, name, model, rounds, deadline, seed, stop);
+    out.extend(base_reps.into_iter().filter(|r| r.kind != "level_summary" && r.kind != "exit_reached"));
+    // the deepest inputs, none the start of another chosen one
+    let mut all: Vec<&Entry> = archive.values().collect();
+    all.sort_by(|a, b| b.frames.cmp(&a.frames));
+    let mut inputs: Vec<Vec<Step>> = Vec::new();
+    for e in all {
+        if inputs.len() >= replays {
+            break;
+        }
+        if !inputs.iter().any(|i| i.starts_with(&e.steps)) {
+            inputs.push(e.steps.clone());
+        }
+    }
+    let base_cells: HashSet<Cell> = archive.keys().copied().collect();
+    let work = env.work.clone();
+    let lh = |n: &str| work.join(format!("{n}.lh"));
+    let mut base_runs = Vec::new();
+    for steps in &inputs {
+        env.extra = None;
+        env.hashes = Some(lh("base"));
+        env.rollout(steps, 0);
+        let h = std::fs::read_to_string(lh("base")).unwrap_or_default();
+        base_runs.push((env.rows.clone(), h));
+    }
+    for &x in list {
+        if stop.load(Ordering::Relaxed) {
+            break;
+        }
+        let mut found: Vec<Report> = Vec::new();
+        let mut cells: HashSet<Cell> = HashSet::new();
+        let mut frames = 0i64;
+        let mut runs = 0usize;
+        env.extra = Some(x);
+        for (steps, (brows, bh)) in inputs.iter().zip(&base_runs) {
+            env.hashes = Some(lh(x.name));
+            let p = env.rollout(steps, 0);
+            runs += 1;
+            frames += p.frames as i64;
+            cells.extend(p.cells.iter().map(|c| c.0));
+            found.extend(p.reports);
+            let h = std::fs::read_to_string(lh(x.name)).unwrap_or_default();
+            found.extend(extras::compare(x, name, (brows, bh), (&env.rows, &h), steps));
+        }
+        env.hashes = None;
+        let own = Mutex::new(Model::load(model_path));
+        let dl = Instant::now() + Duration::from_secs(extra_seconds);
+        let (reps, arch, _) = explore(env, name, &own, rounds, dl, seed ^ 0x5eed, stop);
+        cells.extend(arch.keys().copied());
+        found.extend(reps.into_iter().filter(|r| r.kind.starts_with("extra_") || r.kind == "jj1_run_failed" || r.kind == "engine_panic"));
+        env.extra = None;
+        // one report per kind; the rest counted
+        let mut kinds: HashMap<&'static str, usize> = HashMap::new();
+        for r in found {
+            let n = kinds.entry(r.kind).or_insert(0);
+            *n += 1;
+            if *n == 1 {
+                out.push(r);
+            }
+        }
+        let mut counts: Vec<String> = kinds.iter().map(|(k, n)| format!("{k} x{n}")).collect();
+        counts.sort();
+        let new = cells.difference(&base_cells).count();
+        let lost = base_cells.difference(&cells).count();
+        out.push(Report {
+            kind: "extra_summary",
+            level: name.to_string(),
+            frame: 0,
+            x: 0.0,
+            y: 0.0,
+            detail: format!("{}: {runs} replays ({frames} frames) + {} places explored; places {} (without: {}, new {new}, not reached {lost}); {}", x.name, arch.len(), cells.len(), base_cells.len(), if counts.is_empty() { "no problems".to_string() } else { counts.join(", ") }),
+            steps: Vec::new(),
+        });
+    }
+    out
+}
+
 fn main() {
     let mut dir = PathBuf::from(".");
     let mut out = PathBuf::from("playbot-out");
@@ -1217,6 +1310,10 @@ fn main() {
     let mut net_frames = 2400i32;
     let mut net_seed = 1u64;
     let mut trace_moves: Option<String> = None;
+    let mut extras_list: Option<String> = None;
+    let mut jj1_mode: Option<String> = None;
+    let mut extra_seconds = 30u64;
+    let mut extra_replays = 4usize;
     let mut levels: Vec<String> = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -1236,6 +1333,10 @@ fn main() {
             "--net-input" => net_input_path = args.next().map(PathBuf::from),
             "--frames" => net_frames = args.next().and_then(|v| v.parse().ok()).unwrap_or(net_frames),
             "--trace" => trace_moves = args.next(),
+            "--extras" => extras_list = args.next(),
+            "--jj1-mode" => jj1_mode = args.next(),
+            "--extra-seconds" => extra_seconds = args.next().and_then(|v| v.parse().ok()).unwrap_or(extra_seconds),
+            "--extra-replays" => extra_replays = args.next().and_then(|v| v.parse().ok()).unwrap_or(extra_replays),
             "--seed" => net_seed = args.next().and_then(|v| v.parse().ok()).unwrap_or(net_seed),
             l if l.starts_with('@') => {
                 if let Ok(t) = std::fs::read_to_string(&l[1..]) {
@@ -1283,7 +1384,7 @@ fn main() {
         return;
     }
     if levels.is_empty() {
-        eprintln!("usage: playbot --dir GAME_DIR --out DIR [--model FILE] [--threads N] [--rounds N] [--seconds N per level] [--character 1..3] [--game jj2|jj1 --jj1-bin JAZZ --jj1-save DIR --jj1-dir JJ1_ROOT] EPISODE/LEVEL... | @LIST\n       playbot --compare CELLS_DIR --out DIR\n       playbot --dir GAME_DIR --model FILE --net-input OUT.txt [--frames N] [--seed N] [--character 1..3] EPISODE/LEVEL");
+        eprintln!("usage: playbot --dir GAME_DIR --out DIR [--model FILE] [--threads N] [--rounds N] [--seconds N per level] [--character 1..3] [--game jj2|jj1 --jj1-bin JAZZ --jj1-save DIR --jj1-dir JJ1_ROOT [--extras all|NAME,...] [--jj1-mode NAME]] EPISODE/LEVEL... | @LIST\n       playbot --compare CELLS_DIR --out DIR\n       playbot --dir GAME_DIR --model FILE --net-input OUT.txt [--frames N] [--seed N] [--character 1..3] EPISODE/LEVEL");
         std::process::exit(2);
     }
     let _ = std::fs::create_dir_all(out.join("repro"));
@@ -1293,6 +1394,21 @@ fn main() {
     let written = Arc::new(Mutex::new(0usize));
     let stop = Arc::new(AtomicBool::new(false));
     let levels = Arc::new(levels);
+    let extras: Arc<Vec<&'static extras::Extra>> = Arc::new(extras_list.as_deref().map(extras::select).unwrap_or_default());
+    if !extras.is_empty() && game != "jj1" {
+        eprintln!("--extras needs --game jj1");
+        std::process::exit(2);
+    }
+    // --jj1-mode NAME: every run with that enhancement on (to train a model for
+    // flying / underwater play); the model file should be the mode's own
+    let jj1_mode: Option<&'static extras::Extra> = jj1_mode.as_deref().map(|n| {
+        let v = extras::select(n);
+        if v.len() != 1 || game != "jj1" {
+            eprintln!("--jj1-mode takes one enhancement name and needs --game jj1");
+            std::process::exit(2);
+        }
+        v[0]
+    });
     // quiet the game's own panic messages: the bot reports them
     std::panic::set_hook(Box::new(|_| {}));
     let started = Instant::now();
@@ -1312,6 +1428,7 @@ fn main() {
             jj1_save.clone(),
             jj1_dir.clone(),
         );
+        let extras = extras.clone();
         handles.push(std::thread::spawn(move || {
             // each thread its own loader (its resource cache is not shared between threads)
             let loader = LevelLoader::new(&dir, false);
@@ -1324,6 +1441,29 @@ fn main() {
                 let t0 = Instant::now();
                 let deadline = t0 + Duration::from_secs(seconds);
                 let seed = 0x9e37_79b9_7f4a_7c15u64 ^ (i as u64).wrapping_mul(0x1000_0001) ^ t as u64;
+                if !extras.is_empty() {
+                    let map = match loader.start(&LevelInit::new_game(name, character), seeded_rng(), 0) {
+                        Ok(l) => l,
+                        Err(e) => {
+                            eprintln!("{name}: the converted level does not load: {e}");
+                            continue;
+                        }
+                    };
+                    let Some(mut env) = jj1::Jj1Env::new(jj1_bin.clone(), jj1_save.clone(), name, map, out.join("work").join(format!("t{t}")), jj1_dir.clone()) else {
+                        eprintln!("{name}: not a jj1wWWlL level");
+                        continue;
+                    };
+                    let reps = extras_level(&mut env, name, &model, &model_path, &extras, (rounds, deadline, extra_seconds, extra_replays), seed, &stop);
+                    let mut w = written.lock().unwrap();
+                    for r in &reps {
+                        *w += 1;
+                        write_report(&out, r, *w);
+                    }
+                    let bad = reps.iter().filter(|r| r.kind != "extra_summary").count();
+                    eprintln!("[{:>6.0}s] {} extras done in {:.0}s: {} problem(s)", started.elapsed().as_secs_f32(), name, t0.elapsed().as_secs_f32(), bad);
+                    model.lock().unwrap().save(&model_path);
+                    continue;
+                }
                 let mut env: Box<dyn Env> = if game == "jj1" {
                     let map = match loader.start(&LevelInit::new_game(name, character), seeded_rng(), 0) {
                         Ok(l) => l,
@@ -1333,7 +1473,10 @@ fn main() {
                         }
                     };
                     match jj1::Jj1Env::new(jj1_bin.clone(), jj1_save.clone(), name, map, out.join("work").join(format!("t{t}")), jj1_dir.clone()) {
-                        Some(e) => Box::new(e),
+                        Some(mut e) => {
+                            e.extra = jj1_mode;
+                            Box::new(e)
+                        }
                         None => {
                             eprintln!("{name}: not a jj1wWWlL level");
                             continue;

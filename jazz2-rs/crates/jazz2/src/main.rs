@@ -17,6 +17,7 @@ mod canvas;
 mod cinematics;
 mod controls;
 mod converter;
+mod debuglog;
 mod flow;
 mod font;
 mod hud;
@@ -245,6 +246,10 @@ fn parse_args() -> Result<Args, String> {
 
 /// The default keyboard scheme (`ControlScheme`): arrows, Space fire, V jump, C run, X change weapon
 fn main() {
+    // a -debug copy: run the game as a child and log it
+    if let Some(code) = debuglog::run() {
+        std::process::exit(code);
+    }
     let mut args = match parse_args() {
         Ok(a) => a,
         Err(e) => {
@@ -392,6 +397,8 @@ struct Session {
     halted: Option<String>,
     /// set when the game moves to another level (the window title follows)
     title: Option<String>,
+    /// the level's name in the window title, followed by player 1's position
+    place: String,
     /// the level asked to change (`ChangeLevel()`): the target as given, with the players' carry-overs
     change: Option<LevelInit>,
     /// the sound effects play (windowed and not muted, or recorded)
@@ -552,7 +559,7 @@ impl Session {
             panel.start_level(&name);
             hud.jj1 = Some(panel);
         }
-        Ok(Session { loader, lvl, view, camera, hud, halted: None, title: Some(name), change: None, sound: false })
+        Ok(Session { loader, lvl, view, camera, hud, halted: None, title: Some(name.clone()), place: name, change: None, sound: false })
     }
 
     /// The episode of the level playing
@@ -649,6 +656,7 @@ impl Session {
             j.start_level(&init.level_name);
         }
         self.title = Some(init.level_name.clone());
+        self.place = init.level_name.clone();
         Ok(())
     }
 
@@ -713,6 +721,11 @@ fn run_headless(args: Args) -> Result<(), String> {
         audio = Some(a);
     }
     let trace = std::env::var_os("JAZZ2_TRACE").is_some();
+    // JAZZ2_TRACE=FILE (not "1"): every frame's TraceTestFrame() line to that file, as the C++ writes it
+    let mut trace_file = std::env::var_os("JAZZ2_TRACE")
+        .filter(|v| v != "1")
+        .and_then(|v| std::fs::File::create(v).ok())
+        .map(std::io::BufWriter::new);
     let last = args
         .frames
         .or_else(|| args.shots.iter().map(|x| x.0).max())
@@ -753,6 +766,10 @@ fn run_headless(args: Args) -> Result<(), String> {
         }
         if let Some(a) = &mut audio {
             a.render();
+        }
+        if let Some(f) = trace_file.as_mut() {
+            use std::io::Write;
+            let _ = writeln!(f, "{}", s.lvl.trace_line());
         }
         if trace && s.lvl.test_frame % 50 == 0 {
             let pos = s
@@ -1313,7 +1330,25 @@ fn run(args: Args) -> Result<(), String> {
         }
         let title = match &mut mode {
             Mode::Menu(_) | Mode::Cinematic(..) => (in_menu != Some(true)).then(|| "Jazz2 (Rust)".to_string()),
-            Mode::Game(s, _) => s.title.take().map(|t| format!("Jazz2 (Rust) - {t}")),
+            Mode::Game(s, _) => match s.title.take() {
+                Some(t) if t.starts_with("stopped") => Some(format!("Jazz2 (Rust) - {t}")),
+                // the level and player 1's position (pixels and tiles), four times a second
+                t if s.halted.is_none() && (t.is_some() || s.lvl.test_frame % 15 == 0) => {
+                    let pos = s.lvl.players.first().copied().and_then(|id| s.lvl.actor(id).map(|a| a.base().pos));
+                    Some(match pos {
+                        Some(p) => format!(
+                            "Jazz2 (Rust) - {} - x {:.0} y {:.0} (tile {}, {})",
+                            s.place,
+                            p.x,
+                            p.y,
+                            (p.x / 32.0).floor() as i32,
+                            (p.y / 32.0).floor() as i32
+                        ),
+                        None => format!("Jazz2 (Rust) - {}", s.place),
+                    })
+                }
+                _ => None,
+            },
         };
         in_menu = Some(matches!(mode, Mode::Menu(_) | Mode::Cinematic(..)));
         if let Some(t) = title {

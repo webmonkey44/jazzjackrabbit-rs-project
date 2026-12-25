@@ -1,7 +1,8 @@
 //! JJ1 level -> JJ2 level + tileset.
 //!
 //! Exact: the map, every tile's pixels, the collision masks (JJ1 masks
-//! are 8x8 grids of 4x4-pixel blocks, expanded to JJ2's per-pixel masks),
+//! are 8x8 grids of 4x4-pixel blocks, expanded to JJ2's per-pixel masks;
+//! except slopes, see smooth_slope(), and one-way ends over slopes),
 //! the sky / row-shade colours (baked into a background layer locked to
 //! the level, as JJ1 indexes them by level row), start position, links.
 //! Approximate: colours beyond the 150 free JJ2 palette slots (merged to
@@ -129,6 +130,7 @@ fn script(
     sounds: &[String],
     slots: &[i32; 256],
     base: &[u8],
+    masks: &[i32],
 ) -> String {
     let slot_list = slots
         .iter()
@@ -215,13 +217,17 @@ const array<int> JJ1_RIPPLE = {{{rp_cells}}};\n\n\
 // sound slots 0..32 (PlaySound n): the .wav of each slot the level's\n\
 // templates use (obj[15h])\n\
 const array<string> JJ1_SND = {{{snd}}};\n\n\
+// cells whose JJ2 mask differs from JJ1's (slopes, low ceilings, one-way\n\
+// ends) and the one-way cells: x << 6 | y, the JJ2 tile there, JJ1's 8 mask rows. The actors\n\
+// test JJ1's (seg9:0002) while the cell keeps that tile\n\
+const array<int> JJ1_MASKS = {{{mk}}};\n\n\
 // JJ2 events standing in for the enemies (taken over when the set loads)\n\
 const array<uint8> JJ1_STANDINS = {{{si}}};\n\n\
 // palette cycles: each JJ1 colour's own JJ2 palette entry (-1: not\n\
 // cycled or not used) and the JJ1 base palette (517Ch, 8-bit RGB)\n\
 const array<int> JJ1_SLOT = {{{slot_list}}};\n\
 const array<uint8> JJ1_PAL = {{\n    {pal}}};\n\n\
-void onLevelLoad() {{\n    jj1WaterInit(JJ1_TYPE, JJ1_WATER);\n    jj1Load(\"{name}.j2a\", JJ1_STANDINS);\n    jj1PickupsInit(JJ1_WPICK);\n    jj1RippleInit(JJ1_RIPPLE);\n    jj1SoundsInit(JJ1_SND);\n    jj1PaletteInit(JJ1_TYPE, JJ1_SLOT, JJ1_PAL);\n}}\nvoid onPlayer(jjPLAYER@ p) {{\n    jj1Player(p);\n}}\n",
+void onLevelLoad() {{\n    jj1WaterInit(JJ1_TYPE, JJ1_WATER);\n    jj1Load(\"{name}.j2a\", JJ1_STANDINS);\n    jj1PickupsInit(JJ1_WPICK);\n    jj1RippleInit(JJ1_RIPPLE);\n    jj1SoundsInit(JJ1_SND);\n    jj1MasksInit(JJ1_MASKS);\n    jj1PaletteInit(JJ1_TYPE, JJ1_SLOT, JJ1_PAL);\n}}\nvoid onPlayer(jjPLAYER@ p) {{\n    jj1Player(p);\n}}\n",
         lv = l.level,
         w = l.world,
         lt = l.level_type,
@@ -235,6 +241,7 @@ void onLevelLoad() {{\n    jj1WaterInit(JJ1_TYPE, JJ1_WATER);\n    jj1Load(\"{na
         p = bytes_list(&l.paths[..l.paths.iter().rposition(|&b| b != 0).map_or(0, |i| i + 1)]),
         pal = bytes_list(base),
         si = STAND_INS.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(","),
+        mk = masks.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(","),
     )
 }
 
@@ -314,6 +321,7 @@ pub fn convert(
         for i in 0..1024 {
             sm[i] = solid(t, i % 32, i / 32);
         }
+        smooth_slope(&l.masks[t * 8..t * 8 + 8], &mut sm);
         tiles.push((px, sm));
     }
     // cells flagged 8000h show 7Fh pixels as colour 1Fh (not on type 0)
@@ -382,6 +390,412 @@ pub fn convert(
             } else {
                 t as u16 + 1
             };
+        }
+    }
+    // A one-way platform (7Ah) ending where a slope rises out from under
+    // it: JJ2's ground movement treats one-way tiles as solid for the whole
+    // body while not rising (Downwards = speed.y >= 0), so a player walking
+    // up the slope hits the platform's end with its head and stops (JJ1
+    // only tests the feet). That end cell gets a copy of its tile without
+    // a mask.
+    let mut unmasked: HashMap<u16, u16> = HashMap::new();
+    for y in 0..MAP_H {
+        for x in 0..MAP_W {
+            let c = l.cell(x, y);
+            if (c >> 8) & 0x7F != 0x7A || main[y * MAP_W + x] == 0 {
+                continue;
+            }
+            let dir = |cx: usize| slope_dir(&l.masks[(l.cell(cx, y) & 0xFF) as usize * 8..][..8]);
+            let under = (x + 1 < MAP_W && dir(x + 1) > 0) || (x > 0 && dir(x - 1) < 0);
+            if !under {
+                continue;
+            }
+            let t = main[y * MAP_W + x];
+            let v = *unmasked.entry(t).or_insert_with(|| {
+                tiles.push((tiles[t as usize].0.clone(), [false; 1024]));
+                (tiles.len() - 1) as u16
+            });
+            main[y * MAP_W + x] = v;
+            notes.push(format!("one-way end ({x},{y}) over a slope: no mask"));
+        }
+    }
+    // Low ceilings. JJ1 tests walls only 8 and 18 pixels below the top of
+    // the player (the feet are at 31), so it walks under a ceiling 24
+    // pixels above the floor with its head inside the ceiling's tiles.
+    // JJ2's hitbox is solid all over (28 pixels high, Reforged 30), so
+    // those tunnels are tight or closed, and JJ2's player is drawn taller
+    // than JJ1's (Lori's ears about 47 pixels above the feet). Where a
+    // column has 24..55 free pixels between ceiling and floor, the
+    // ceiling's lowest pixels lose their mask until 56 are free (a hard
+    // minimum that clears the drawn player), if 4 or more of the ceiling stay; a ceiling thinner
+    // than that gives what it can and the floor below loses the rest (if 4
+    // or more of it stay). The art stays (moving it column by column
+    // broke ledges and fringes into steps). A second scan
+    // takes shootable cells as open, for the tunnels behind them. The
+    // cells changed get copies of their tiles (shared when equal).
+    // JJ1_NO_CEILING_FIX=1 leaves them as JJ1 has them (for comparisons).
+    if std::env::var_os("JJ1_NO_CEILING_FIX").is_none() {
+        // the hard minimum: clears JJ2's drawn player (Lori's ears about 47
+        // pixels above the feet; the tallest hitbox, Reforged, is 30)
+        const ROOM: usize = 56;
+        let (w, h) = (MAP_W * 32, MAP_H * 32);
+        let mut solid = vec![false; w * h];
+        for cy in 0..MAP_H {
+            for cx in 0..MAP_W {
+                let m = &tiles[main[cy * MAP_W + cx] as usize].1;
+                for i in 0..1024 {
+                    solid[(cy * 32 + i / 32) * w + cx * 32 + i % 32] = m[i];
+                }
+            }
+        }
+        // shootable cells (behaviour 15h), open once shot
+        let shootable: Vec<bool> = (0..MAP_W * MAP_H)
+            .map(|k| {
+                let e = ((l.cell(k / MAP_H, k % MAP_H) >> 8) & 0x7F) as usize;
+                e != 0 && e < 0x7A && l.templates[e].kind() == 0x15
+            })
+            .collect();
+        let mut changed = vec![false; MAP_W * MAP_H];
+        let mut thin = Vec::new();
+        let mut lowered = 0usize;
+        for pass in 0..2 {
+            // pass 1 sees shootable cells as open; it changes only pixels
+            // solid in it, so never a shootable cell
+            let mut view = solid.clone();
+            if pass == 1 {
+                for cy in 0..MAP_H {
+                    for cx in 0..MAP_W {
+                        if shootable[cx * MAP_H + cy] {
+                            for i in 0..1024 {
+                                view[(cy * 32 + i / 32) * w + cx * 32 + i % 32] = false;
+                            }
+                        }
+                    }
+                }
+            }
+            for x in 0..w {
+                let mut y = 0;
+                while y < h {
+                    if view[y * w + x] {
+                        y += 1;
+                        continue;
+                    }
+                    let y0 = y;
+                    while y < h && !view[y * w + x] {
+                        y += 1;
+                    }
+                    let g = y - y0;
+                    if y0 == 0 || y == h || !(24..ROOM).contains(&g) {
+                        continue;
+                    }
+                    let need = ROOM - g;
+                    let thick = (1..=y0).take_while(|&k| view[(y0 - k) * w + x]).count();
+                    // a ceiling too thin gives what it can (4 pixels stay)
+                    // and the floor the rest, if 4 of the floor stay too
+                    let up = if thick < need + 4 { thick.saturating_sub(4) } else { need };
+                    let down = need - up;
+                    if down > 0 {
+                        let fl = (y..h).take_while(|&yy| view[yy * w + x]).count();
+                        if fl < down + 4 {
+                            if pass == 0 {
+                                thin.push((x / 32, y0 / 32));
+                            }
+                            continue;
+                        }
+                        for yy in y..y + down {
+                            solid[yy * w + x] = false;
+                            view[yy * w + x] = false;
+                        }
+                        for yy in y..y + down {
+                            changed[yy / 32 * MAP_W + x / 32] = true;
+                        }
+                        lowered += 1;
+                    }
+                    for k in 1..=up {
+                        solid[(y0 - k) * w + x] = false;
+                        view[(y0 - k) * w + x] = false;
+                    }
+                    for k in 1..=up {
+                        changed[(y0 - k) / 32 * MAP_W + x / 32] = true;
+                    }
+                }
+            }
+        }
+        // Tunnel mouths. JJ1 enters a tunnel from a jump whenever the
+        // points 8 and 18 pixels below the top of the player are in the
+        // opening: the head may overlap the ceiling by 8 pixels and the feet
+        // the floor by 13. JJ2's hitbox is solid all over, and in the air it
+        // climbs onto an edge a little but never ducks under one, so a mouth
+        // in a wall took a jump a few pixels exact. Each mouth (24..40 free
+        // pixels with a ceiling, open space outside) gets its ceiling's edge
+        // cut back 8 pixels and its floor's 13 (each only where that wall
+        // ends outside the mouth), both sloping back to nothing
+        // over 13 pixels into the tunnel, where 4 or more pixels of the wall
+        // stay. Graphics unchanged; the actors keep JJ1's masks (JJ1_MASKS).
+        if std::env::var_os("JJ1_NO_MOUTH_FIX").is_none() {
+            const HEAD: usize = 8;
+            const FEET: usize = 13;
+            let open_col = |solid: &Vec<bool>, x: usize, y0: usize, y1: usize| (y0..y1).all(|y| !solid[y * w + x]);
+            let mut mouths = Vec::new();
+            for x in 1..w - 1 {
+                let mut y = 0;
+                while y < h {
+                    if solid[y * w + x] {
+                        y += 1;
+                        continue;
+                    }
+                    let y0 = y;
+                    while y < h && !solid[y * w + x] {
+                        y += 1;
+                    }
+                    if y0 == 0 || y == h || !(24..=ROOM + 4).contains(&(y - y0)) {
+                        continue;
+                    }
+                    for d in [-1i32, 1] {
+                        let xo = (x as i32 - d) as usize;
+                        // outside, an edge counts where its wall ends: the
+                        // floor where the space below it is open for as
+                        // deep as the cut (a lip of up to HEAD pixels may
+                        // hang over the opening), the ceiling where the
+                        // space above it is open as high as the cut (up to
+                        // FEET pixels may stick up from below). A slope
+                        // rising into a tunnel is no wall end.
+                        let bottom = y + FEET <= h && open_col(&solid, xo, y0 + HEAD, y + FEET);
+                        let top = y0 >= HEAD && open_col(&solid, xo, y0 - HEAD, y - FEET);
+                        // and the tunnel goes on, the same height, for the
+                        // whole cut (no notches in a single column)
+                        let goes_on = (0..FEET as i32).all(|k| {
+                            let xi = x as i32 + d * k;
+                            xi >= 0 && (xi as usize) < w && {
+                                let xi = xi as usize;
+                                solid[(y0 - 1) * w + xi] && solid[y * w + xi] && open_col(&solid, xi, y0, y)
+                            }
+                        });
+                        if goes_on && (top || bottom) {
+                            mouths.push((x, y0, y, d, top, bottom));
+                        }
+                    }
+                }
+            }
+            // the bevel per mouth: the fixed one (crate::geom::BEVELS[0])
+            // or, where the geometry model says JJ2 still can't get in,
+            // a bigger one; JJ1_BEVEL=k forces BEVELS[k] everywhere (the
+            // geomodel tool labels mouths with it). Windows are taken
+            // before any cut. JJ1_GEOM_OUT=FILE appends the mouths.
+            let model = crate::geom::shipped();
+            let forced: Option<usize> = std::env::var("JJ1_BEVEL").ok().and_then(|v| v.parse().ok()).filter(|&k| k < crate::geom::BEVELS.len());
+            let wins: Vec<[u8; crate::geom::INPUTS / 8]> =
+                mouths.iter().map(|&(x, y0, y1, d, _, _)| crate::geom::window(&solid, w, h, x, y0, y1, d)).collect();
+            if let Some(path) = std::env::var_os("JJ1_GEOM_OUT") {
+                use std::io::Write as _;
+                if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                    for (m, win) in mouths.iter().zip(&wins) {
+                        let _ = writeln!(f, "{name} {} {} {} {} {} {} {}", m.0, m.1, m.2, m.3, m.4 as u8, m.5 as u8, crate::geom::hex(win));
+                    }
+                }
+            }
+            let mut n_mouths = 0;
+            let mut n_bigger = 0;
+            for ((x, y0, y1, d, top, bottom), win) in mouths.into_iter().zip(&wins) {
+                let k = forced.unwrap_or_else(|| model.as_ref().map_or(0, |m| m.choose(win)));
+                n_bigger += (k > 0) as usize;
+                let (head, feet) = crate::geom::BEVELS[k];
+                // a cut no deeper than the outside is open
+                let xo = (x as i32 - d) as usize;
+                let up = (0..y0).rev().take_while(|&yy| !solid[yy * w + xo]).count() + HEAD;
+                let down = (y1..h).take_while(|&yy| !solid[yy * w + xo]).count();
+                let (head, feet_depth) = (head.min(up.max(HEAD)), feet.min(down.max(FEET)));
+                let mut cut = false;
+                for k in 0..feet {
+                    let xi = x as i32 + d * k as i32;
+                    if xi < 0 || xi as usize >= w {
+                        break;
+                    }
+                    let xi = xi as usize;
+                    // the tunnel goes on here: same opening, walls both sides
+                    if !solid[(y0 - 1) * w + xi] || !solid[y1 * w + xi] || !open_col(&solid, xi, y0, y1) {
+                        break;
+                    }
+                    let ch = head - head * k / feet;
+                    let fl = feet_depth.saturating_sub(feet_depth * k / feet);
+                    let run = |solid: &Vec<bool>, ys: &mut dyn Iterator<Item = usize>| ys.take_while(|&yy| solid[yy * w + xi]).count();
+                    if top && ch > 0 && run(&solid, &mut (0..y0).rev()) >= ch + 4 {
+                        for yy in y0 - ch..y0 {
+                            solid[yy * w + xi] = false;
+                            changed[yy / 32 * MAP_W + xi / 32] = true;
+                        }
+                        cut = true;
+                    }
+                    if bottom && fl > 0 && run(&solid, &mut (y1..h)) >= fl + 4 {
+                        for yy in y1..y1 + fl {
+                            solid[yy * w + xi] = false;
+                            changed[yy / 32 * MAP_W + xi / 32] = true;
+                        }
+                        cut = true;
+                    }
+                }
+                n_mouths += cut as usize;
+                if cut && std::env::var_os("JJ1_MOUTH_LOG").is_some() {
+                    notes.push(format!("mouth at pixel x {x}, y {y0}..{y1}, inward {d}, ceiling {top}, floor {bottom}"));
+                }
+            }
+            if n_mouths > 0 {
+                notes.push(format!("tunnel mouths bevelled: {n_mouths} ({n_bigger} more than the fixed bevel)"));
+            }
+        }
+        if lowered > 0 {
+            notes.push(format!("low tunnels with thin ceilings: floor lowered in {lowered} pixel columns"));
+        }
+        // Steps. JJ1 tests walls only 8 and 18 pixels below the top of the
+        // player (feet at 31), so it walks onto any step up to 13 pixels.
+        // JJ2's ground movement climbs about |speed| + 2.5 pixels a move,
+        // so a step of 5 or more stopped it. Where a floor (36 free pixels
+        // above) steps up 4..13 pixels from one column to the next, the
+        // lower side gets a ramp of mask from the step's top down to the
+        // floor in front (45 degrees, or 2 in 3 over a 45-degree slope),
+        // only where 36 pixels stay free above; where no ramp fits, the
+        // step's top corner is cut back at 45 degrees (4 pixels of that
+        // floor stay).
+        // Graphics unchanged; actors keep JJ1's masks (JJ1_MASKS).
+        // JJ1_NO_STEP_FIX=1 converts without.
+        if std::env::var_os("JJ1_NO_STEP_FIX").is_none() {
+            let free_above = |solid: &Vec<bool>, x: usize, t: usize| (0..t).rev().take_while(|&y| !solid[y * w + x]).count();
+            let top_near = |solid: &Vec<bool>, x: usize, t: usize| -> Option<usize> {
+                // the floor top in column x within 13 pixels above t (t
+                // itself excluded), with 36 free pixels above it
+                (t.saturating_sub(13)..t).find(|&y| solid[y * w + x] && (y == 0 || !solid[(y - 1) * w + x]) && free_above(solid, x, y) >= ROOM)
+            };
+            let mut wedges = Vec::new();
+            for x in 1..w - 1 {
+                for t in 1..h {
+                    // a floor top at (x, t) with room above
+                    if !solid[t * w + x] || solid[(t - 1) * w + x] || free_above(&solid, x, t) < ROOM {
+                        continue;
+                    }
+                    for d in [-1i32, 1] {
+                        let xn = (x as i32 + d) as usize;
+                        if let Some(t2) = top_near(&solid, xn, t) {
+                            let s = t - t2;
+                            if s >= 4 {
+                                wedges.push((x, t, s, d));
+                            }
+                        }
+                    }
+                }
+            }
+            let (mut n_wedges, mut n_cut) = (0, 0);
+            for (x, t, s, d) in wedges {
+                // a ramp from the step's top back down to the floor: mask
+                // filled under a line falling 1 pixel a column (2 in 3 when
+                // a slope runs up to the step at 45 degrees and the first
+                // line never meets it) until the line meets the floor, in
+                // 24 columns; the whole ramp or none (a part would only
+                // move the step), headroom kept
+                let col = |i: usize| x as i32 - d * i as i32;
+                let t2 = t - s;
+                let plan = |num: usize, den: usize| -> Option<Vec<(usize, usize, usize)>> {
+                    let mut fill = Vec::new();
+                    for i in 0..24 {
+                        let xi = col(i);
+                        if xi < 0 || xi as usize >= w {
+                            return None;
+                        }
+                        let xi = xi as usize;
+                        let line = t2 + (i + 1) * num / den;
+                        // the floor top below the line (within 16 pixels)
+                        let top = (line.min(h - 1)..(line + 16).min(h)).find(|&y| solid[y * w + xi])?;
+                        if top <= line {
+                            return Some(fill);
+                        }
+                        if line == 0 || solid[(line - 1) * w + xi] || free_above(&solid, xi, line) < ROOM {
+                            return None;
+                        }
+                        fill.push((xi, line, top));
+                    }
+                    None
+                };
+                let mut any = false;
+                if let Some(fill) = plan(1, 1).or_else(|| plan(3, 2)) {
+                    for (xi, from, to) in fill {
+                        for y in from..to {
+                            solid[y * w + xi] = true;
+                            changed[y / 32 * MAP_W + xi / 32] = true;
+                        }
+                    }
+                    any = true;
+                }
+                // no flat floor in front (a slope runs up to the step):
+                // the step's top corner is cut back at 45 degrees instead,
+                // over the upper floor while it is flat and 4 pixels of it
+                // stay
+                if !any {
+                    let col = |i: usize| x as i32 + d * (1 + i as i32);
+                    let fits = (0..s).all(|i| {
+                        let xi = col(i);
+                        xi >= 0 && (xi as usize) < w && {
+                            let xi = xi as usize;
+                            let thick = (t2..h).take_while(|&y| solid[y * w + xi]).count();
+                            solid[t2 * w + xi] && !solid[(t2 - 1) * w + xi] && thick >= s - i + 4
+                        }
+                    });
+                    if fits {
+                        for i in 0..s {
+                            let xi = col(i) as usize;
+                            for y in t2..t2 + (s - i) {
+                                solid[y * w + xi] = false;
+                                changed[y / 32 * MAP_W + xi / 32] = true;
+                            }
+                        }
+                    }
+                    n_cut += fits as usize;
+                } else {
+                    n_wedges += 1;
+                }
+            }
+            if n_wedges + n_cut > 0 {
+                notes.push(format!("steps of 4..13 pixels given a ramp: {n_wedges}, cut back: {n_cut}"));
+            }
+        }
+        thin.sort();
+        thin.dedup();
+        if !thin.is_empty() {
+            let show: Vec<String> = thin.iter().take(8).map(|(x, y)| format!("({x},{y})")).collect();
+            notes.push(format!("low ceilings too thin to raise: {} cells, {}", thin.len(), show.join(" ")));
+        }
+        let mut copies: HashMap<(u16, Vec<bool>), u16> = HashMap::new();
+        let mut n = 0;
+        let mut first = None;
+        for cy in 0..MAP_H {
+            for cx in 0..MAP_W {
+                if !changed[cy * MAP_W + cx] {
+                    continue;
+                }
+                let t = main[cy * MAP_W + cx];
+                let mut m = [false; 1024];
+                for i in 0..1024 {
+                    m[i] = solid[(cy * 32 + i / 32) * w + cx * 32 + i % 32];
+                }
+                if m == tiles[t as usize].1 {
+                    continue;
+                }
+                let v = *copies.entry((t, m.to_vec())).or_insert_with(|| {
+                    tiles.push((tiles[t as usize].0.clone(), m));
+                    (tiles.len() - 1) as u16
+                });
+                main[cy * MAP_W + cx] = v;
+                n += 1;
+                first.get_or_insert((cx, cy));
+                if std::env::var_os("JJ1_CEILING_LOG").is_some() {
+                    notes.push(format!("low ceiling raised at ({cx},{cy})"));
+                }
+            }
+        }
+        if n > 0 {
+            let (fx, fy) = first.unwrap();
+            notes.push(format!(
+                "low ceilings raised to {ROOM} pixels: {n} cells (first ({fx},{fy})), {} tile copies",
+                copies.len()
+            ));
         }
     }
     // palette parallax (type 8, seg6:0002 fx 8): every pixel of colour
@@ -554,6 +968,49 @@ pub fn convert(
             }
         }
     }
+    // Shot tiles. A shootable cell (behaviour 15h) becomes its template's
+    // tile [+16h] when hit. Some of those keep a strip along their top
+    // (Diamondus: 4 pixels): JJ1's head goes 8 pixels into it and its
+    // bullets fly under it, but JJ2's gun sits higher in a shorter player
+    // (about 10 pixels above its centre), so the bullets stopped at the
+    // first shot tile and the ones behind could not be hit; the head
+    // stopped there too. The tile the shot cell becomes gets a copy
+    // without that strip (columns whose solid top run is 8 pixels or
+    // less with open space below it).
+    let mut shot_tile: HashMap<u16, u16> = HashMap::new();
+    for x in 0..MAP_W {
+        for y in 0..MAP_H {
+            let e = ((l.cell(x, y) >> 8) & 0x7F) as usize;
+            if e == 0 || e >= 0x7A || l.templates[e].kind() != 0x15 || (l.templates[e].p16() as usize) >= ntiles {
+                continue;
+            }
+            let res = l.templates[e].p16() as u16 + 1;
+            if shot_tile.contains_key(&res) {
+                continue;
+            }
+            let mut m = tiles[res as usize].1;
+            let mut changed = false;
+            for c in 0..32 {
+                let run = (0..32).take_while(|&r| m[r * 32 + c]).count();
+                if (1..=8).contains(&run) {
+                    for r in 0..run {
+                        m[r * 32 + c] = false;
+                    }
+                    changed = true;
+                }
+            }
+            let v = if changed {
+                tiles.push((tiles[res as usize].0.clone(), m));
+                (tiles.len() - 1) as u16
+            } else {
+                res
+            };
+            shot_tile.insert(res, v);
+        }
+    }
+    if shot_tile.iter().any(|(a, b)| a != b) {
+        notes.push(format!("shot tiles without their top strip: {}", shot_tile.iter().filter(|(a, b)| a != b).count()));
+    }
     let jtiles: Vec<Tile> = tiles
         .iter()
         .map(|(px, m)| {
@@ -660,28 +1117,60 @@ pub fn convert(
     let mut warps: HashMap<(u8, u8), u32> = HashMap::new();
     let mut unmapped: HashMap<(u8, u8), usize> = HashMap::new();
     // shootable tiles (behaviour 15h, seg8 bullet hits): the cell's tile
-    // until hit, then tile [+16h]: a JJ2 animated tile of the two (speed 0)
-    // under a Destruct Scenery event
+    // until hit, then tile [+16h]: a JJ2 animated tile [cur, res, cur]
+    // (speed 0) under a Destruct Scenery event. The engine counts frame
+    // len-2 as destroyed and uses len-1 for the debris, so [cur, res]
+    // alone could never be shot.
     let mut anim_tiles: Vec<Vec<u16>> = Vec::new();
     let mut enemy_cells: Vec<(u32, u8)> = Vec::new();
     let mut water_cells: Vec<(u32, u8)> = Vec::new();
     let mut ripple_cells: Vec<(u32, u8)> = Vec::new();
     let mut anim_index: HashMap<(u16, u16), u16> = HashMap::new();
+    // one-way cells made JJ2 one-way, and those left solid (x, y, free above)
+    let mut one_way_cells: (usize, Vec<(usize, usize, usize)>) = (0, Vec::new());
     for x in 0..MAP_W {
         for y in 0..MAP_H {
             let e = ((l.cell(x, y) >> 8) & 0x7F) as usize;
             if e == 0x7A {
                 // the player rises through it (seg5: 3618h / 3642h): JJ2's one way,
-                // unless a wall is right above: there a JJ2 player stops inside the
+                // unless a wall is right above (less than 30 pixels of room): there a JJ2 player stops inside the
                 // tile and is stuck (JJ1's point probes are not), and no one gets
-                // through anyway
+                // through anyway. The cell above as converted: the low-ceiling
+                // pass may have cleared it (jj1w00l1 (23,31): a 28 pixel
+                // corridor over the plank, raised to 56; with JJ1's mask the
+                // plank stayed solid over a spring shaft, a softlock)
                 let above = if y > 0 { l.cell(x, y - 1) } else { 0 };
-                let tile = (above & 0xFF) as usize;
-                let open = y == 0
-                    || (above >> 8) & 0x7F == 0x7A
-                    || l.masks[tile * 8..tile * 8 + 8].iter().all(|&b| b == 0);
+                // room over the cell's mask as converted: the least free run
+                // up from its top over the middle 20 columns (the player's width)
+                let own = layers[3].tiles[y * MAP_W + x];
+                let free_at = |c: usize| {
+                    let mut free = 0;
+                    // from the top of the cell's own solid pixels in that column
+                    let top = if own & j2::ANIM_TILE == 0 && (own as usize) < tiles.len() {
+                        (0..32).find(|&r| tiles[own as usize].1[r * 32 + c]).unwrap_or(0)
+                    } else {
+                        0
+                    };
+                    let mut yy = y * 32 + top;
+                    while yy > 0 && free < 64 {
+                        yy -= 1;
+                        let id = layers[3].tiles[(yy / 32) * MAP_W + x];
+                        if id & j2::ANIM_TILE == 0 && (id as usize) < tiles.len() && tiles[id as usize].1[(yy % 32) * 32 + c] {
+                            break;
+                        }
+                        free += 1;
+                    }
+                    free
+                };
+                let room = (6..26).map(free_at).min().unwrap_or(0);
+                // 30: JJ2's tallest hitbox (Reforged)
+                let open = y == 0 || (above >> 8) & 0x7F == 0x7A || room >= 30;
                 if open {
                     events[y * MAP_W + x] = j2::event(0x01, 0);
+                    one_way_cells.0 += 1;
+                } else {
+                    // left solid: the room over it, for the note
+                    one_way_cells.1.push((x, y, room));
                 }
                 continue;
             }
@@ -739,21 +1228,30 @@ pub fn convert(
                 }
                 (11, _) => Some(j2::event(0x3F, 0)), // gems
                 (9, _) => Some(j2::event(0xE4, 0)), // +1 minute: stopwatch
-                (10, _) => Some(j2::event(0x53, 0)), // checkpoint
+                (10, _) | (27, _) => {
+                    // the checkpoint and exit signs: the script runs them
+                    // (JJ1's own sprites; shot, they set the restart point
+                    // or end the level, seg9:1442 then seg5:31B8)
+                    enemy_cells.push(((x << 6 | y) as u32, e as u8));
+                    Some(j2::event(0x80, 0))
+                }
                 (12, _) => Some(j2::event(0x3D, 0)), // faster fire
                 (13, _) => {
                     let n = warps.len() as u32;
                     let id = *warps.entry((t.p16(), t.p17())).or_insert(n);
                     Some(j2::event(0xE6, id)) // warp origin
                 }
-                (15, true) => Some(j2::event(0x36, 0)), // ammo crates
-                (16, true) => Some(j2::event(0x39, 0)),
-                (17, true) => Some(j2::event(0x38, 0)),
+                (15..=17, true) => {
+                    // ammo crates: the script runs them. JJ1 walks through
+                    // them (JJ2's crates are solid and shut the tunnels they
+                    // stand in); shot, they give 15 rounds (seg5:31B8)
+                    enemy_cells.push(((x << 6 | y) as u32, e as u8));
+                    Some(j2::event(0x80, 0))
+                }
                 (15, false) | (18, _) => Some(j2::event(0x22, 0)), // ammo
                 (16, false) | (19, _) => Some(j2::event(0x25, 0)),
                 (17, false) | (20, _) => Some(j2::event(0x24, 0)),
                 (26, _) => Some(j2::event(0x58, 0)), // invincibility
-                (27, _) => Some(j2::event(0x51, 0)), // exit sign
                 (0x1D, _) | (0x2B, _) => {
                     // springs (seg5 object collisions): the script runs them
                     enemy_cells.push(((x << 6 | y) as u32, e as u8));
@@ -808,9 +1306,10 @@ pub fn convert(
                 {
                     let cur = layers[3].tiles[y * MAP_W + x];
                     let res = t.p16() as u16 + 1;
+                    let res = shot_tile.get(&res).copied().unwrap_or(res);
                     let n = anim_tiles.len() as u16;
                     let k = *anim_index.entry((cur, res)).or_insert_with(|| {
-                        anim_tiles.push(vec![cur, res]);
+                        anim_tiles.push(vec![cur, res, cur]);
                         n
                     });
                     layers[3].tiles[y * MAP_W + x] = j2::ANIM_TILE | k;
@@ -857,6 +1356,36 @@ pub fn convert(
                 .join(" ")
         ));
     }
+    if one_way_cells.0 + one_way_cells.1.len() > 0 {
+        let show: Vec<String> = one_way_cells.1.iter().map(|(x, y, f)| format!("({x},{y}):{f}")).collect();
+        notes.push(format!(
+            "one-way cells: {} one way, {} left solid (free pixels above){}{}",
+            one_way_cells.0,
+            one_way_cells.1.len(),
+            if show.is_empty() { "" } else { ": " },
+            show.join(" ")
+        ));
+    }
+    // the cells whose JJ2 mask is not JJ1's, for the actors (JJ1_MASKS)
+    let mut jj1_masks: Vec<i32> = Vec::new();
+    for x in 0..MAP_W {
+        for y in 0..MAP_H {
+            let id = layers[3].tiles[y * MAP_W + x];
+            if id & j2::ANIM_TILE != 0 || id as usize >= tiles.len() {
+                continue;
+            }
+            let m = &l.masks[(l.cell(x, y) & 0xFF) as usize * 8..][..8];
+            let jj2 = &tiles[id as usize].1;
+            // one-way cells (7Ah) too: JJ2's mask test (jjMaskedPixel) takes
+            // them as empty, JJ1's actors walk on them (the branch turtles)
+            let one_way = (l.cell(x, y) >> 8) & 0x7F == 0x7A;
+            if one_way || (0..1024).any(|i| jj2[i] != (m[i / 32 >> 2] >> ((i % 32) >> 2) & 1 != 0)) {
+                jj1_masks.push((x << 6 | y) as i32);
+                jj1_masks.push(id as i32);
+                jj1_masks.extend(m.iter().map(|&b| b as i32));
+            }
+        }
+    }
     let lvl = j2::Level {
         title: title.to_string(),
         tileset: format!("{name}.j2t"),
@@ -885,6 +1414,7 @@ pub fn convert(
             sounds,
             &slots,
             &base_rgb,
+            &jj1_masks,
         )
     });
     Out {
@@ -999,4 +1529,67 @@ fn raw_sprites(sp: &jj1::Sprites, map: &[u8; 513]) -> j2::Anim {
         frames
     };
     j2::Anim { fps: 10, frames }
+}
+
+/// A JJ1 slope is a staircase of 4x4-pixel blocks. JJ1's walker takes
+/// the 4-pixel steps, but JJ2's ground movement climbs at most
+/// max(3, |speed| + 2.5) pixels a frame, so a player starting on a slope,
+/// or slowed on it, pushes against every step (the wall-push animation).
+/// For a tile whose column tops only rise (or only fall) to one side, the
+/// surface becomes a pixel slope through the middle of each step (at most
+/// 2 pixels off JJ1's; only the pixels above the column's old top or the
+/// two below it change).
+/// 1: a JJ1 slope tile rising to the right, -1: to the left, 0: neither
+/// (column tops only rise or only fall, by at most one block a column)
+fn slope_dir(m: &[u8]) -> i32 {
+    let top: Vec<i32> = (0..8)
+        .map(|c| (0..8).find(|&r| m[r] >> c & 1 != 0).unwrap_or(8) as i32)
+        .collect();
+    if top.iter().any(|&t| t == 8) {
+        0
+    } else if top.windows(2).all(|w| w[0] >= w[1] && w[0] - w[1] <= 1) && top[0] > top[7] {
+        1
+    } else if top.windows(2).all(|w| w[0] <= w[1] && w[1] - w[0] <= 1) && top[0] < top[7] {
+        -1
+    } else {
+        0
+    }
+}
+
+fn smooth_slope(m: &[u8], sm: &mut [bool; 1024]) {
+    // the top of each 4-pixel column, in blocks (8: open)
+    let top: Vec<i32> = (0..8)
+        .map(|c| (0..8).find(|&r| m[r] >> c & 1 != 0).unwrap_or(8) as i32)
+        .collect();
+    let rises = match slope_dir(m) {
+        0 => return,
+        d => d > 0,
+    };
+    for x in 0..32usize {
+        let (c, f) = ((x >> 2) as i32, (x & 3) as i32);
+        let t = |c: i32| -> i32 {
+            // past the tile's edge: the slope goes on as in its last column pair
+            if c < 0 {
+                2 * top[0] - top[1]
+            } else if c > 7 {
+                2 * top[7] - top[6]
+            } else {
+                top[c as usize]
+            }
+        };
+        // the line through the middle of each step (rising to the right:
+        // the step up is at the column's right edge). Through the step's
+        // corners it would have to rise above the tile's top at one end
+        // and leave a 4-pixel step there; this way a step is at most 2.
+        let surface = if rises {
+            4 * t(c) + 2 - f * (t(c) - t(c + 1))
+        } else {
+            4 * t(c) + 2 - (3 - f) * (t(c) - t(c - 1))
+        }
+        .clamp(0, 31);
+        let old = 4 * t(c);
+        for y in surface.min(old)..surface.max(old) {
+            sm[y as usize * 32 + x] = y >= surface;
+        }
+    }
 }

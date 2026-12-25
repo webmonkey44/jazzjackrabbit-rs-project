@@ -33,6 +33,10 @@ pub struct OpenFile {
 pub struct Hle {
     /// the extracted game data (jazz --extract) loaded in place of JAZZ.EXE
     pub data_file: Option<PathBuf>,
+    /// which JAZZ.EXE build was loaded (None: not a known one)
+    pub build: Option<&'static crate::relayout::Build>,
+    /// its Holiday Hare layout (empty for Holiday Hare itself)
+    pub layout: crate::relayout::Layout,
     pub game_dir: PathBuf,
     pub save_dir: PathBuf,
     pub ext: Allocator,
@@ -67,6 +71,11 @@ pub struct Hle {
     pub overlays: Vec<PathBuf>,
     /// set when a LEVELn.www file is opened (for mod hooks)
     pub level_loaded: Option<(i64, i64)>,
+    /// sound driver images bound by the game (file name, linear base)
+    pub drivers: Vec<(String, u32)>,
+    /// files the game opens that the program provides itself (upper-case
+    /// base name -> contents): the sound driver images in port mode
+    pub vfiles: HashMap<String, Vec<u8>>,
     /// a 64K block (selector, base) of our own for the sprites the level
     /// modes add when the game's sprite blocks are full (port load_sprites)
     pub extra_sprite_block: Option<(u16, u32)>,
@@ -95,6 +104,8 @@ impl Hle {
     pub fn new(game_dir: PathBuf, save_dir: PathBuf) -> Self {
         Hle {
             data_file: None,
+            build: None,
+            layout: Default::default(),
             game_dir,
             save_dir,
             ext: Allocator::new(0x0020_0000, (crate::machine::RAM_SIZE as u32) - 0x0020_0000, 16),
@@ -126,6 +137,8 @@ impl Hle {
             pending_scan: None,
             overlays: Vec::new(),
             level_loaded: None,
+            drivers: Vec::new(),
+            vfiles: HashMap::new(),
             extra_sprite_block: None,
         }
     }
@@ -298,7 +311,8 @@ fn listing(dir: &Path) -> Option<std::rc::Rc<std::collections::HashMap<String, P
 fn find_ci(dir: &Path, name: &str) -> Option<PathBuf> {
     let mut cur = dir.to_path_buf();
     for comp in name.split('/') {
-        if comp.is_empty() {
+        // "." (the game searches ".\SAVE.?" for its save slots)
+        if comp.is_empty() || comp == "." {
             continue;
         }
         cur = listing(&cur)?.get(comp)?.clone();
@@ -451,7 +465,13 @@ pub fn setup(m: &mut Machine, exe: &Path, args: &str) -> Result<(), String> {
             return setup_mz(m, exe, args);
         }
     }
-    let img = crate::ne::NeImage::parse(data)?;
+    let build = crate::relayout::identify(&data);
+    let mut img = crate::ne::NeImage::parse(data)?;
+    // JAZZ_RELAYOUT=0: load another build as it is (original code only)
+    if let Some(b) = build.filter(|_| std::env::var("JAZZ_RELAYOUT").map_or(true, |v| v != "0")) {
+        m.hle.layout = crate::relayout::apply(&mut img, b)?;
+    }
+    m.hle.build = build;
     let hw = &mut m.hw;
     let hle = &mut m.hle;
     hle.cmdline = args.to_string();
@@ -687,9 +707,12 @@ fn kernel(m: &mut Machine, ord: u16) -> Result<(), String> {
             m.cpu.set_dx(s);
         }
         132 => {
-            // GetWinFlags: WF_PMODE | WF_CPU486 | WF_STANDARD
+            // GetWinFlags: WF_PMODE | WF_CPU486 | WF_STANDARD; bit 31 is
+            // set by RTM under DOS (not Windows): the game prints "Running
+            // under DOS protected mode" for it, and builds without the
+            // exe-stamp check (CD) show the Windows warning without it
             m.cpu.set_ax(0x0001 | 0x0008 | 0x0010);
-            m.cpu.set_dx(0);
+            m.cpu.set_dx(0x8000);
         }
         171 => {
             let s = arg16(m, 0);
@@ -1432,7 +1455,11 @@ fn dos(m: &mut Machine) -> Result<(), String> {
                     }
                 }
             }
-            let (rd, is_file) = read_file(&rp, &m.hle.game_dir);
+            let own = name.rsplit(|&c| c == b'\\' || c == b'/').next().map(|b| String::from_utf8_lossy(b).to_ascii_uppercase()).and_then(|b| m.hle.vfiles.get(&b).cloned());
+            let (rd, is_file) = match own {
+                Some(d) => (Ok(d), true),
+                None => read_file(&rp, &m.hle.game_dir),
+            };
             if crate::dlog::ON.load(std::sync::atomic::Ordering::Relaxed) {
                 crate::dlog::log(&format!("DOS open {} mode {mode} -> {} ({})", String::from_utf8_lossy(&name), rp.display(), match &rd { Ok(d) => format!("{} bytes, file {}", d.len(), is_file), Err(e) => e.to_string() }));
             }

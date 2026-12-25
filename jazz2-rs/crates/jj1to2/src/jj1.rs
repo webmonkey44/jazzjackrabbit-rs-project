@@ -227,6 +227,21 @@ impl Level {
                 }
             }
         }
+        // level init (seg5, the animation table as loaded): a base height
+        // (+5) of 0 becomes 1Fh, frame counts (+6) above 13h are cut to
+        // 13h, a +2 above 7Fh becomes 0. Spawn heights depend on +5 (a
+        // bridge with 0 hung 31 pixels below its posts).
+        for q in (0..anims.len().min(0x2000)).step_by(64) {
+            if anims[q + 5] == 0 {
+                anims[q + 5] = 0x1F;
+            }
+            if anims[q + 6] > 0x13 {
+                anims[q + 6] = 0x13;
+            }
+            if anims[q + 2] > 0x7F {
+                anims[q + 2] = 0;
+            }
+        }
         let tm = |o: usize| {
             let v = t16(o);
             if (v as i16) < 0 {

@@ -11,7 +11,7 @@ for line in open(sys.argv[1]):
         k, hx = line.split()
         cov[int(k[3:])] = bytes.fromhex(hx)
 F = json.load(open('analysis/v13/functions.json'))
-d, h, mods, segs = parse('jazz/JazzHH/JAZZ.EXE')
+d, h, mods, segs = parse('jazz/hhp94/JAZZ.EXE')
 md = Cs(CS_ARCH_X86, CS_MODE_16)
 def executed(seg, off):
     b = cov.get(seg)

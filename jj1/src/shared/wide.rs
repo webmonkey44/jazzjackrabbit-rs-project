@@ -343,74 +343,109 @@ pub fn compose(front: &Frame, w: usize, tap: &Tap, crtc_start: u16, frame_count:
 /// there, and taking it painted that row of sky black at the sides. If the
 /// picture uses all 256, the darkest colour.
 /// Metal plates beside the status panel, so the panel spans the wide picture:
-/// made of the panel's own empty plate (panel x 152..215, the top row of the
-/// two, lines 167..182) for the panel's two rows of plates, as wide as the
-/// side is. Each plate is that plate's left end (its light edge and first
-/// rivets, 10 columns), a run of its plain middle (17 columns without
-/// rivets, repeated as far as needed) and its right end (the last rivets
-/// and the dark seam, 12 columns); a narrow one keeps only the ends. The
-/// sides are split into plates about as wide as the panel's, the lower row
-/// half a plate over, like brickwork. Presentation only: the panel's
-/// pixels are read from the shown stock frame, in its palette.
+/// one big plate per side, both panel rows tall (32 lines), drawn with the
+/// panel's own pixels and colours (read from the shown stock frame, so its
+/// palette effects apply). From the panel's empty plate (panel x 150..215,
+/// lines 167..182): the light edge first and the seam (two dark columns)
+/// at the end, as the panel's plates have them, the light top
+/// line, the dark bottom line, the base grey and the lighter streak, and
+/// the rivet (4 x 5 at x 208, line 169). The streaks run diagonally like
+/// the panel's, but from a smooth field along the diagonal (a few slow
+/// waves of unrelated lengths), so the bands vary in width and never
+/// repeat; the field follows the screen column, so it runs on unbroken
+/// through the whole plate. Rivets go along the top and bottom edges, at
+/// both ends and evenly between. Presentation only.
 fn hud_plates(out: &mut Frame, bar: &mut [bool], front: &Frame, left: usize) {
     const TOP: usize = VIEW_H;
-    const ROW_H: usize = 16;
-    const LEFT_END: (usize, usize) = (152, 10);
-    const MIDDLE: (usize, usize) = (175, 17);
-    const RIGHT_END: (usize, usize) = (203, 12);
-    const PLATE_W: usize = 62;
-    if front.width != 320 || front.height < TOP + 2 * ROW_H {
+    const H: usize = 32;
+    if front.width != 320 || front.height < TOP + H {
         return;
     }
-    let w = out.width;
-    // the source column of the plate's column `i` for a plate `p` wide
-    let column = |i: usize, p: usize| -> usize {
-        let ends = LEFT_END.1 + RIGHT_END.1;
-        if p < ends {
-            // narrow: the left end's start and the right end's finish
-            let l = p / 2;
-            if i < l { LEFT_END.0 + i } else { RIGHT_END.0 + RIGHT_END.1 - (p - i) }
-        } else if i < LEFT_END.1 {
-            LEFT_END.0 + i
-        } else if i >= p - RIGHT_END.1 {
-            RIGHT_END.0 + (i - (p - RIGHT_END.1))
-        } else {
-            MIDDLE.0 + (i - LEFT_END.1) % MIDDLE.1
+    let fw = front.width;
+    let px = |x: usize, y: usize| front.pixels[(TOP + y) * fw + x];
+    // the panel's colours, at their places in the empty plate
+    let (dark, light) = (px(150, 7), px(152, 7));
+    let (top_line, bottom_line) = (px(160, 0), px(160, 15));
+    // base and streak: the two most used colours inside the plate
+    let mut count = [0u32; 256];
+    for y in 1..15 {
+        for x in 153..215 {
+            count[px(x, y) as usize] += 1;
         }
+    }
+    let mut by: Vec<usize> = (0..256).filter(|&i| count[i] > 0).collect();
+    by.sort_by_key(|&i| std::cmp::Reverse(count[i]));
+    let lum = |i: u8| {
+        let c = front.palette[i as usize];
+        (c >> 16 & 255) * 3 + (c >> 8 & 255) * 6 + (c & 255)
     };
-    // plate widths for a side `g` wide; `stagger` starts with half a plate
-    let widths = |g: usize, stagger: bool| -> Vec<usize> {
-        let n = ((g + PLATE_W / 2) / PLATE_W).max(1);
-        let mut v: Vec<usize> = (0..n).map(|k| g / n + usize::from(k < g % n)).collect();
-        if stagger && g >= 2 * PLATE_W {
-            let half = v[0] / 2;
-            v[0] -= half;
-            v.insert(0, half);
-            // the last two make one when the end comes out too narrow
-            let k = v.len() - 1;
-            if v[k] < LEFT_END.1 + RIGHT_END.1 {
-                let last = v.pop().unwrap();
-                v[k - 1] += last;
+    let (base, streak) = match by.as_slice() {
+        [a, b, ..] if lum(*a as u8) <= lum(*b as u8) => (*a as u8, *b as u8),
+        [a, b, ..] => (*b as u8, *a as u8),
+        [a] => (*a as u8, *a as u8),
+        [] => return,
+    };
+    // the rivet: its pixels that are not the base grey
+    let mut rivet = [[None; 4]; 5];
+    for (dy, row) in rivet.iter_mut().enumerate() {
+        for (dx, c) in row.iter_mut().enumerate() {
+            let v = px(208 + dx, 2 + dy);
+            if v != base {
+                *c = Some(v);
             }
         }
-        v
+    }
+    // the streak field: slow waves along the diagonal x + y
+    let streaky = |x: usize, y: usize| -> bool {
+        let d = (x + y) as f32;
+        let v = (d * 0.21 + 0.9).sin() * 0.6 + (d * 0.113 + 1.3).sin() * 0.5 + (d * 0.047 + 0.4).sin() * 0.5 + (d * 0.0291 + 2.1).sin() * 0.3;
+        // about a fifth streak, as on the panel's plates
+        v > 0.6
     };
+    let w = out.width;
     for (x0, g) in [(0, left), (left + front.width, w.saturating_sub(left + front.width))] {
-        if g == 0 {
+        if g < 8 {
             continue;
         }
-        for (row, stagger) in [(0usize, false), (1, true)] {
-            let mut x = x0;
-            for p in widths(g, stagger) {
-                for i in 0..p {
-                    let sx = column(i, p);
-                    for dy in 0..ROW_H {
-                        let y = TOP + row * ROW_H + dy;
-                        out.pixels[y * w + x + i] = front.pixels[(TOP + dy) * front.width + sx];
-                        bar[y * w + x + i] = false;
+        let mut put = |x: usize, y: usize, c: u8| {
+            let i = (TOP + y) * w + x0 + x;
+            out.pixels[i] = c;
+            bar[i] = false;
+        };
+        for y in 0..H {
+            for x in 0..g {
+                // as the panel's plates: light edge first, the dark seam
+                // (two columns) at the end, before the next plate or the
+                // panel (which starts with its light edge, and ends with a
+                // seam before the right side's plate)
+                let c = match (x, y) {
+                    _ if x + 2 >= g => dark,
+                    (0, 0) => top_line,
+                    (0, _) if y == H - 1 => dark,
+                    (0, _) => light,
+                    (_, 0) => top_line,
+                    (_, _) if y == H - 1 => bottom_line,
+                    _ if streaky(x0 + x, y) => streak,
+                    _ => base,
+                };
+                put(x, y, c);
+            }
+        }
+        // rivets: 2 in from the light edge, 7 before the seam, about 32 apart
+        if g >= 2 + 4 + 4 + 9 {
+            let (first, last) = (2usize, g - 9);
+            let n = ((last - first) + 16) / 32;
+            let xs: Vec<usize> = (0..=n.max(1)).map(|k| first + (last - first) * k / n.max(1)).collect();
+            for &rx in &xs {
+                for ry in [2usize, H - 7] {
+                    for (dy, row) in rivet.iter().enumerate() {
+                        for (dx, c) in row.iter().enumerate() {
+                            if let Some(c) = c {
+                                put(rx + dx, ry + dy, *c);
+                            }
+                        }
                     }
                 }
-                x += p;
             }
         }
     }

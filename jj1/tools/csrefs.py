@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """csrefs.py JAZZ.EXE READMAP [OUT]: the code-segment data the port names
-in its source (`csN, 0xOFF` far pointers: Pascal strings), checked against
+in its source (`csN, 0xOFF` far pointers: Pascal strings; far call
+targets read by kcall/lcall_target), checked against
 a JAZZ_READMAP file. Lists the references the map misses; with OUT, writes
 a read map of those strings (length byte + text) for readmap_merge.py."""
 import glob
@@ -45,15 +46,35 @@ def main():
     have = readmap(rm)
     refs = set()
     for f in glob.glob('src/final/port/*.rs'):
-        for n, o in re.findall(r'\bcs(\d+), (0x[0-9A-Fa-f]+)', open(f).read()):
-            refs.add((int(n), int(o, 16)))
+        cur = None  # segment of a plain `cs` (let cs = m.hle.seg_sels[i])
+        for line in open(f):
+            if re.match(r'\s*(pub )?fn ', line):
+                cur = None
+            m = re.search(r'let cs = m\.hle\.seg_sels\[(\d+)\]', line)
+            if m:
+                cur = int(m.group(1)) + 1
+            for n, o in re.findall(r'\bcs(\d*),\s*(0x[0-9A-Fa-f]+)', line):
+                if n or cur:
+                    refs.add((int(n) if n else cur, int(o, 16)))
     add = {}
     miss = 0
+    # far call sites whose target the port reads (kcall / lcall_target:
+    # the 4 bytes after the opcode; the loader fixes them up)
+    for f in glob.glob('src/final/port/*.rs'):
+        for n, o in re.findall(r'\b(?:kcall|lcall_target)\(m, (\d+), (0x[0-9A-Fa-f]+)', open(f).read()):
+            n, o = int(n), int(o, 16)
+            rng = set(range(o + 1, o + 5))
+            if not rng <= have.get(n, set()):
+                miss += 1
+                print(f"seg{n}:{o:04x} far call target")
+                add.setdefault(n, set()).update(rng)
     for n, o in sorted(refs):
         data = segs[n - 1][1]
         if o >= len(data):
             continue
         ln = data[o]
+        if not all(32 <= c < 127 for c in data[o + 1:o + 1 + ln]):
+            continue  # not a string (code bytes, e.g. a routine address)
         rng = set(range(o, o + ln + 1))
         if not rng <= have.get(n, set()):
             miss += 1
@@ -77,4 +98,5 @@ def main():
         open(out, 'w').write('\n'.join(lines) + '\n')
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -23,20 +23,69 @@ the RLE reader.
 - With `--jj2`, the converter refuses to write a name that the JJ2 folder
   already uses.
 - Each JJ1 release needs its own prefix so the sets can be installed side by
-  side. For example, `jj1` for JazzHH and `jj1x` for the jj95 Christmas
-  levels, whose worlds 50/51 differ from JazzHH's.
+  side. For example, `jj1` for hhp94 and `jj1x` for the jj95 Christmas
+  levels, whose worlds 50/51 differ from hhp94's.
 - Copy the outputs into the JJ2 (or Resurrection Source/) folder. The
   episodes then appear in the episode list.
 
 ## What is converted
 
 - The 256×64 tile map, with flagged-cell tile variants.
-- Tiles and masks, 1:1, with JJ1 tile t as JJ2 tile t+1.
+- Tiles and masks, 1:1, with JJ1 tile t as JJ2 tile t+1. Three mask changes,
+  because JJ2 walks differently:
+  - Slopes. A JJ1 slope is a staircase of 4-pixel steps, and JJ2 climbs at
+    most 3 pixels a frame from a standstill, so the player stopped on every
+    step with the wall-push animation. Slope tiles get a pixel slope through
+    the middle of each step (at most 2 pixels off).
+  - A one-way platform's end cell over a slope that rises out from under
+    it has no mask. JJ2 treats a one-way tile as solid for the whole body
+    while walking, so the player's head stopped there.
+  - Low ceilings. JJ1 tests walls only 8 and 18 pixels below the top of
+    the player, so its head goes into the ceiling tiles of a tunnel 24
+    pixels high. Where 24..55 pixels are free above a floor, the ceiling's
+    lowest pixels lose their mask until 56 are free (if 4 or more pixels of
+    the ceiling stay): a hard minimum that clears JJ2's drawn player
+    (Lori's ears reach about 47 pixels above her feet). A second scan
+    takes shootable cells as open, so the passages behind them get the
+    same room once shot. The graphics do not change (moving the art per
+    pixel column broke ledges into steps).
+  - Tunnel mouths. JJ1 enters a tunnel from a jump while the points 8 and
+    18 pixels below the player's top are in the opening; JJ2 needs the
+    whole body in it. Where a tunnel (24..40 high, the same height for 13
+    pixels in) ends in a wall face, its ceiling's edge loses 8 pixels and
+    its floor's 13, sloping back to nothing 13 pixels in. Slopes rising
+    into a tunnel are left alone. That is the fixed bevel; a small model
+    (src/geom.rs, weights in src/geom-model.txt) may give a mouth a
+    bigger one where JJ2 still can't get in, never a smaller one. Its
+    first pass picks the bevel, its second (one model per bigger bevel)
+    steps it back where it would lose an entry the fixed one has. Made
+    with crates/jj1geom (see there to make a new one).
+  - A tunnel whose ceiling is too thin to raise gets the rest of its 56
+    pixels from the floor below (if 4 pixels of that stay).
+  - Steps of 4..13 pixels. JJ1 walks onto them (feet test 13 pixels
+    above the floor); JJ2 on the ground climbs only about 3 pixels a
+    substep, so it stopped at most. The lower floor gets a ramp up to
+    the step at 1:1, or 3:2 when 1:1 does not fit, if it keeps 56
+    pixels of headroom and meets the floor within 24 columns; otherwise
+    the step's top corner is cut back. All or nothing per step.
+    `JJ1_NO_STEP_FIX=1` converts without.
+  The actors still see JJ1's masks: the script gets the changed cells'
+  JJ1 masks (JJ1_MASKS) for its wall and ledge tests.
+- Shootable tiles (behaviour 15h) become JJ2 Destruct Scenery over an
+  animated tile [tile, shot tile, tile]: one hit, then the shot tile.
+  A shot tile that keeps a strip of up to 8 pixels along its top gets a
+  copy without it: JJ1's bullets fly under it, JJ2's gun is higher and
+  stopped there, so tiles behind the first could not be hit.
 - The palette. JJ1 colours go into entries 96..245, and entries 0..95 and
   246..255 keep JJ2's sprite colours.
 - The raster sky gradient, as a parallax layer.
-- Start position, pickups, ammo, gems, checkpoints, warps, exit and secret
-  level links.
+- Start position, pickups, ammo, gems, warps and secret level links.
+- Checkpoint signs, exit signs and ammo crates (JJ2+ script): JJ1's own
+  sprites and rules. They are not solid and do nothing on touch while they
+  have hit points; shot, the checkpoint sets the restart point, the exit
+  ends the level and a crate gives 15 rounds (JJ1 weapons 1..3 are JJ2's
+  bouncer, toaster and RF). Without the script (plain Jazz2 Resurrection)
+  they are moth stand-ins, so such a level has no exit there.
 - The next-level chains, written as episodes, with JJ1's own names (JAZZ.EXE) and episode pictures
   (MENU.000). The pictures are in JJ2 menu colours, plus a true-colour trailer that Extended uses.
 - Level titles as JJ1 shows them, from PLANET.www: "Diamondus Level 1", "Medivo Secret Level",
@@ -142,23 +191,23 @@ the RLE reader.
 - Score items become JJ2 food from a table of 14 food events (JJ2's
   event numbers between the foods hold other objects: 0x97 is the Queen
   boss).
-- Springs (object classes 1Dh and 2Bh, 879 in JazzHH) become JJ2
+- Springs (object classes 1Dh and 2Bh, 879 in hhp94) become JJ2
   red/green/blue springs by the height of the JJ1 bounce (template byte 8
   is the impulse; the rise is 2 * sum(min(i, 12) + 1) px). The script runs
   the JJ1 springs: it pushes the player to the JJ1 height, holding the
   push for rises above what jjPLAYER.spring() gives (630 px). Class 1Dh
   springs with byte 1Bh = 1 go after one use. Plain Resurrection, without
   the script, drops floating springs to the ground.
-- Jump pickups (class 5, 96 in JazzHH; they were gems) are run by the
+- Jump pickups (class 5, 96 in hhp94; they were gems) are run by the
   script on a silver-coin stand-in: score, sound and jjPLAYER.jumpStrength
   one stronger until the player dies, as JJ1's ApplyPickup.
-- Harmless objects (class 7, about 1300 in JazzHH; they were left out)
+- Harmless objects (class 7, about 1300 in hhp94; they were left out)
   are run by the script on a moth stand-in: drawn and moving as in JJ1,
   neither hurting nor shootable. Those with hit points below 0 are left
   out: JJ1 counts them as touching and clears them at once.
 - Template byte 14h is set to the template's number, as JJ1's level init
   does (the file's byte is stale in some levels).
-- Platforms (class 6, about 280 in JazzHH; they were not placed) are run
+- Platforms (class 6, about 280 in hhp94; they were not placed) are run
   and ridden by the script on a moth stand-in. Those with hit points can
   be shot.
 - The hurt-blink pickup (class 1, 140; left out before) is run by the
@@ -177,22 +226,25 @@ the RLE reader.
   (spikes) skip the shields; the balls ignore the push back (E46Ch).
 - Airboard pickups (class 35) are JJ2 airboards; class 38 takes the
   airboard away (the script; JJ1's falling board is not drawn).
-- Cells that hurt (map value 7Eh, 1648 in JazzHH; they did nothing): the
+- Cells that hurt (map value 7Eh, 1648 in hhp94; they did nothing): the
   script tests them as seg5:4AF6 does, four points of the player against
   the hazard cells, and hurts through the shields. It runs even where the
   JJ1 animations did not load. Cells of value 7Ah (3420), which the player
-  rises through (3618h / 3642h), are JJ2's one-way event, except under
-  a wall: a JJ2 player that rises into the tile there stops inside it
-  and is stuck (LEVEL0.003).
+  rises through (3618h / 3642h), are JJ2's one-way event, except where
+  less than 30 pixels of room are over the cell's mask (after the
+  headroom pass): a JJ2 player that rises into the tile there stops
+  inside it and is stuck (LEVEL0.003). The log lists per level how many
+  are one way and which stay solid. The actors test JJ1's mask on them
+  (JJ2's mask test takes one-way tiles as empty).
 - The player starts where JJ1 puts him (E184h = x * 32, E188h = y * 32 +
   2 of the start cell; JJ2 places him 12 pixels left and 20 higher), so a
   start under a hazard does not hurt. JJ1's E188h is JJ2's yPos less 10
   (measured at rest in both games; it was taken as 13h before).
 - Class 0 objects without hit points are collected for their score
-  (seg5:369D's default): food. Every object class in JazzHH and Holiday
+  (seg5:369D's default): food. Every object class in hhp94 and Holiday
   Hare '95 is now converted.
 - Currents (seg5:5d30): cells of behaviour 25h / 26h (tubes, 1775 in
-  JazzHH), class 20h (wind, 1422) and class 1Ch (belts, 255) push the
+  hhp94), class 20h (wind, 1422) and class 1Ch (belts, 255) push the
   player by template bytes 8 (x) and 16h / 17h (y). They were front
   tiles only, and 20h / 1Ch cells were food. Forced speeds (byte 18h)
   are JJ2 tubes at JJ1's speeds (x at most 10, up 13, down 9 pixels a

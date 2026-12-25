@@ -415,36 +415,29 @@ impl Config {
     }
 
     /// Write SOUNDCRD.INF and the configured MASI driver into the save
-    /// overlay exactly as the original SETUP.EXE does (driver header +
-    /// filename; port/IRQ/DMA and card type patched into the driver file).
+    /// overlay as the original SETUP.EXE does (driver header + filename;
+    /// port/IRQ/DMA and card type patched into the driver file). The
+    /// driver copy is for the emulator oracle and only made when the game
+    /// folder has the file; the Rust game brings its own (crate::drivers).
     pub fn write_sound_setup(&self, game: &Path, save: &Path) -> std::io::Result<()> {
-        let (drv, typ): (&str, Option<u8>) = match self.card.as_str() {
-            "none" | "speaker" => ("MDRV002D.MUS", None),
-            "gus" => ("MDRV003D.MUS", None),
-            "pas" => ("MDRV005D.MUS", None),
-            "sb" | "sbclone" => ("MDRV004D.MUS", Some(0x40)),
-            _ => ("MDRV004D.MUS", Some(0x42)), // sbpro / sb16
-        };
-        let mut d = std::fs::read(game.join(drv))?;
-        if drv == "MDRV003D.MUS" && d.len() > 0x16B {
-            // as SETUP.EXE writes it for ULTRASND=240,1,1,11,7
-            d[0x15A] = 11; // GF1 IRQ
-            d[0x15E] = 7; // MIDI IRQ
-            d[0x166] = 1; // play DMA
-            d[0x16A] = 1; // record DMA
-        }
-        if drv == "MDRV004D.MUS" && d.len() > 0x256 {
-            d[0x248] = typ.unwrap();
-            d[0x250] = 0x20; // port 220h
-            d[0x251] = 0x02;
-            d[0x254] = 5; // IRQ 5
-        }
+        let drv = crate::drivers::card_file(&self.card);
         std::fs::create_dir_all(save)?;
-        std::fs::write(save.join(drv), &d)?;
-        let mut inf = d[..0x18].to_vec();
-        inf.push(drv.len() as u8);
-        inf.extend_from_slice(drv.as_bytes());
-        inf.push(0);
-        std::fs::write(save.join("SOUNDCRD.INF"), inf)
+        if let Ok(mut d) = std::fs::read(game.join(drv)) {
+            if drv == crate::drivers::GUS && d.len() > 0x16B {
+                // as SETUP.EXE writes it for ULTRASND=240,1,1,11,7
+                d[0x15A] = 11; // GF1 IRQ
+                d[0x15E] = 7; // MIDI IRQ
+                d[0x166] = 1; // play DMA
+                d[0x16A] = 1; // record DMA
+            }
+            if drv == crate::drivers::SB && d.len() > 0x256 {
+                d[0x248] = if matches!(self.card.as_str(), "sb" | "sbclone") { 0x40 } else { 0x42 };
+                d[0x250] = 0x20; // port 220h
+                d[0x251] = 0x02;
+                d[0x254] = 5; // IRQ 5
+            }
+            std::fs::write(save.join(drv), &d)?;
+        }
+        std::fs::write(save.join("SOUNDCRD.INF"), crate::drivers::soundcrd_inf(&self.card))
     }
 }

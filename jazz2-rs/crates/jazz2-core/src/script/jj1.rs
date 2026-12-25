@@ -52,6 +52,8 @@ pub struct Actor {
     t17: i32,
     bub: Vec<i32>,
     bub_y: i32,
+    /// `platX`, `platY`: behaviour 28's platform, its last place (-1: none yet)
+    plat: (f32, f32),
 }
 
 type ARef = Rc<RefCell<Actor>>;
@@ -67,6 +69,7 @@ impl Actor {
             listed: false,
             hidden: false,
             br: Vec::new(),
+            plat: (-1.0, -1.0),
             dphase: 0,
             id: -1,
             shooting: -1,
@@ -135,6 +138,8 @@ pub struct Tables {
     pub hurt: Vec<i32>,
     /// `JJ1_START`: the start cell (none in a level converted before it)
     pub start: Vec<i32>,
+    /// `JJ1_MASKS`: cells whose JJ2 mask is not JJ1's: key, JJ2 tile, 8 mask rows (none before them)
+    pub masks: Vec<i32>,
     pub snd: Vec<String>,
     pub stand_ins: Vec<i32>,
     pub j2a: String,
@@ -161,6 +166,7 @@ impl Tables {
             ripple: need("JJ1_RIPPLE")?,
             hurt: tables::int_array(level, "JJ1_HURT").unwrap_or_default(),
             start: tables::int_array(level, "JJ1_START").unwrap_or_default(),
+            masks: tables::int_array(level, "JJ1_MASKS").unwrap_or_default(),
             snd: tables::string_array(level, "JJ1_SND").ok_or("no JJ1_SND")?,
             stand_ins: need("JJ1_STANDINS")?,
             j2a: tables::call_string_arg(level, "jj1Load").ok_or("no jj1Load call")?,
@@ -241,6 +247,8 @@ pub struct Jj1Script {
     y48: i32,
     dir48: i32,
     ticks: i32,
+    /// `jj1JumpTick`, `jj1JumpKey`, `jj1JumpNew` (`jumpPressed()`)
+    jump_edge: std::cell::Cell<(i32, bool, bool)>,
 }
 
 /// `JJ2_SPRING_RISE`: JJ2's rise in pixels for a spring of speed 0, 8, 12, .. 32
@@ -374,9 +382,45 @@ fn hurt(level: &mut Level) {
     level.put_actor(id, p);
 }
 
-/// seg9:0002 `mapFree(x columns, y pixels)`: no mask in that pixel (`jjMaskedPixel()`)
+thread_local! {
+    /// `jj1MaskAt` / `jj1Masks` (`jj1MasksInit`): set by `Jj1Script::new`, one level script at a time
+    static MASKS: std::cell::RefCell<(Vec<i32>, Vec<i32>)> = const { std::cell::RefCell::new((Vec::new(), Vec::new())) };
+}
+
+fn masks_init(m: &[i32]) {
+    MASKS.with(|c| {
+        let mut c = c.borrow_mut();
+        c.0 = vec![-1; 256 * 64];
+        c.1 = m.to_vec();
+        let mut i = 0;
+        while i + 9 < m.len() {
+            c.0[m[i] as usize] = i as i32;
+            i += 10;
+        }
+    });
+}
+
+/// seg9:0002 `mapFree(x columns, y pixels)`: no mask in that pixel (`jjMaskedPixel()`), JJ1's mask
+/// where `JJ1_MASKS` has the cell and it still holds that tile
 fn map_free(level: &Level, x: i32, y: i32) -> bool {
-    let (px, py) = (((x & 0x7FF) * 4) as f32, (y & 0x7FF) as f32);
+    let (ix, iy) = ((x & 0x7FF) * 4, y & 0x7FF);
+    let jj1 = MASKS.with(|c| {
+        let c = c.borrow();
+        let k = *c.0.get(((ix >> 5) << 6 | iy >> 5) as usize)?;
+        if k < 0 {
+            return None;
+        }
+        let k = k as usize;
+        let tm = &level.tile_map;
+        if tm.get_tile(tm.map_jj2_layer(4), ix >> 5, iy >> 5) as i32 != c.1[k + 1] {
+            return None;
+        }
+        Some(c.1[k + 2 + ((iy & 31) >> 2) as usize] >> ((ix & 31) >> 2) & 1 == 0)
+    });
+    if let Some(free) = jj1 {
+        return free;
+    }
+    let (px, py) = (ix as f32, iy as f32);
     let mut params = TileCollisionParams::default();
     level.tile_map.is_box_empty(&Aabb { l: px, t: py, r: px, b: py }, &mut params)
 }
@@ -390,7 +434,9 @@ impl Jj1Script {
     /// `anims`: the result of loading set 0 of `tables.j2a` (the caller opens the file the way
     /// `OpenScriptFile()` does)
     pub fn new(tables: Tables, anims: Option<Vec<j2a::Anim>>) -> Self {
+        masks_init(&tables.masks);
         Jj1Script {
+            jump_edge: std::cell::Cell::new((-1, false, false)),
             tables,
             snd: Vec::new(),
             anims: anims.map(Rc::new),
@@ -561,6 +607,43 @@ impl Jj1Script {
         self.ticks & 0xFFFF
     }
     /// `jj1Page()`
+    /// `bridgePlatform(a, obj)`: the bridge as a platform at the plank the player is on (`bePlatform()`)
+    /// Solid only from above: no platform while the player (`py`, `vy`) moves up or has the feet
+    /// (y + 21, JJ1's E188h + 1Fh) below the box's middle, so a spring or a jump goes up through it
+    fn bridge_platform(a: &mut Actor, obj: &mut JjObj, py: f32, vy: f32) {
+        let (sp, x0, n, k) = (a.br[1], a.br[3], a.br[6], a.br[5]);
+        let (l, r) = ((x0 + sp) * 4 - 5, (x0 + n * sp) * 4 + 1);
+        let top = if k > 0 { a.br[(7 + 2 * k) as usize] } else { a.br[4] };
+        obj.x_pos = (l + r) as f32 / 2.0;
+        // top + 1: JJ2 rests the player a fraction above the box; JJ1's feet must be below the plank
+        obj.y_pos = (top + 5) as f32;
+        if a.plat.0 < 0.0 {
+            a.plat = (obj.x_pos, obj.y_pos);
+        }
+        if vy < 0.0 || py + 21.0 > obj.y_pos + 2.0 {
+            // jjOBJ::clearPlatform()
+            obj.platform_request = None;
+            obj.clear_platform = true;
+        } else {
+            // jjOBJ::bePlatform(xOld, yOld, width, height)
+            obj.platform_request = Some((a.plat.0, a.plat.1, r - l, 8));
+            obj.clear_platform = false;
+        }
+        a.plat = (obj.x_pos, obj.y_pos);
+    }
+
+    /// `jumpPressed(p)`: a jump press new this tick (keyJump: player 1's input)
+    fn jump_pressed(&self, level: &Level) -> bool {
+        let (tick, key, new) = self.jump_edge.get();
+        if tick == self.ticks {
+            return new;
+        }
+        let down = level.inputs[0].pressed & (1 << crate::level::action::JUMP) != 0;
+        let new = down && !key;
+        self.jump_edge.set((self.ticks, down, new));
+        new
+    }
+
     fn page(&self) -> i32 {
         self.ticks & 1
     }
@@ -1396,9 +1479,11 @@ impl Jj1Script {
                     y = a.br[(8 + 2 * k) as usize];
                 }
                 a.br[(7 + 2 * k) as usize] = y;
-                set_player_pos(level, None, Some((y - 0x1E + JJ1_DY) as f32));
-                if let Some(p) = jjp(level) {
-                    p.base.speed.y = 0.0;
+                // JJ1 holds the player at plank y - 1Eh; here the bridge is also a platform (bridge_platform(),
+                // top y + 1) and a player below its top is put on it (never down: the platform carries it,
+                // and a step up onto the ledge must stay)
+                if jjp(level).is_some_and(|p| p.base.pos.y > (y + 1 - 20) as f32) {
+                    set_player_pos(level, None, Some((y + 1 - 20) as f32));
                 }
                 break;
             }
@@ -2867,7 +2952,8 @@ impl Jj1Script {
                 let n = k.borrow().g8(0x15);
                 self.sound(level, n, obj.x_pos, obj.y_pos);
                 // a shot box gives its pickup at once (obj[9] = 9Dh counts as touching)
-                if matches!(k.borrow().g8(0x0A), 33 | 36) {
+                // (a shot checkpoint or exit sign too)
+                if matches!(k.borrow().g8(0x0A), 33 | 36 | 10 | 27 | 15..=17) {
                     self.apply_pickup(level, &k.borrow());
                 }
             }
@@ -2909,6 +2995,11 @@ impl Jj1Script {
                 }
                 if matches!(a.borrow().g8(0x0A), 6 | 33 | 36) {
                     // platforms and boxes never hurt; with hit points they can be shot (SPECIAL)
+                    obj.player_handling = if obj.energy > 0 { handling::SPECIAL } else { handling::PARTICLE };
+                }
+                if matches!(a.borrow().g8(0x0A), 10 | 27 | 15..=17) {
+                    // the checkpoint and exit signs and the ammo crates never hurt; with hit points
+                    // they wait to be shot
                     obj.player_handling = if obj.energy > 0 { handling::SPECIAL } else { handling::PARTICLE };
                 }
                 obj.cur_anim = Self::facing_anim(&a.borrow());
@@ -2967,6 +3058,10 @@ impl Jj1Script {
         obj.x_pos = (a.gs16(0x26) * 4) as f32;
         obj.y_pos = a.gs16(0x28) as f32;
         obj.direction = 1;
+        if a.g8(4) == 28 && !a.br.is_empty() {
+            let (py, vy) = (player_pos(level).1, player_speed(level).1);
+            Self::bridge_platform(&mut a, obj, py, vy);
+        }
         if (a.g8(0x0A) == 0x1D || a.g8(0x0A) == 0x2B) && self.spring_touch(level, &mut a)? {
             drop(a);
             *self.actors.get_mut(oid)? = None;
@@ -2974,7 +3069,7 @@ impl Jj1Script {
             return Some(());
         }
         let cls = a.g8(0x0A);
-        if matches!(cls, 1 | 5 | 38) && self.pickup_touch(level, &a)? {
+        if (matches!(cls, 1 | 5 | 38) || (matches!(cls, 10 | 27) && obj.energy <= 0)) && self.pickup_touch(level, &a)? {
             drop(a);
             *self.actors.get_mut(oid)? = None;
             obj.remove = true;
@@ -3051,7 +3146,8 @@ impl Jj1Script {
         }
     }
 
-    /// `jj1ApplyPickup(a)`: by class, 5 the jump, 1 the blink, 33 / 36 the shields, 38 the airboard off
+    /// `jj1ApplyPickup(a)`: by class, 5 the jump, 1 the blink, 33 / 36 the shields, 38 the airboard off,
+    /// 10 the checkpoint, 27 the exit
     fn apply_pickup(&mut self, level: &mut Level, a: &Actor) {
         match a.g8(0x0A) {
             5 => {
@@ -3066,6 +3162,33 @@ impl Jj1Script {
             33 => self.shield2 = true,
             36 => self.shield4 = 4,
             38 => airboard_off(level),
+            10 => {
+                // the restart point: the sign's x, 28h above its y
+                let (x, y) = (((a.gs16(0x26) + 3) * 4) as f32, (a.gs16(0x28) - 0x28 + JJ1_DY) as f32);
+                if let Some(p) = jjp(level) {
+                    p.checkpoint_pos = crate::actors::Vec2::new(x, y);
+                }
+            }
+            // jjNxt(): the exit
+            27 => level.begin_level_change(None, crate::level::exit_type::NORMAL, ""),
+            // ammo: 15 from a crate, else 2; the first ammo selects its weapon
+            c @ 15..=20 => {
+                if let Some(p) = jjp(level) {
+                    let w = [2usize, 6, 5][(c as usize - 15) % 3];
+                    let ammo = |p: &Player, i: usize| match p.weapon_ammo[i - 1] {
+                        u32::MAX => 99, // jjPLAYER::get_ammo(): unlimited reads 99
+                        n => (n / 256) as i32,
+                    };
+                    let first = p.current_weapon == 0 && ammo(p, 2) == 0 && ammo(p, 6) == 0 && ammo(p, 5) == 0;
+                    let v = ammo(p, w) + if c <= 17 { 15 } else { 2 };
+                    if p.weapon_ammo[w - 1] != u32::MAX {
+                        p.weapon_ammo[w - 1] = (v.clamp(0, 9999) * 256) as u32;
+                    }
+                    if first {
+                        p.current_weapon = w - 1;
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -3217,6 +3340,7 @@ impl Jj1Script {
         } else {
             self.dead = false;
         }
+        self.jump_pressed(level);
         self.place_start(level);
         self.water_step(level)?;
         self.hazard_step(level, health as i8 as i32);
@@ -3308,8 +3432,10 @@ impl Jj1Script {
             if ax < px + 6 && px < ax + c && py < by + 5 && by < py + 0x1E && ys >= 0.0 {
                 self.on = true;
                 set_p(level, None, Some((by - 0x1D + JJ1_DY) as f32));
+                let jump = self.jump_pressed(level);
+                let js = jjp(level).map_or(0.0, |p| p.jump_strength);
                 if let Some(p) = level.actor(pid) {
-                    p.base_mut().speed.y = 0.0;
+                    p.base_mut().speed.y = if jump { js } else { 0.0 };
                 }
                 break;
             }
@@ -3342,6 +3468,9 @@ impl Jj1Script {
 }
 
 impl LevelScript for Jj1Script {
+    fn engine(&self) -> &'static str {
+        "translated JJ1"
+    }
     /// `TouchScriptObjects()`: no JJ1 object is a SPECIAL or PICKUP one, so only each object's hitbox, in object order
     fn after_tick(&mut self, level: &mut Level, _ticks: i32) {
         for id in 0..level.objects.count {

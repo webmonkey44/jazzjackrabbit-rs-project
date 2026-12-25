@@ -16,7 +16,7 @@ use std::process::Command;
 /// The JJ1 player's position in the converted level: add this
 pub const OFFSET: (f32, f32) = (12.0, 10.0);
 /// The level frame the first step starts on (the mkbot convention: ~1 s of GET READY first)
-const FIRST_FRAME: i32 = 60;
+pub const FIRST_FRAME: i32 = 60;
 
 pub struct Jj1Env {
     pub bin: PathBuf,
@@ -33,6 +33,14 @@ pub struct Jj1Env {
     last_pos: Option<(f32, f32)>,
     /// every frame of the last rollout: (step frame from 1, x, y) in the converted level's pixels
     pub trace: Vec<(i32, f32, f32)>,
+    /// --extras: the enhancement switched on for the rollouts (None: the game as it is)
+    pub extra: Option<&'static super::extras::Extra>,
+    /// write the logic hashes of the next rollouts here (--logic-hashes)
+    pub hashes: Option<PathBuf>,
+    /// every frame of the last rollout as the trace gives it
+    pub rows: Vec<super::extras::Row>,
+    /// the program's output of the last rollout
+    pub text: String,
 }
 
 impl Jj1Env {
@@ -55,7 +63,7 @@ impl Jj1Env {
                 }
             }
         }
-        Some(Jj1Env { bin, save: own, args, name: name.to_string(), map, work, cwd, last_pos: None, trace: Vec::new() })
+        Some(Jj1Env { bin, save: own, args, name: name.to_string(), map, work, cwd, last_pos: None, trace: Vec::new(), extra: None, hashes: None, rows: Vec::new(), text: String::new() })
     }
 
     /// The input log for the steps (key down at the step's first frame, up after it)
@@ -109,15 +117,21 @@ impl Env for Jj1Env {
             out.died = true;
             return out;
         }
-        let res = Command::new(&self.bin)
-            .current_dir(&self.cwd)
+        let mut cmd = Command::new(&self.bin);
+        cmd.current_dir(&self.cwd)
             .env("JAZZ_PTRACE", "1")
             .env("JAZZ_PORT", "all")
             .args(["--save"])
             .arg(&self.save)
             .args(["--card", "sb16", "--args", &self.args, "--replay"])
-            .arg(&log_path)
-            .output();
+            .arg(&log_path);
+        if let Some(x) = self.extra {
+            cmd.env("JAZZ_PORT_REPORT", "1").args(x.args);
+        }
+        if let Some(h) = &self.hashes {
+            cmd.arg("--logic-hashes").arg(h);
+        }
+        let res = cmd.output();
         let Ok(res) = res else {
             out.died = true;
             return out;
@@ -130,15 +144,19 @@ impl Env for Jj1Env {
         let mut last_frame = 0;
         let mut pos = None;
         self.trace.clear();
+        self.rows.clear();
         for line in text.lines() {
             let Some(rest) = line.strip_prefix("PT ") else { continue };
             let w: Vec<&str> = rest.split_whitespace().collect();
             let field = |name: &str| w.iter().position(|v| *v == name).and_then(|i| w.get(i + 1)).and_then(|v| v.parse::<i32>().ok());
             let (Some(n), Some(x), Some(y)) = (w.first().and_then(|v| v.parse::<i32>().ok()), field("x"), field("y")) else { continue };
             let lives = field("lv").unwrap_or(0);
+            let get = |k: &str| field(k).unwrap_or(0);
+            self.rows.push(super::extras::Row { frame: n - FIRST_FRAME, x, y, vx: get("vx"), vy: get("vy"), gun: get("g"), ammo: get("am"), health: get("e1c8"), lives });
             last_frame = n;
             if let Some(l) = last_lives {
-                if lives < l {
+                // with an enhancement on, play on past a death (unlimited lives keeps the count)
+                if lives < l && self.extra.is_none() {
                     out.died = true;
                     break;
                 }
@@ -174,6 +192,16 @@ impl Env for Jj1Env {
         }
         out.frames = last_frame - FIRST_FRAME;
         self.last_pos = pos;
+        if let Some(x) = self.extra {
+            for r in super::extras::check(x, &self.name, &self.rows, &text, steps) {
+                out.reports.push(r);
+            }
+            // a death ends the rollout for the archive as before
+            if self.rows.windows(2).any(|w| w[1].lives < w[0].lives) {
+                out.died = true;
+            }
+        }
+        self.text = text;
         out
     }
     fn interactive(&self) -> bool {

@@ -603,6 +603,11 @@ impl Actor for ScriptObject {
         true
     }
 
+    /// `ScriptLegacyObject::OnActivatedBoss()`: always takes it (its energy shows once it has some)
+    fn on_activated_boss(&mut self, _level: &mut Level) -> bool {
+        true
+    }
+
     fn on_activated_async(&mut self, level: &mut Level, _details: &ActivationDetails) -> bool {
         self.obj.x_pos = self.base.pos.x;
         self.obj.x_org = self.base.pos.x;

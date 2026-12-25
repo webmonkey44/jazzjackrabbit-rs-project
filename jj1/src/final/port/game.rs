@@ -927,6 +927,68 @@ fn masi_with(m: &mut Machine, func: u16, arg: Option<u16>) -> Result<(), String>
     Ok(())
 }
 
+/// JAZZ_MASI_SELFTEST (end of a test run): the driver functions the game
+/// never calls, through the card dispatch, so the verifier sees them:
+/// voice playing (13h), pause / resume (09h / 0Ah), the GUS DRAM queries
+/// (16h / 19h), line out off / on (03h / 02h), GUS DRAM heap cases,
+/// then shutdown (01h)
+pub fn masi_selftest(m: &mut Machine) -> Result<(), String> {
+    use crate::cpu::{EAX, ECX};
+    if seg9_word(m, 0x325B) == 0 {
+        return Ok(());
+    }
+    let ds0 = m.cpu.sreg[crate::cpu::DS];
+    for v in [0u16, 1, 2, 0xFF] {
+        masi_with(m, 0x13, Some(v))?;
+    }
+    masi_with(m, 0x09, Some(0))?;
+    masi_with(m, 0x0A, None)?;
+    masi_with(m, 0x09, Some(1))?;
+    masi_with(m, 0x0A, None)?;
+    for f in [0x16u16, 0x19, 0x03, 0x02] {
+        m.cpu.r[ECX] = 0;
+        masi_with(m, f, None)?;
+    }
+    // GUS DRAM heap (fn 17h alloc ECX -> EAX, 18h free EAX/ECX): cut from
+    // a node, unlink a node whole, free out of order and at the end
+    let dsel = seg9_word(m, 0x3273);
+    let call = |m: &mut Machine, f: u16, eax: u32, ecx: u32| -> Result<u32, String> {
+        m.cpu.load_seg(&mut m.hw, crate::cpu::DS, dsel).map_err(|f| format!("{f:?}"))?;
+        m.cpu.r[EAX] = eax;
+        m.cpu.r[ECX] = ecx;
+        m.cpu.set_bx(f);
+        let (off, sel) = (seg9_word(m, 0x3259), seg9_word(m, 0x325B));
+        super::call_far(m, sel, off)?;
+        Ok(m.cpu.r[EAX])
+    };
+    let card = {
+        let cs = seg9_word(m, 0x325B);
+        let cb = m.hw.sel_base(cs);
+        (0..12).map(|k| Bus::rd8(&mut m.hw, cb + 8 + k)).collect::<Vec<u8>>()
+    };
+    if card == b"MASIULTRASND" {
+        let a = call(m, 0x17, 0, 0x40)?;
+        let b = call(m, 0x17, 0, 0x40)?;
+        let c = call(m, 0x17, 0, 0x40)?;
+        call(m, 0x18, b, 0x40)?;
+        call(m, 0x18, a, 0x40)?;
+        call(m, 0x18, c, 0x40)?;
+        call(m, 0x16, 0, 0)?;
+        let big = m.cpu.r[ECX];
+        let d = call(m, 0x17, 0, big)?;
+        let e = call(m, 0x17, 0, 0x20)?;
+        call(m, 0x18, d, big)?;
+        if e != 0xFFFF_FFFF {
+            call(m, 0x18, e, 0x20)?;
+        }
+    }
+    m.cpu.r[EAX] = 0;
+    masi_with(m, 0x01, None)?;
+    m.cpu.load_seg(&mut m.hw, crate::cpu::DS, ds0).map_err(|f| format!("{f:?}"))?;
+    eprintln!("[masi] self-test done");
+    Ok(())
+}
+
 fn masi(m: &mut Machine, func: u16) -> Result<(), String> {
     masi_with(m, func, None)
 }
@@ -11665,6 +11727,18 @@ fn masi_bind_driver(m: &mut Machine) -> Result<(), String> {
     let mlpr = m.hw.sel_base(w1);
     super::install_driver(m, super::SEG_MLPR, mlpr);
     let name: Vec<u8> = (0..12).map(|k| { let b = m.hw.sel_base(w3); Bus::rd8(&mut m.hw, b + 8 + k) }).collect();
+    if std::env::var_os("JAZZ_MASI_LOG").is_some() {
+        eprintln!("[masi] bind: MLPR at {mlpr:x}, card {} at {:x}", String::from_utf8_lossy(&name), m.hw.sel_base(w3));
+    }
+    m.hle.drivers = vec![("MLPR".into(), mlpr), (String::from_utf8_lossy(&name).into_owned(), m.hw.sel_base(w3))];
+    if name == b"MASIPCSPEAKR" {
+        let b = m.hw.sel_base(w3);
+        super::install_driver(m, super::SEG_SPK, b);
+    }
+    if name == b"MASIULTRASND" {
+        let b = m.hw.sel_base(w3);
+        super::install_driver(m, super::SEG_GUS, b);
+    }
     if name == b"MASISBSERIES" {
         let sb = m.hw.sel_base(w3);
         super::install_driver(m, super::SEG_SB, sb);
@@ -15824,7 +15898,7 @@ fn star_new(m: &mut Machine) -> Result<(), String> {
 /// seg2:67f5 (near, nested)  episode start: episode E1D8h wraps to 0..9;
 /// its first world goes to E1D4h and the world number shown to E44Ah
 /// (0/0, 3/3, 6/6, 9/9, 12/12, 15/15, 30/18, 33/21, 36/24, 50/27);
-/// E1DAh = 0. Returns whether "LEVEL0." and "BLOCKS." exist with the
+/// E1DAh = 0. Returns whether "LEVEL0." and "SPRITES." exist with the
 /// world as a 3-digit extension.
 fn episode_start(m: &mut Machine) -> Result<(), String> {
     use super::{g16, s16};
@@ -19350,6 +19424,18 @@ fn cheat_entry_body(m: &mut Machine) -> Result<(), String> {
 /// (1D5Ch := E1D8h + FFh). An unavailable choice shows the shareware box
 /// (seg2:65F2). 3E0Ah's key clears 3DE9h (sic). The 11th entry selects
 /// E1D8h := 3E7h
+/// The shareware's data on the v1.3 engine (relayout.rs rebuilds its
+/// JAZZ.EXE): its episode menu lists the shareware's six episodes, and
+/// an episode it does not have plays the ordering screen (ORDER.0SC)
+fn shareware(m: &Machine) -> bool {
+    m.hle.build.map_or(false, |b| b.name.starts_with("shareware"))
+}
+
+/// The episode menu's last entry: 0Ah (11 entries), the shareware's 5
+fn last_episode(m: &Machine) -> u16 {
+    if shareware(m) { 5 } else { 0x0A }
+}
+
 fn episode_menu(m: &mut Machine) -> Result<(), String> {
     use super::{g16, g8, s16, s8};
     let bp = enter_frame(m, 0x3A0);
@@ -19463,7 +19549,7 @@ fn episode_menu(m: &mut Machine) -> Result<(), String> {
     fw16(m, bp, -0x8A, 0xFFFF);
     // the list; the cursor bar of the previous entry is cleared
     let list = |m: &mut Machine| -> Result<(), String> {
-        for i in 0..=0x0Au16 {
+        for i in 0..=last_episode(m) {
             fw16(m, bp, -0x86, i);
             let (x, y) = (g16(m, 0x016E + i * 2), g16(m, 0x0158 + i * 2));
             if fr16(m, bp, -0x8A) == i {
@@ -19576,6 +19662,14 @@ fn episode_menu(m: &mut Machine) -> Result<(), String> {
                 s8(m, 0x3E17, 0);
                 s8(m, 0x3DFA, 0);
             } else if let Some(&(f, f2, k)) = DIGITS.iter().find(|&&(f, f2, _)| g8(m, f) != 0 || (f2 != 0 && g8(m, f2) != 0)) {
+                if k > last_episode(m) + 1 {
+                    // the shareware's menu: no such entry
+                    s8(m, f, 0);
+                    if f2 != 0 {
+                        s8(m, f2, 0);
+                    }
+                    continue;
+                }
                 fw16(m, bp, -0x8E, 0xAF);
                 fw16(m, bp, -0x90, k);
                 // 3E0Ah's branch clears 3DE9h, not 3E0Ah (7DC8h)
@@ -19616,10 +19710,10 @@ fn episode_menu(m: &mut Machine) -> Result<(), String> {
             show(m, p, true)?;
             if fr16(m, bp, -0x8E) != 0xAF {
                 let mut e = g16(m, 0xE1D8).wrapping_add(mv);
-                if e as i16 > 0x0A {
+                if e as i16 > last_episode(m) as i16 {
                     e = 0;
                 } else if (e as i16) < 0 {
-                    e = 0x0A;
+                    e = last_episode(m);
                 }
                 s16(m, 0xE1D8, e);
             } else {
@@ -19677,7 +19771,13 @@ fn episode_menu(m: &mut Machine) -> Result<(), String> {
                 s16(m, 0xE1D8, 0x3E7);
             } else {
                 ncall(m, 2, 0x67F5, &[bp])?;
-                if m.cpu.al() == 0 {
+                if m.cpu.al() == 0 && shareware(m) {
+                    // the ordering screen, then back to the main menu (as Esc)
+                    pcall(m, 6, 0x3971, &[2])?;
+                    pcall(m, 6, 0x23E9, &[])?;
+                    cut_scene(m, cs, 0x13C9)?;
+                    s8(m, 0xE41C, 0xFF);
+                } else if m.cpu.al() == 0 {
                     pcall(m, 6, 0x3971, &[2])?;
                     pcall(m, 6, 0x23E9, &[])?;
                     fw8(m, bp, -0x88, 0);
@@ -19689,6 +19789,12 @@ fn episode_menu(m: &mut Machine) -> Result<(), String> {
         if fr8(m, bp, -0x88) != 0 {
             break;
         }
+    }
+    let e = g16(m, 0xE1D8);
+    if shareware(m) && avail(m, e) == 0 {
+        // the cursor left on an episode the shareware lacks: the attract
+        // demos load "SOUNDS." + episode (no such file)
+        s16(m, 0xE1D8, 0);
     }
     pcall(m, 6, 0x3971, &[2])?;
     pcall(m, 6, 0x23E9, &[])?;
@@ -21670,6 +21776,8 @@ pub static KEEP_AMMO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
 ///   below out of the hidden bottom pipe after the shaft's pickups are used,
 ///   leaves the shaft dry: the level cannot be finished. On: no rising from
 ///   the bottom pipe into that column (port::gameplay::Gameplay::drain_gate).
+/// - Orbitus (LEVEL1.005): the springs at (117..120, 12) over a pit get a
+///   solid floor, as in the Orbitus 2 patch (port::gameplay::orbitus_floor).
 pub static FIX_BUGS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 fn fix_bugs() -> bool {
     FIX_BUGS.load(std::sync::atomic::Ordering::Relaxed)

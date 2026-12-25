@@ -132,8 +132,10 @@ fn oracle_player(dir: &Path, level: &str, frames: u32, input: &Path, out: &Path)
     let _ = std::fs::remove_file(&cfg);
     let input = std::fs::canonicalize(input).map_err(|e| format!("{}: {e}", input.display()))?;
     let mut cmd = Command::new(dir.join("jazz2"));
-    // LOCKSTEP_EVENTS=N,N,...: only those event types spawn (JAZZ2_EVENTS); unset: none (JAZZ2_NO_EVENTS)
-    match std::env::var("LOCKSTEP_EVENTS") {
+    // LOCKSTEP_EVENTS=N,N,...: only those event types spawn (JAZZ2_EVENTS); all: every one; unset: none
+    // (JAZZ2_NO_EVENTS)
+    match std::env::var("LOCKSTEP_EVENTS").as_deref() {
+        Ok("all") => &mut cmd,
         Ok(list) => cmd.env("JAZZ2_EVENTS", list),
         Err(_) => cmd.env("JAZZ2_NO_EVENTS", "1"),
     };
@@ -166,7 +168,18 @@ fn rust_player(dir: &Path, level: &str, frames: u32, input: &str, character: u8)
     use jazz2_core::game::{self, LevelInit, LevelLoader};
     let mut loader = LevelLoader::new(dir, false);
     // the event types that spawn (see oracle_player): unset, none
-    loader.only_events = Some(std::env::var("LOCKSTEP_EVENTS").ok().map(|list| list.split(',').filter_map(|t| t.trim().parse().ok()).collect()).unwrap_or_default());
+    // (a list without numbers spawns everything in the oracle and nothing here: refuse it)
+    loader.only_events = match std::env::var("LOCKSTEP_EVENTS").as_deref() {
+        Ok("all") => None,
+        Ok(list) => {
+            let v: Vec<_> = list.split(',').filter_map(|t| t.trim().parse().ok()).collect();
+            if v.is_empty() {
+                return Err(format!("LOCKSTEP_EVENTS={list:?}: no event numbers (use \"all\" for every event)"));
+            }
+            Some(v)
+        }
+        Err(_) => Some(Vec::new()),
+    };
     // LOCKSTEP_LEVELS=N (the oracle's JAZZ2_LEVELS): follow up to N level changes
     let mut follow: u32 = std::env::var("LOCKSTEP_LEVELS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     let mut input = jazz2_core::level::frame::TestInput::parse(input);

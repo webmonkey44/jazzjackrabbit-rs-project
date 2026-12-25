@@ -72,6 +72,10 @@ pub struct State {
     prop_keys: Vec<Rc<str>>,
     /// `jjObjectPresets[]` (the C++ makes them when first asked for)
     pub(super) presets: Vec<Option<JjObj>>,
+    /// `jjObjects[n]` for a number with no object: the C++ hands out a new inactive jjOBJ each time
+    pub(super) fresh: JjObj,
+    /// `jjDifficultyOrig`: the difficulty when the script first ran (the level's start)
+    pub(super) difficulty_orig: Option<i64>,
     /// the script functions objects behave with (`Behavior::Script(i)`)
     pub(super) behaviors: Vec<Value>,
     /// `jjAnimSets[]`, `jjAnimations[]`, `jjAnimFrames[]`, once a script asks for them
@@ -695,7 +699,18 @@ impl Ctx<'_> {
                         level.put_actor(aid, actor);
                         Value::Bool(ok)
                     }
-                    None => Value::Bool(false),
+                    None => {
+                        // BroadcastTriggeredEvent(player, AreaActivateBoss, nullptr): the first boss in the
+                        // level (a script object is one) or, with none, the level ends
+                        let initiator = {
+                            let p = p!();
+                            (p.player_index, p.base.pos)
+                        };
+                        let out = me.as_deref_mut().filter(|p| p.player_index as i64 == id);
+                        level.activate_boss_from(Some(initiator), out, &[]);
+                        level.broadcast_triggered_event(crate::event_type::EventType::AREA_ACTIVATE_BOSS, &[]);
+                        Value::Bool(true)
+                    }
                 }
             }
             // field accessors, as JJ2PlusDefinitions.cpp (FramesPerSecond = 60, JJ2 ticks at 70)
@@ -1032,7 +1047,7 @@ impl Ctx<'_> {
         }
         if name == "ricochet" {
             let now = self.ticks;
-            let Some(o) = self.obj(id) else { return Ok(Value::Bool(false)) };
+            let o = if id >= 0 { self.obj_any(id, false) } else if let Some(o) = self.obj(id) { o } else { return Ok(Value::Bool(false)) };
             if now - o.last_ricochet < 8 {
                 return Ok(Value::Bool(false));
             }
@@ -1122,7 +1137,7 @@ impl Ctx<'_> {
         let r = {
             // (the properties of a deleted object are what it was left as, JJ2+ st177)
             let accessor = name.starts_with("get_") || name.starts_with("set_");
-            let Some(o) = (if accessor { self.obj_seen(id) } else { self.obj(id) }) else { return Ok(Value::Void) };
+            let o = if id >= 0 { self.obj_any(id, accessor) } else if let Some(o) = self.obj(id) { o } else { return Ok(Value::Void) };
             match name {
                 "delete" | "deactivate" => {
                     o.remove = true;
@@ -1229,17 +1244,27 @@ impl Ctx<'_> {
         self.obj(id)
     }
 
+    /// `get_jjObjects(n)`: the object, what a deleted one was left as, or else (an unknown number, 0
+    /// included) a new inactive jjOBJ: defaults, writes to it go nowhere
+    fn obj_any(&mut self, id: i64, seen: bool) -> &mut JjObj {
+        let known = if seen { self.obj_seen(id).is_some() } else { self.obj(id).is_some() };
+        if known {
+            return if seen { self.obj_seen(id).unwrap() } else { self.obj(id).unwrap() };
+        }
+        self.s.fresh = JjObj { object_id: id as i16 as _, ..JjObj::default() };
+        &mut self.s.fresh
+    }
+
     fn obj_get(&mut self, name: &str, id: i64) -> Result<Value, Exception> {
         let b = self.obj_seen(id).map(|o| o.behavior);
         if name == "behavior" {
             return Ok(self.behavior_value(b.unwrap_or_default()));
         }
-        let Some(o) = self.obj_seen(id) else {
-            return Ok(match name {
-                "objectID" => Value::Int(id),
-                "xPos" | "yPos" | "xOrg" | "yOrg" | "xSpeed" | "ySpeed" | "xAcc" | "yAcc" => Value::F32(0.0),
-                _ => Value::Int(0),
-            });
+        let o = if id >= 0 {
+            self.obj_any(id, true)
+        } else {
+            let Some(o) = self.obj_seen(id) else { return Ok(Value::Int(0)) };
+            o
         };
         Ok(match name {
             "xOrg" => Value::F32(o.x_org),
@@ -1397,6 +1422,8 @@ impl Ctx<'_> {
                 self.sync_player(i);
                 self.native(t.player, i)
             }
+            // Roast Tag's bottom feeder and the token owner: none outside those modes (as the C++)
+            "get_jjBottomFeeder" | "get_jjTokenOwner" => Value::Native(None),
             "get_jjPlayerCount" | "get_jjLocalPlayerCount" => Value::Int(self.level.players.len() as i64),
             // no black borders: the view is scaled to the window (as the C++'s getBorderWidth())
             "get_jjBorderWidth" | "get_jjBorderHeight" => Value::Int(0),
@@ -2019,7 +2046,7 @@ impl Host for Ctx<'_> {
             "jjBackupPalette" | "MLLE::Palette" => self.s.backup.clone(),
             "jjStrongPowerups" => Value::Bool(true),
             "jjAutoWeaponChange" | "jjSoundEnabled" | "jjSoundFXActive" | "jjMusicActive" => Value::Bool(true),
-            "jjDifficultyOrig" => Value::Int(self.level.difficulty as i64),
+            "jjDifficultyOrig" => Value::Int(self.s.difficulty_orig.unwrap_or(self.level.difficulty as i64)),
             "jjColorDepth" => Value::Int(16),
             "jjActiveGameTicks" => Value::Int(self.ticks.max(0) as i64),
             "jjRenderFrame" => Value::Int(self.ticks.max(0) as i64),
@@ -2274,6 +2301,8 @@ impl AngelLevelScript {
             func_keys: FUNCS.iter().map(|(_, ns, ty, d)| Rc::from(func_key(ty, ns, d))).collect(),
             prop_keys: PROPS.iter().map(|(ns, ty, d)| Rc::from(prop_key(ty, ns, d))).collect(),
             presets: vec![None; 256],
+            fresh: JjObj::default(),
+            difficulty_orig: None,
             behaviors: Vec::new(),
             anims: None,
             libraries: Default::default(),
@@ -2340,6 +2369,7 @@ impl AngelLevelScript {
     fn run(&mut self, level: &mut Level, f: Option<usize>, this: Option<Value>, args: Vec<Value>, mut call: Call) -> Value {
         let module = self.module.clone();
         super::api::pull_natives(&mut self.state.natives, level);
+        self.state.difficulty_orig.get_or_insert(level.difficulty as i64);
         let mut ctx = Ctx { s: &mut self.state, level, cur: call.cur, ticks: call.ticks, boss: call.boss, me: call.me.as_deref_mut(), unported: false };
         if matches!(ctx.s.palette, Value::Ref(None)) {
             ctx.capture_palette();
@@ -2439,6 +2469,7 @@ impl AngelLevelScript {
                     continue;
                 }
                 sync_player(&mut self.state, player(level, i as i64), i as i64);
+                self.state.difficulty_orig.get_or_insert(level.difficulty as i64);
                 let mut ctx = Ctx { s: &mut self.state, level, cur: None, ticks, boss: None, me: None, unported: false };
                 let force = ctx.object_hit_force(i as i64, Some(id));
                 let scripted = ctx.obj(id).is_some_and(|o| o.scripted_collisions);
@@ -2464,6 +2495,7 @@ impl AngelLevelScript {
     fn player_draws(&mut self, level: &mut Level, f: usize, ticks: i32) {
         for i in 0..level.players.len() {
             let (draw, defaults) = {
+                self.state.difficulty_orig.get_or_insert(level.difficulty as i64);
                 let mut ctx = Ctx { s: &mut self.state, level, cur: None, ticks, boss: None, me: None, unported: false };
                 ctx.player_draw_defaults(i as i64)
             };
@@ -2491,6 +2523,7 @@ impl AngelLevelScript {
             let mut sd = sd;
             if custom && sd.sprite && level.script_drawing {
                 // as jjDrawRotatedSpriteFromCurFrame() at the player, on layer 4
+                self.state.difficulty_orig.get_or_insert(level.difficulty as i64);
                 let mut ctx = Ctx { s: &mut self.state, level, cur: None, ticks, boss: None, me: None, unported: false };
                 let table = ctx.table();
                 let pic = table.borrow_mut().picture(sd.cur_frame).filter(|_| sd.cur_frame != 0);
@@ -2631,6 +2664,7 @@ impl LevelScript for AngelLevelScript {
 
     fn before_tick(&mut self, level: &mut Level, ticks: i32) {
         if self.state.pwrap.iter().any(|(k, v)| k.1 == "morphLeft" && v.as_i64() > 0) {
+            self.state.difficulty_orig.get_or_insert(level.difficulty as i64);
             Ctx { s: &mut self.state, level, cur: None, ticks, boss: None, me: None, unported: false }.morph_explosions();
         }
         if self.state.particles.all.is_empty() {
@@ -2660,6 +2694,7 @@ impl LevelScript for AngelLevelScript {
             self.player_draws(level, f, ticks);
         }
         if level.script_drawing && !self.state.particles.all.is_empty() {
+            self.state.difficulty_orig.get_or_insert(level.difficulty as i64);
             Ctx { s: &mut self.state, level, cur: None, ticks, boss: None, me: None, unported: false }.paint_particles();
         }
     }
@@ -2695,6 +2730,7 @@ impl LevelScript for AngelLevelScript {
                 self.run_for_player(level, f, Some(i), 0, Call { ticks, ..Call::default() });
             }
         }
+        self.state.difficulty_orig.get_or_insert(level.difficulty as i64);
         let mut ctx = Ctx { s: &mut self.state, level, cur: None, ticks, boss: None, me: None, unported: false };
         ctx.sync_layers();
     }
@@ -2738,6 +2774,7 @@ impl LevelScript for AngelLevelScript {
         let module = self.module.clone();
         super::api::pull_natives(&mut self.state.natives, level);
         let target = obj.object_id as i64;
+        self.state.difficulty_orig.get_or_insert(level.difficulty as i64);
         let mut ctx = Ctx { s: &mut self.state, level, cur: Some(obj), ticks, boss: None, me: None, unported: false };
         let bullet = ctx.native_shot(shot)?;
         ctx.object_hit_by_bullet(bullet, target, SPECIAL);
@@ -2782,6 +2819,7 @@ impl LevelScript for AngelLevelScript {
         let module = self.module.clone();
         super::api::pull_natives(&mut self.state.natives, level);
         let id = obj.object_id as i64;
+        self.state.difficulty_orig.get_or_insert(level.difficulty as i64);
         let mut ctx = Ctx { s: &mut self.state, level, cur: Some(obj), ticks, boss: None, me: None, unported: false };
         let r = ctx.bullet_hits_objects(id);
         Vm::new(&module, &mut self.globals, &mut ctx).run_pending();
@@ -2798,6 +2836,7 @@ impl LevelScript for AngelLevelScript {
         let module = self.module.clone();
         super::api::pull_natives(&mut self.state.natives, level);
         let id = obj.object_id as i64;
+        self.state.difficulty_orig.get_or_insert(level.difficulty as i64);
         let mut ctx = Ctx { s: &mut self.state, level, cur: Some(obj), ticks, boss: None, me: None, unported: false };
         ctx.tnt_step(id, blast);
         Vm::new(&module, &mut self.globals, &mut ctx).run_pending();

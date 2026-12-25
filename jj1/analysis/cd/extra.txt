@@ -1,0 +1,4 @@
+# seg10 exit procedure (ExitProc): the CD build restores exception 10h
+10 11c 14f 12b 16d
+# seg10 heap_alloc request size (System unit): the CD build keeps it 4 bytes on
+ds 0 f70a f70e

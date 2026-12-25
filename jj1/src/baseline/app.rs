@@ -14,7 +14,10 @@ pub struct Integration {
     /// install the routine replacements (after the program is loaded)
     pub install: fn(&mut machine::Machine),
     /// end-of-run report
-    pub report: fn(&machine::Machine),
+    pub report: fn(&mut machine::Machine),
+    /// all sound driver code is ported: the program supplies the driver
+    /// images itself (crate::drivers) when the whole port runs
+    pub own_drivers: bool,
     /// JAZZ_CALLS: call original/replaced code from the harness
     pub call_near: Option<fn(&mut machine::Machine, usize, u16, &[u16]) -> Result<(), String>>,
     pub call_far: Option<fn(&mut machine::Machine, u16, u16) -> Result<(), String>>,
@@ -30,6 +33,7 @@ impl Integration {
             configure: |_, _| {},
             install: |_| {},
             report: |_| {},
+            own_drivers: false,
             call_near: None,
             call_far: None,
             nested: |_| false,
@@ -38,6 +42,7 @@ impl Integration {
 }
 
 use std::path::PathBuf;
+use crate::drivers;
 
 struct Opts {
     game: PathBuf,
@@ -74,7 +79,7 @@ struct Opts {
 const HELP: &str = "jazz - Jazz Jackrabbit (v1.3) on an exact 386/DPMI/VGA/SB16 runtime
 
 USAGE: jazz [options]
-  --game DIR         game directory containing JAZZ.EXE (default jazz/JazzHH)
+  --game DIR         game directory containing JAZZ.EXE (default jazz/hhp94)
   --save DIR         writable overlay for configs/saves/hiscores (default save)
   --args \"...\"       JAZZ.EXE command line
   --data FILE        game data extracted by `jazz --extract JAZZ.EXE FILE`,
@@ -93,7 +98,8 @@ USAGE: jazz [options]
   --special-moves C  optional Jazz 2 moves: off (default) | jazz | spaz | lori
   --keep-ammo        optional: keep the guns' ammunition when a life is lost
   --fix-bugs         optional: fixes for bugs of the original game (TNT-killed
-                     bosses, the Dreempipes 2 drain softlock)
+                     bosses, the Dreempipes 2 drain softlock,
+                     the Orbitus spring pit)
   --unlimited-lives  optional: a lost life is not taken off
   --unlimited-ammo   optional: the guns never run out
   --health-regen R   optional: energy comes back over time: off | slow | fast
@@ -129,7 +135,7 @@ USAGE: jazz [options]
 
 fn parse() -> Opts {
     let mut o = Opts {
-        game: PathBuf::from("jazz/JazzHH"),
+        game: PathBuf::from("jazz/hhp94"),
         save: PathBuf::from("save"),
         seconds: 10.0,
         dump: None,
@@ -285,49 +291,39 @@ fn no_x_display() -> bool {
     cfg!(all(unix, not(target_os = "macos"))) && std::env::var("DISPLAY").is_err() && std::env::var("WAYLAND_DISPLAY").is_err()
 }
 
-/// Exit after an error. Started by double-clicking on Windows the console
-/// window would close at once: wait for Enter so the message can be read.
-/// The one JAZZ.EXE this program runs: version 1.3, the Holiday Hare build
-/// (239,616 bytes, 1995-09-28). The decompile is that file's code; other
-/// builds, even v1.3 ones of the same size, have their routines elsewhere.
-const EXE_SIZE: u64 = 239_616;
-const EXE_CRC32: u32 = 0xf4e3_8b31;
-
-fn crc32(data: &[u8]) -> u32 {
-    let mut c = !0u32;
-    for &b in data {
-        c ^= b as u32;
-        for _ in 0..8 {
-            c = if c & 1 != 0 { 0xedb8_8320 ^ (c >> 1) } else { c >> 1 };
-        }
-    }
-    !c
-}
-
-/// Stop with a plain message when JAZZ.EXE is not the build above.
+/// Stop with a plain message when JAZZ.EXE is not a known build
+/// (src/baseline/relayout.rs). The decompile is the v1.3 Holiday Hare
+/// build (239,616 bytes, 1995-09-28); others are moved into its layout at
+/// load time.
 /// JAZZ_ANY_EXE=1 skips the check (research on other builds).
 fn check_exe_version(path: &std::path::Path) {
     let data = match std::fs::read(path) {
         Ok(d) => d,
         Err(_) => return, // the loader reports it
     };
-    if data.len() as u64 == EXE_SIZE && crc32(&data) == EXE_CRC32 {
+    if let Some(b) = crate::relayout::identify(&data) {
+        if !b.ported() {
+            eprintln!("{}: {}. The Rust port does not fit this build: it runs as the original code, without the added features.", path.display(), b.name);
+        }
         return;
     }
+    let list: Vec<String> = crate::relayout::BUILDS.iter().map(|b| format!("  {}: {} bytes, CRC-32 {:08x}", b.name, b.size, b.crc)).collect();
     eprintln!(
-        "{} is not the JAZZ.EXE this program needs.\n\n\
-         It needs Jazz Jackrabbit version 1.3, Holiday Hare build:\n\
-         JAZZ.EXE, 239,616 bytes, dated 1995-09-28,\n\
+        "{} is not a JAZZ.EXE this program knows.\n\n\
+         Known builds:\n{}\n\
+         Best: version 1.3, Holiday Hare build, 239,616 bytes, dated 1995-09-28,\n\
          SHA-256 0e6a51b590d99d3063d850b83dc114eb0bacf0382fdc65bbe33c1d39ad56e0d4.\n\
-         Other versions (shareware, CD, Jazz 95 and other builds) do not work.\n\
          This file: {} bytes, CRC-32 {:08x}.",
         path.display(),
+        list.join("\n"),
         data.len(),
-        crc32(&data)
+        crate::relayout::crc32(&data)
     );
     die(1);
 }
 
+/// Exit after an error. Started by double-clicking on Windows the console
+/// window would close at once: wait for Enter so the message can be read.
 pub fn die(code: i32) -> ! {
     crate::dlog::flush();
     pause_if_own_console();
@@ -651,6 +647,14 @@ pub fn run(integ: Integration) {
     } else {
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
     });
+    // GOG: JAZZ.EXE is a small launcher for FILE0001.EXE (the CD build)
+    if o.data.is_none() && o.exe.eq_ignore_ascii_case("JAZZ.EXE") {
+        let p = o.game.join(&o.exe);
+        let f = o.game.join("FILE0001.EXE");
+        if p.metadata().is_ok_and(|m| m.len() < 16 * 1024) && f.exists() {
+            o.exe = "FILE0001.EXE".into();
+        }
+    }
     let exe_path = match &o.data {
         Some(d) => d.clone(),
         None => {
@@ -673,7 +677,7 @@ pub fn run(integ: Integration) {
         );
         die(1);
     }
-    if exe_path == o.game.join(&o.exe) && o.exe.eq_ignore_ascii_case("JAZZ.EXE") && std::env::var_os("JAZZ_ANY_EXE").is_none() {
+    if exe_path == o.game.join(&o.exe) && (o.exe.eq_ignore_ascii_case("JAZZ.EXE") || o.exe.eq_ignore_ascii_case("FILE0001.EXE")) && std::env::var_os("JAZZ_ANY_EXE").is_none() {
         check_exe_version(&exe_path);
     }
     crate::dlog::step("loading the game");
@@ -689,12 +693,33 @@ pub fn run(integ: Integration) {
         eprintln!("setup failed: {e}");
         die(1);
     }
-    if m.hle.seg_bases.len() > 3 {
+    // a build the port does not fit (shareware): original code only, no
+    // added features (they use Holiday Hare addresses)
+    let fits = m.hle.build.map_or(true, |b| b.ported());
+    if !fits {
+        m.exts.clear();
+    }
+    // shareware data on the v1.3 engine: its files in v1.3's layout
+    if fits && crate::swdata::is_shareware(&o.game) {
+        for (f, d) in crate::swdata::files(&o.game) {
+            m.hle.vfiles.insert(f, d);
+        }
+    }
+    // the Rust game's own sound driver images: the game's MDRV*.MUS files
+    // are only read by the emulator oracle (JAZZ_PORT=none), a partial port
+    // (JAZZ_PORT=names) or with JAZZ_REAL_DRIVERS
+    let whole_port = std::env::var("JAZZ_PORT").map_or(true, |v| v == "all");
+    if integ.own_drivers && fits && whole_port && m.hle.seg_bases.len() > 10 && std::env::var_os("JAZZ_REAL_DRIVERS").is_none() {
+        for f in [drivers::MLPR, drivers::card_file(&cfg.card)] {
+            m.hle.vfiles.insert(f.to_string(), drivers::image(f, &cfg.card).unwrap());
+        }
+    }
+    if m.hle.seg_bases.len() > 3 && fits {
         m.cpu.probe = m.hle.seg_bases[3] + 0x329d;
         m.cpu.probe_armed = true;
     }
     let wide_w = cfg.wide_width();
-    if (wide_w.is_some() || cfg.smooth_rate().is_some() || std::env::var_os("JAZZ_SMOOTH_CHECK").is_some() || std::env::var_os("JAZZ_SMOOTH_SIM").is_some() || std::env::var_os("JAZZ_WIDE_LAG").is_some() || cfg.see_through == "always" || cfg.show_coords) && m.hle.seg_bases.len() > 10 {
+    if (wide_w.is_some() || cfg.smooth_rate().is_some() || std::env::var_os("JAZZ_SMOOTH_CHECK").is_some() || std::env::var_os("JAZZ_SMOOTH_SIM").is_some() || std::env::var_os("JAZZ_WIDE_LAG").is_some() || cfg.see_through == "always" || cfg.show_coords) && m.hle.seg_bases.len() > 10 && fits {
         m.hw.wide = Some(wide::Tap::new(m.hle.seg_bases[10]));
     }
     m.each_ext(|e, m| e.on_start(m));
@@ -1202,7 +1227,7 @@ pub fn run(integ: Integration) {
         std::fs::write(p, w).ok();
         eprintln!("wrote {} ({:.1}s at {} Hz)", p.display(), pcm.len() as f64 / 2.0 / rate as f64, rate);
     }
-    (integ.report)(&m);
+    (integ.report)(&mut m);
     eprintln!("state hash: {:016x}", m.state_hash());
     if std::env::var("JAZZ_DUMPSTATE").is_ok() {
         std::fs::write(std::env::var("JAZZ_DUMPSTATE").unwrap(), &m.hw.ram[..0x1000000]).ok();

@@ -8,6 +8,7 @@ use crate::machine::Machine;
 pub fn register(v: &mut Vec<Hook>) {
     v.push(Hook { seg: 1, off: 0x3E8E, name: "timer_isr", ret: Ret::Iret, out: Out::None, f: timer_isr });
     v.push(Hook { seg: 7, off: 0x329E, name: "kbd_isr", ret: Ret::Iret, out: Out::None, f: kbd_isr });
+    v.push(Hook { seg: 7, off: 0x32F5, name: "demo_kbd_isr", ret: Ret::Iret, out: Out::None, f: demo_kbd_isr });
 }
 
 /// the handler prologue: push ax bx cx dx si di ds es, push bp / mov bp,sp
@@ -89,6 +90,24 @@ fn timer_isr(m: &mut Machine) -> Result<(), String> {
         let ic = m.cpu.icount;
         m.hw.port_out(0x20, 0x20, 8, ic);
     }
+    isr_leave(m)
+}
+
+/// seg7:32F5  the keyboard interrupt during a demo (installed by
+/// seg7:332E): a key ends the demo (4274h = 0) unless E666h is set, then
+/// E666h = 46h; the scan code is read (port 60h) and dropped, the PIC
+/// acknowledged
+fn demo_kbd_isr(m: &mut Machine) -> Result<(), String> {
+    isr_enter(m, 0)?;
+    if g16(m, 0x4274) != 0 && g8(m, 0xE666) == 0 {
+        s16(m, 0x4274, 0);
+    }
+    super::s8(m, 0xE666, 0x46);
+    let ic = m.cpu.icount;
+    let _ = m.hw.port_in(0x60, 8, ic);
+    m.cpu.set16(EAX, 0x20);
+    let ic = m.cpu.icount;
+    m.hw.port_out(0x20, 0x20, 8, ic);
     isr_leave(m)
 }
 

@@ -25,6 +25,8 @@ pub mod crt;
 pub mod masi;
 pub mod mlpr;
 pub mod sbinit;
+pub mod gusdrv;
+pub mod spkdrv;
 pub mod scroll;
 
 use crate::cpu::*;
@@ -69,6 +71,8 @@ pub enum Out {
 /// time: installed by `install_driver` once seg9:32BD binds them.
 pub const SEG_MLPR: u8 = 0x40;
 pub const SEG_SB: u8 = 0x41;
+pub const SEG_GUS: u8 = 0x42;
+pub const SEG_SPK: u8 = 0x43;
 
 pub struct Hook {
     pub seg: u8,
@@ -90,6 +94,8 @@ pub fn hooks() -> Vec<Hook> {
     masi::register(&mut v);
     mlpr::register(&mut v);
     sbinit::register(&mut v);
+    gusdrv::register(&mut v);
+    spkdrv::register(&mut v);
     v
 }
 
@@ -101,13 +107,15 @@ pub fn hooks() -> Vec<Hook> {
 /// input) reaches, so their translation is unverified: level-end statistics,
 /// debris spawning, map-cell redraw.  They stay original code by default.
 pub const UNTESTED: &[&str] = &[
-    // MASI SB fn 09h / 0Ah / 13h: no test run pauses the music or asks
-    // whether a voice plays
-    "sb_music_pause", "sb_music_resume", "sb_voice_playing",
-    // SB hardware layer: speaker on/off (D1h/D3h), the DSP <= 2.00 IRQ
-    // restart (263C), DSP 91h, and the IRQ release are reached by no card
-    // the emulator offers (2.01 / 3.02 / 4.05) in play or at quit
-    "sb_speaker_on", "sb_speaker_off", "sb_irq_restart", "sb_dsp_91", "sb_irq_free",
+    // (MASI fn 09h / 0Ah / 13h / 02h / 03h / 01h: no game run calls them;
+    // JAZZ_MASI_SELFTEST verifies them at the end of a test run)
+    // SB hardware layer: the DSP <= 2.00 IRQ restart (263C), DSP 91h, and
+    // the IRQ release are reached by no card the emulator offers (2.01 /
+    // 3.02 / 4.05) in play or at quit
+    "sb_irq_restart", "sb_dsp_91", "sb_irq_free",
+    // GUS fn 1Dh (DRAM -> memory) and the PC speaker stub's sequencer
+    // entry: nothing calls them
+    "gus_sample_download", "gus_download", "spk_dispatch_2c",
     // CRT Delay (seg9:3A23): nothing in the game calls it
     "crt_delay",
     // MLPR fn 02 / 03 through the dispatch: the game never calls them (their
@@ -149,7 +157,10 @@ const LONG_SHADOW: &[&str] = &["dissolve", "text_sweep"];
 /// the outer call is inconclusive, not a mismatch (it runs live instead).
 const INPUT_LOOPS: &[&str] = &["menu_wait", "menu_wait_key", "pause_until_key", "hs_cursor", "hiscore_enter", "yes_no", "menu_input", "read_key_code", "joystick_calibrate", "keys_setup_menu", "quit_program", "save_slot_menu", "options_menu", "planet_approach", "ingame_menu", "save_load_menu", "cheat_entry", "episode_menu"];
 
-const NO_VERIFY: &[&str] = &["program_entry", "difficulty_menu", "menu_wait", "menu_wait_key", "pause_until_key", "hs_cursor", "hiscore_enter", "yes_no", "menu_input", "read_key_code", "cut_play", "menu_select", "main_menu", "game_loop", "play_stage", "menu_screen_pause", "quit_screen", "bonus_pause", "bonus_message_end", "menu_present", "crt_init_io", "menu_draw_selection", "fatal_error", "setup_required", "crt_check_break", "joystick_calibrate", "keys_setup_menu", "save_slot_menu", "options_menu", "ingame_menu", "save_load_menu", "cheat_entry", "episode_menu", "play_level", "bonus_stage", "bonus_marathon", "halt", "exit_procs", "crt_calibrate", "crt_delay", "cut_page_wait", "cut_page_enter"];
+const NO_VERIFY: &[&str] = &["program_entry", "difficulty_menu", "menu_wait", "menu_wait_key", "pause_until_key", "hs_cursor", "hiscore_enter", "yes_no", "menu_input", "read_key_code", "cut_play", "menu_select", "main_menu", "game_loop", "play_stage", "menu_screen_pause", "quit_screen", "bonus_pause", "bonus_message_end", "menu_present", "crt_init_io", "menu_draw_selection", "fatal_error", "setup_required", "crt_check_break", "joystick_calibrate", "keys_setup_menu", "save_slot_menu", "options_menu", "ingame_menu", "save_load_menu", "cheat_entry", "episode_menu", "play_level", "bonus_stage", "bonus_marathon", "halt", "exit_procs", "crt_calibrate", "crt_delay", "cut_page_wait", "cut_page_enter",
+    // reads the DMA count, which moves while the slower original runs: its
+    // AX/CX differ by a few bytes on every card (timing, not logic)
+    "sb_dma_free"];
 
 /// Routines whose original spins on a timer-interrupt variable can only be
 /// compared (interrupts masked) on calls where that spin is not taken
@@ -238,11 +249,27 @@ pub struct PortState {
     pub direct: bool,
     /// calls taken that way
     pub direct_calls: u64,
+    /// the sound driver images are the program's own (hle.vfiles): driver
+    /// routines are all Rust, never verified (no original to compare), and
+    /// a shadow original reaching one runs the Rust routine
+    pub own_drivers: bool,
+}
+
+/// a hook that returns into original code inside a moved routine's slot
+fn join_blocked(m: &Machine, h: &Hook) -> bool {
+    match h.ret {
+        Ret::Join(o) => m.hle.layout.blocked(h.seg, o),
+        Ret::Joins(v) => v.iter().any(|&o| m.hle.layout.blocked(h.seg, o)),
+        _ => false,
+    }
 }
 
 pub fn install(m: &mut Machine) {
     if m.hle.seg_bases.len() < 11 {
         return; // not JAZZ.EXE
+    }
+    if m.hle.build.is_some_and(|b| !b.ported()) {
+        return; // a build the port does not fit: original code
     }
     let sel = std::env::var("JAZZ_PORT").unwrap_or_else(|_| "all".into());
     let verify_n = std::env::var("JAZZ_PORT_VERIFY").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
@@ -250,13 +277,13 @@ pub fn install(m: &mut Machine) {
     // return trap for Rust -> original calls (created up front: RAM stays comparable)
     let _ = m.hle.thunk(&mut m.hw, ID_PORT_RET, &[]);
     game::create_stubs(m);
-    let mut st = PortState { hooks: Vec::new(), pending: Vec::new(), deferred: Vec::new(), orig: Vec::new(), entry: Vec::new(), calls: Vec::new(), verify_n, verified: Vec::new(), failures: Vec::new(), verifying: false, skip_verify: None, sandbox: false, ret_hit: 0, call_depth: 0, near_rets: Vec::new(), frames: Vec::new(), active: Vec::new(), entry_map: Default::default(), direct: std::env::var("JAZZ_DIRECT").map_or(true, |v| v != "0"), direct_calls: 0 };
+    let mut st = PortState { hooks: Vec::new(), pending: Vec::new(), deferred: Vec::new(), orig: Vec::new(), entry: Vec::new(), calls: Vec::new(), verify_n, verified: Vec::new(), failures: Vec::new(), verifying: false, skip_verify: None, sandbox: false, ret_hit: 0, call_depth: 0, near_rets: Vec::new(), frames: Vec::new(), active: Vec::new(), entry_map: Default::default(), direct: std::env::var("JAZZ_DIRECT").map_or(true, |v| v != "0"), direct_calls: 0, own_drivers: m.hle.vfiles.keys().any(|k| k.starts_with("MDRV")) };
     let strict = std::env::var("JAZZ_PORT_STRICT").is_ok();
     let untested_on = std::env::var("JAZZ_PORT_UNTESTED").is_ok();
     for mut h in all {
         // ports no test run exercises yet: original code unless asked for
         // (by name, or JAZZ_PORT_UNTESTED=1)
-        if UNTESTED.contains(&h.name) && !untested_on && !sel.split(',').any(|n| n == h.name) {
+        if UNTESTED.contains(&h.name) && !untested_on && !sel.split(',').any(|n| n == h.name) && !(st.own_drivers && h.seg >= SEG_MLPR) {
             continue;
         }
         if strict {
@@ -272,6 +299,10 @@ pub fn install(m: &mut Machine) {
         }
         if h.seg >= SEG_MLPR {
             st.pending.push(h);
+            continue;
+        }
+        // another build: routines it changed stay its own code
+        if m.hle.layout.blocked(h.seg, h.off) || join_blocked(m, &h) {
             continue;
         }
         let lin = m.hle.seg_bases[h.seg as usize - 1] + h.off as u32;
@@ -430,6 +461,7 @@ pub fn dispatch(m: &mut Machine, id: u16) -> Result<(), String> {
         && !skip
         && st.verified[i] < st.verify_n
         && !NO_VERIFY.contains(&st.hooks[i].name)
+        && !(st.own_drivers && (st.hooks[i].seg >= SEG_MLPR || st.hooks[i].name == "masi_bind_driver"))
         && verifiable_now(m, st.hooks[i].name)
         && !std::env::var("JAZZ_PORT_NOVERIFY").map_or(false, |v| v.split(',').any(|n| n == st.hooks[i].name))
         // JAZZ_PORT_VERIFY_ONLY=a,b: verify just these (their callers run
@@ -519,6 +551,7 @@ pub fn join_to(m: &mut Machine, off: u16) -> Result<(), String> {
 /// for a `case` hook, until it reaches the join point at the same SP).
 fn run_original(m: &mut Machine, entry: u32, orig: [u8; 3], join: Vec<u32>) -> Result<(), String> {
     let ret_sp = m.cpu.r[ESP] & 0xFFFF;
+    let own_drivers = state(m).map_or(false, |st| st.own_drivers);
     set_trap(&mut m.hw, entry, orig);
     let saved_if = m.cpu.flags & IF;
     m.cpu.flags &= !IF; // no asynchronous interrupts inside the comparison window
@@ -531,6 +564,15 @@ fn run_original(m: &mut Machine, entry: u32, orig: [u8; 3], join: Vec<u32>) -> R
         if !join.is_empty() && (m.cpu.r[ESP] & 0xFFFF) == ret_sp && join.contains(&m.cpu.lin(CS, m.cpu.eip)) {
             break Ok(());
         }
+        // the program's own driver images have no code: an original that
+        // runs driver code it has just loaded (no hook traps there yet)
+        // cannot be compared
+        if own_drivers {
+            let pc = m.cpu.lin(CS, m.cpu.eip);
+            if m.hle.drivers.iter().any(|&(_, b)| pc >= b && pc < b + 0x3000) && m.hw.ram[pc as usize] != 0xF1 {
+                break Err("inconclusive: the original runs sound driver code".into());
+            }
+        }
         match m.cpu.step(&mut m.hw) {
             Ok(None) => {}
             Ok(Some(crate::cpu::Exit::Hle(id))) => {
@@ -541,6 +583,22 @@ fn run_original(m: &mut Machine, entry: u32, orig: [u8; 3], join: Vec<u32>) -> R
                         let st = state(m).unwrap();
                         (st.entry[j], st.orig[j], st.hooks[j].name)
                     };
+                    let (own, f2) = {
+                        let st = state(m).unwrap();
+                        (st.own_drivers && st.hooks[j].seg >= SEG_MLPR, st.hooks[j].f)
+                    };
+                    if own {
+                        // the program's own driver image has no original code
+                        if let Err(e) = run_hook(m, j, f2) {
+                            break Err(e);
+                        }
+                        continue;
+                    }
+                    if own_drivers && n2 == "masi_bind_driver" {
+                        // it would load a driver image without code
+                        m.cpu.eip = m.cpu.eip.wrapping_sub(3);
+                        break Err("inconclusive: the original binds a sound driver".into());
+                    }
                     if INPUT_LOOPS.contains(&n2) {
                         m.cpu.eip = m.cpu.eip.wrapping_sub(3);
                         break Err(format!("inconclusive: the original enters {n2}"));
@@ -562,7 +620,7 @@ fn run_original(m: &mut Machine, entry: u32, orig: [u8; 3], join: Vec<u32>) -> R
             // live run already reported this arrival
             Ok(Some(crate::cpu::Exit::Probe)) => {}
             Ok(Some(e)) => break Err(format!("original exited with {e:?}")),
-            Err(f) => break Err(format!("original faulted {f:?}")),
+            Err(f) => break Err(format!("original faulted {f:?} at {:04x}:{:x} (linear {:x})", m.cpu.sreg[CS], m.cpu.eip, m.cpu.lin(CS, m.cpu.eip))),
         }
         steps += 1;
         if steps > SHADOW_CAP.load(std::sync::atomic::Ordering::Relaxed) {
@@ -600,6 +658,7 @@ fn verify(m: &mut Machine, i: usize, entry: u32, orig: [u8; 3], f: fn(&mut Machi
     let ldt0 = m.hw.ldt.clone();
     let vec0 = (m.hw.pm_vec, m.hw.rm_vec, m.hw.exc_vec);
     let dev0 = (m.hw.pic.clone(), m.hw.pit.clone(), m.hw.kbd.clone(), m.hw.speaker.clone(), m.hw.sb.dsp_io());
+    let gus0 = m.hw.gus.clone();
     let icount0 = m.cpu.icount;
     let rerun_name = state(m).map(|p| p.hooks[i].name).unwrap_or("");
     let keep = if LIVE_RERUN.contains(&rerun_name) {
@@ -624,6 +683,8 @@ fn verify(m: &mut Machine, i: usize, entry: u32, orig: [u8; 3], f: fn(&mut Machi
     let vec_a = (m.hw.pm_vec, m.hw.rm_vec, m.hw.exc_vec);
     (m.hw.pm_vec, m.hw.rm_vec, m.hw.exc_vec) = vec0;
     let dev_a = (m.hw.pic.config(), m.hw.pit.config());
+    let gus_a = m.hw.gus.as_ref().map(|g| g.config());
+    m.hw.gus = gus0.clone();
     let dsp0;
     (m.hw.pic, m.hw.pit, m.hw.kbd, m.hw.speaker, dsp0) = dev0;
     m.hw.sb.set_dsp_io(dsp0);
@@ -673,6 +734,12 @@ fn verify(m: &mut Machine, i: usize, entry: u32, orig: [u8; 3], f: fn(&mut Machi
         diffs.push("interrupt vectors differ".into());
     }
     let dev_b = (m.hw.pic.config(), m.hw.pit.config());
+    let gus_b = m.hw.gus.as_ref().map(|g| g.config());
+    if gus_a != gus_b {
+        let (a, b) = (gus_a.unwrap_or_default(), gus_b.unwrap_or_default());
+        let k = a.split(' ').zip(b.split(' ')).find(|(x, y)| x != y).map(|(x, y)| format!("{x} vs {y}")).unwrap_or_default();
+        diffs.push(format!("GUS {k}"));
+    }
     if dev_a.0 != dev_b.0 {
         diffs.push(format!("PIC {} vs {}", dev_a.0, dev_b.0));
     }
@@ -786,6 +853,25 @@ fn write_readmap(m: &Machine) {
         }
         out += &format!("seg{} {} {}\n", k + 1, if code { "code" } else { "data" }, ranges.join(" "));
     }
+    // the sound driver images (this run's only: their bases change)
+    for (name, base) in &m.hle.drivers {
+        let b = *base as usize;
+        let bit = |o: usize| r[(b + o) / 8] >> ((b + o) & 7) & 1 != 0;
+        let mut ranges = Vec::new();
+        let mut o = 0;
+        while o < 0x3000 {
+            if bit(o) {
+                let s = o;
+                while o < 0x3000 && bit(o) {
+                    o += 1;
+                }
+                ranges.push(format!("{s:04x}-{:04x}", o - 1));
+            } else {
+                o += 1;
+            }
+        }
+        out += &format!("drv {name} {}\n", ranges.join(" "));
+    }
     let _ = std::fs::write(path, out);
 }
 
@@ -828,7 +914,12 @@ fn strip_code(m: &mut Machine, st: &PortState, path: &str) {
     eprintln!("[port] stripped {n} code bytes");
 }
 
-pub fn report(m: &Machine) {
+pub fn report(m: &mut Machine) {
+    if std::env::var_os("JAZZ_MASI_SELFTEST").is_some() {
+        if let Err(e) = game::masi_selftest(m) {
+            eprintln!("[masi] self-test: {e}");
+        }
+    }
     write_readmap(m);
     if let Some(st) = state(m) {
         let total: u64 = st.calls.iter().sum();

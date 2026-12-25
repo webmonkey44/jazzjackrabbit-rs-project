@@ -34,6 +34,9 @@
 //!   So the bottom pipe's top (row 57) is closed to a player rising into
 //!   column 37; going down that column and the rest of the pipe are as in
 //!   the original.
+//! - Fix Original Bugs, Orbitus (LEVEL1.005): the springs at (117..120, 12)
+//!   sit over a pit on tiles that are mostly not solid. They are moved up a
+//!   row onto a solid floor, as the Orbitus 2 patch has them (orbitus_floor).
 
 use super::{g16, g8, s16};
 use crate::machine::Machine;
@@ -136,6 +139,7 @@ impl Gameplay {
         }
         if self.fix {
             self.drain_gate(m, busy);
+            orbitus_floor(m);
         }
         if self.regen != 0 || self.heal {
             self.health_tick(m, busy);
@@ -200,6 +204,35 @@ impl Gameplay {
                     break;
                 }
             }
+        }
+    }
+}
+
+/// Orbitus (LEVEL1.005, world 5 level 1): the springs at cells (117..120,
+/// 12) sit on tiles that are mostly not solid. Rewrite them the way the
+/// Orbitus 2 patch does (springs one row up, a solid floor under them), on
+/// the original layout only: other versions of the level are left alone.
+/// The map (far DS:78D8h) is column-major, 2 bytes a cell, 64 cells a column.
+fn orbitus_floor(m: &mut Machine) {
+    const OLD: [[u16; 2]; 4] = [[0x0065, 0x1680], [0x0065, 0x167E], [0x0065, 0x167E], [0x0065, 0x167F]];
+    const NEW: [[u16; 2]; 4] = [[0x167A, 0x0012], [0x1678, 0x0012], [0x1678, 0x0012], [0x1679, 0x0012]];
+    if g8(m, 0xE1D4) != 5 || g8(m, 0xE1D6) != 1 {
+        return;
+    }
+    let (mo, ms) = (g16(m, 0x78D8), g16(m, 0x78DA));
+    let base = m.hw.sel_base(ms);
+    let cell = |x: u16, y: u16| base + mo.wrapping_add(x << 7).wrapping_add(y << 1) as u32;
+    use crate::cpu::Bus;
+    for (i, x) in (117u16..=120).enumerate() {
+        for (j, y) in [11u16, 12].into_iter().enumerate() {
+            if Bus::rd16(&mut m.hw, cell(x, y)) != OLD[i][j] {
+                return;
+            }
+        }
+    }
+    for (i, x) in (117u16..=120).enumerate() {
+        for (j, y) in [11u16, 12].into_iter().enumerate() {
+            Bus::wr16(&mut m.hw, cell(x, y), NEW[i][j]);
         }
     }
 }

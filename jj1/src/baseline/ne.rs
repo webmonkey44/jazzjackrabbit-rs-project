@@ -93,7 +93,7 @@ impl NeImage {
     }
 
     /// Resolve movable entry ordinal -> (segment number, offset)
-    fn entry(&self, ord: u16) -> Option<(u16, u16)> {
+    pub(crate) fn entry(&self, ord: u16) -> Option<(u16, u16)> {
         let mut p = self.entry_tab;
         let end = self.entry_tab + self.entry_len;
         let mut cur = 1u16;

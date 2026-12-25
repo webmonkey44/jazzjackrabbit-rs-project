@@ -1,0 +1,14 @@
+[package]
+name = "jj1geom"
+description = "Makes the JJ1 -> JJ2 converter's tunnel mouth geometry model (labels mouths by trying them in JJ2, trains it)"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "geomodel"
+path = "src/main.rs"
+
+[dependencies]
+jazz2-core = { path = "../jazz2-core" }
+jj1to2 = { path = "../jj1to2" }

@@ -22,6 +22,7 @@ struct Voice {
     pan: u8,
 }
 
+#[derive(Clone)]
 pub struct Gus {
     pub base: u16,
     pub irq: u8,
@@ -122,6 +123,29 @@ impl Gus {
             adlib_sel: 0,
             adlib_status: 0,
         }
+    }
+
+    /// The programmed state the driver controls (for the port verifier):
+    /// registers, voices without their play positions and stopped bits (a
+    /// voice or ramp ends with time, which a Rust call does not take), and
+    /// a DRAM checksum
+    pub fn config(&self) -> String {
+        let mut h: u64 = 0xcbf29ce484222325;
+        for &b in &self.ram {
+            h = (h ^ b as u64).wrapping_mul(0x100000001b3);
+        }
+        let mut s = format!(
+            "sel {} reg {:02x} lo {:02x} dram {:05x} mix {:02x} reset {:02x} dma {:02x}/{:04x} tctl {:02x} t {:02x}/{:02x} mask {:02x} irqsel {:02x} adlib {:02x} active {} ram {h:016x}",
+            self.voice_sel, self.reg_sel, self.data_lo, self.dram_addr, self.mix, self.reset, self.dma_ctrl, self.dma_addr,
+            self.timer_ctrl, self.timer1, self.timer2, self.timer_mask, self.irq_dma_sel, self.adlib_sel, self.active
+        );
+        for (i, v) in self.voices.iter().enumerate() {
+            s += &format!(
+                " v{i}:{:02x},{:04x},{:x},{:x},{:02x},{:02x},{:02x},{:02x},{:02x}",
+                v.ctrl & !1, v.fc, v.start, v.end, v.ramp_rate, v.ramp_start, v.ramp_end, v.vctrl & !1, v.pan
+            );
+        }
+        s
     }
 
     pub fn handles(&self, p: u16) -> bool {

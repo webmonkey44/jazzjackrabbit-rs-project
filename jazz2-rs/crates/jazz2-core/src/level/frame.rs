@@ -240,17 +240,26 @@ impl Level {
     /// `BroadcastTriggeredEvent(initiator, AreaActivateBoss, params)`: the first boss in `_actors` takes the boss
     /// bar; with none, the level ends (the music and `OnTriggeredEvent()`, only the rolling rock's, are not ported)
     pub fn activate_boss_by_area(&mut self, me: Option<&mut crate::actors::player::Player>, params: &[u8]) {
+        let initiator = me.as_ref().map(|p| (p.player_index, p.base.pos));
+        self.activate_boss_from(initiator, me, params);
+    }
+
+    /// The same for an initiator that may be in its slot (`jjPLAYER::activateBoss()`: the script's player);
+    /// `me` is that player only when it is out of its slot. Empty `params` stand for the C++ `nullptr` (no
+    /// music)
+    pub fn activate_boss_from(
+        &mut self,
+        initiator: Option<(usize, crate::actors::Vec2)>,
+        me: Option<&mut crate::actors::player::Player>,
+        params: &[u8],
+    ) {
         if self.active_boss.is_some() || self.next_level_type != super::exit_type::NONE {
             return;
         }
-        let initiator = me.as_ref().map(|p| (p.player_index, p.base.pos));
         // (a script object is a BossBase in the C++; the players asking are not)
         let boss = self.actors.clone().into_iter().find(|&id| self.actor(id).is_some_and(|a| a.is_boss() || a.is_script_object()));
         if let Some(id) = boss {
             let mut b = self.take_actor(id).unwrap();
-            if b.is_script_object() {
-                unimplemented!("AreaActivateBoss with a script boss in the level (OnActivatedBoss)");
-            }
             // `_activeBoss` is set whatever OnActivatedBoss() says; HandleBossActivated() and the music do
             // nothing here
             self.set_active_boss(Some(id));
@@ -267,6 +276,9 @@ impl Level {
             if activated && self.online_server {
                 if let Some((index, pos)) = initiator {
                     self.handle_boss_activated(index, pos);
+                }
+                if params.is_empty() {
+                    return;
                 }
                 // BeginPlayMusic(): the area's music, up to 16 bytes
                 let len = params.iter().take(16).position(|&c| c == 0).unwrap_or(params.len().min(16));

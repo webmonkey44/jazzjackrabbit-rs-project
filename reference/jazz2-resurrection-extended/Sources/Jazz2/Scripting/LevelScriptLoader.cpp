@@ -79,6 +79,14 @@ namespace Jazz2::Scripting
 		for (auto& offset : _shiftedPalettes) {
 			offset = -1;
 		}
+		// Extended: jjDifficultyOrig is the difficulty at the level's start (as jjDifficulty gives it), and the
+		// sound flags say sound is on, as the Rust port has them (they were never set: 0 and false)
+		switch (levelHandler->_difficulty) {
+			case GameDifficulty::Easy: DifficultyAtLevelStart = 0; break;
+			case GameDifficulty::Hard: DifficultyAtLevelStart = 2; break;
+			default: DifficultyAtLevelStart = 1; break;
+		}
+		soundEnabled = soundFXActive = musicActive = true;
 		// Extended: the weapons and characters as JJ2+ 6.6d has them in a local game (read from it by a script)
 		std::memset(_weapons, 0, sizeof(_weapons));
 		std::memset(_characters, 0, sizeof(_characters));

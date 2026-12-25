@@ -448,6 +448,11 @@ pub fn run(m: &mut Machine, o: FrontOpts) -> Result<(), String> {
                             };
                             eprintln!("controller: {}{}", c.name(), if wanted { "" } else { " (ignored by settings)" });
                             if wanted {
+                                if cfg.pad_mode == "joystick" && !m.hw.joy_present {
+                                    // a centred stick until it moves
+                                    m.hw.joy_present = true;
+                                    m.hw.joy_axes = [24_000 + 550_000; 4];
+                                }
                                 controllers.push(c);
                             }
                         }

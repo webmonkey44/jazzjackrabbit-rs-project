@@ -9,6 +9,16 @@ DOS extender): ten code segments, one data segment (DGROUP).
                         instruction count, returns, callers and callees,
                         imports, globals, I/O ports and interrupts it uses
   v13/ne_layout.txt     the NE header, segment table and imports
+  cd/, sw/              the same routine list for the CD build
+                        (FILE0001.EXE) and the shareware build, and
+                        vermap.txt: each routine matched to Holiday Hare
+                        (same / changed / gone / new; tools/vermap.py)
+  cd/extra.txt          what tools/relayout.py needs beyond that: a
+                        routine only reached by pointer, a moved variable
+
+The CD build runs in the Holiday Hare layout: tools/relayout.py writes
+src/baseline/layout/cd.txt (offsets only) and checks that every shared
+routine comes out byte-equal to Holiday Hare.
 
 The disassembly listings are not included: they are the game's own code.
 Make them from your copy of JAZZ.EXE:

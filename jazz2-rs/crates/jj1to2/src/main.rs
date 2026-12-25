@@ -13,7 +13,20 @@ usage:
       come from PLANET.www, episode names from JAZZ.EXE and their pictures
       from MENU.000, as JJ1's own menus show them.
   jj1to2 census JJ1_DIR      object classes / behaviours used by the levels
-  jj1to2 info JJ1_DIR        level headers";
+  jj1to2 info JJ1_DIR        level headers
+  jj1to2 grid JJ1_DIR WORLD LEVEL [X0 Y0 X1 Y1]
+      one row per map row: per cell its mask (# solid, . open, / or \\ a
+      slope rising to the right or left, ~ partly solid otherwise) and
+      the event number in hex (-- none; --ids: the tile number instead).
+      Rows/columns are tiles (32 px).
+      --pixels: the masks, one character per 4x4-pixel block.
+debugging, on one LEVELn.www (or sprites) file:
+  map LEVEL_FILE                 one character a cell, events by class
+  cells LEVEL_FILE X0 Y0 W H     event/kind of each cell
+  mask LEVEL_FILE TILE...        a tile's collision mask
+  sprites SPRITES_FILE [MAINCHAR] N...   sprite sizes
+  anims LEVEL_FILE N...          animation records
+  templates LEVEL_FILE           raw bytes of each event template in use";
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
@@ -29,6 +42,70 @@ fn main() {
             .cloned()
     };
     match a[1].as_str() {
+        "grid" => {
+            let n = |i: usize, d: usize| a.get(i).and_then(|v| v.parse::<usize>().ok()).unwrap_or(d);
+            let (w, lv) = (n(3, 0), n(4, 0));
+            let Some(l) = levels(dir, &mut |l| eprintln!("{l}")).into_iter().find(|l| l.world as usize == w && l.level as usize == lv) else {
+                eprintln!("no LEVEL{lv}.{w:03} in {}", dir.display());
+                std::process::exit(1);
+            };
+            let (x0, y0) = (n(5, 0), n(6, 0));
+            let (x1, y1) = (n(7, jj1::MAP_W - 1).min(jj1::MAP_W - 1), n(8, jj1::MAP_H - 1).min(jj1::MAP_H - 1));
+            // --pixels: the masks themselves, one character per 4x4 block
+            if a.iter().any(|v| v == "--pixels") {
+                for y in y0..=y1 {
+                    for r in 0..8 {
+                        print!("{:>4} ", if r == 0 { y.to_string() } else { String::new() });
+                        for x in x0..=x1 {
+                            let c = l.cell(x, y);
+                            let t = (c & 0xFF) as usize;
+                            for b in 0..8 {
+                                print!("{}", if l.masks[t * 8 + r] >> b & 1 != 0 { '#' } else { '.' });
+                            }
+                            print!("|");
+                        }
+                        println!();
+                    }
+                }
+                return;
+            }
+            print!("    ");
+            for x in x0..=x1 {
+                print!("{x:>4}");
+            }
+            println!();
+            for y in y0..=y1 {
+                print!("{y:>4}");
+                for x in x0..=x1 {
+                    let c = l.cell(x, y);
+                    let t = (c & 0xFF) as usize;
+                    let m = &l.masks[t * 8..t * 8 + 8];
+                    // the top of each 4-px column (8 = open), as a JJ1 mask is 8 rows of 8 bits
+                    let top: Vec<usize> = (0..8).map(|c| (0..8).find(|&r| m[r] >> c & 1 != 0).unwrap_or(8)).collect();
+                    let k = if m.iter().all(|&b| b == 0) {
+                        '.'
+                    } else if m.iter().all(|&b| b == 0xFF) {
+                        '#'
+                    } else if top.windows(2).all(|w| w[0] >= w[1]) && top[0] > top[7] {
+                        '/'
+                    } else if top.windows(2).all(|w| w[0] <= w[1]) && top[0] < top[7] {
+                        '\\'
+                    } else {
+                        '~'
+                    };
+                    let e = (c >> 8) & 0x7F;
+                    // --ids: the tile number instead of the event
+                    if a.iter().any(|v| v == "--ids") {
+                        print!(" {k}{t:03}");
+                    } else if e == 0 {
+                        print!("  {k}--")
+                    } else {
+                        print!("  {k}{e:02x}")
+                    }
+                }
+                println!();
+            }
+        }
         "info" => {
             for l in levels(dir, &mut |l| eprintln!("{l}")) {
                 println!(

@@ -109,6 +109,7 @@ fn main() {
             port::install(m);
         },
         report: port::report,
+        own_drivers: true,
         call_near: Some(port::call_near),
         call_far: Some(port::call_far),
         nested: |m| port::state(m).is_some_and(|p| p.call_depth > 0),

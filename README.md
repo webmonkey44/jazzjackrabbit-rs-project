@@ -5,14 +5,14 @@ tools around them, and the C++ code they were checked against.
 
 No game data is included. You need your own copy of the games.
 
-Version 0.5.
+Version 0.5.1.
 
 
 Contents
 --------
 
-  jj1/        Jazz Jackrabbit 1. Runs the original JAZZ.EXE (v1.3,
-              Holiday Hare build only, see below) on an emulated 386 PC,
+  jj1/        Jazz Jackrabbit 1. Runs the original JAZZ.EXE (v1.3, and
+              the other PC builds, see below) on an emulated 386 PC,
               with its routines replaced one by one by decompiled Rust.
               jj1/README.md.
 
@@ -24,6 +24,10 @@ Contents
               crates/jj1to2      the JJ1 to JJ2 converter (WORK IN
                                  PROGRESS: the levels convert and run,
                                  but do not yet play exactly like Jazz 1)
+              crates/jj1geom     tests the converted levels' geometry in
+                                 JJ2 (tunnels, steps, slopes, shootable
+                                 walls, one-way platforms) and trains the
+                                 converter's small tunnel mouth model
               crates/jazz2-core  the engine: levels, actors, physics,
                                  the JJ2+ AngelScript engine
               crates/jj2net      the original JJ2 / JJ2+ network protocol
@@ -44,16 +48,26 @@ Contents
               upstream is listed in its DELIBERATELY INACCURATE BUGS.md.
 
 
-Jazz 1 needs this exact JAZZ.EXE
---------------------------------
+Which Jazz 1 builds work
+------------------------
 
-    Jazz Jackrabbit version 1.3, Holiday Hare build
+The decompile is the code of one file:
+
+    Jazz Jackrabbit version 1.3, full game with the Holiday Hare '94 levels
     JAZZ.EXE   239,616 bytes   dated 1995-09-28
     SHA-256    0e6a51b590d99d3063d850b83dc114eb0bacf0382fdc65bbe33c1d39ad56e0d4
 
-The program is that file's code. Other versions (shareware, CD, "Jazz 95",
-other v1.3 builds of the same size) do not work, and the program refuses
-them at start with a message saying so.
+These run too (jj1/README.md has the details):
+
+    Holiday Hare 1995 (also GOG "HH95")   JAZZ.EXE      CRC-32 ac6ea9b5
+    CD-ROM (GOG main game), and the       FILE0001.EXE  CRC-32 6c91a6ec
+      Christmas Edition 1994 shareware
+    shareware 1.0                         JAZZ.EXE      CRC-32 9ca953e4
+
+The CD build's routines are moved into the v1.3 layout at load time; the
+shareware build is rebuilt onto the v1.3 engine and keeps the shareware's
+look and episode menu. Any other file is refused at start with a message
+listing these.
 
 Jazz 2 needs the game's data files; the game imports them on first start,
 as Jazz² Resurrection does.
@@ -76,8 +90,9 @@ Jazz 1:
     regeneration, jump height, flying or underwater levels, shooting enemy
     bullets down
   - see-through walk-behind walls, colour filters, smooth frame rates
-  - emulated Sound Blaster / Gravis Ultrasound / PC speaker driven by the
-    game's own drivers, with optional period sound flaws
+  - emulated Sound Blaster / Gravis Ultrasound / PC speaker; the sound
+    drivers are ported to Rust, so no driver files have to be extracted;
+    optional period sound flaws
   - window, fullscreen, terminal (ANSI art) and framebuffer output;
     software rendering with no GPU
   - Linux and Windows; runs on big-endian machines too (tested on s390x)
@@ -89,7 +104,11 @@ Jazz 2:
     either client can join the same game
   - jjadmin: run and watch servers from a browser or over SSH
   - the Jazz 1 levels converted and playable, with Jazz 1 music (work in
-    progress, see jazz2-rs/crates/jj1to2)
+    progress, see jazz2-rs/crates/jj1to2). The geometry is adapted to the
+    JJ2 player: 56 pixels of headroom in every tunnel (also behind
+    shootable walls), bevelled tunnel mouths, ramps on steps, shot walls
+    that open fully, and one-way platforms and bridges you can jump up
+    through; the enemies still walk Jazz 1's own masks
   - gameplay modes: underwater, fly everywhere, keep ammo, deflect bullets
   - the original (non-Reforged) movement, measured from the original game,
     for JJ2+ mode, and Resurrection's Reforged movement
@@ -136,6 +155,19 @@ The playbot plays every level of the campaign and of the conversions to
 find places that cannot be reached, softlocks and crashes.
 
 
+Changes in 0.5.1
+----------------
+
+  - Jazz 1: the Holiday Hare 1995, CD (GOG) and shareware builds run;
+    sound drivers ported, no extraction step.
+  - Converter: 56 pixel headroom, tunnel mouth bevels picked by a small
+    geometry model (crates/jj1geom makes it), step ramps, shot tiles
+    without blocking strips, one-way cells decided by the room above
+    them, bridges solid only from above (as JJ2's own), turtles walking
+    the tree branches again, a softlock under a one-way plank fixed.
+  - Jazz 2: window title shows the level and the player's position.
+
+
 Building
 --------
 
@@ -146,7 +178,7 @@ should use (X11, Wayland, ALSA, PulseAudio...). See each README.
 
     cd jj1 && cargo build --release
     cd jazz2-rs && tools/build-game.sh --release      # the game, jazz2-rs
-    cd jazz2-rs && cargo build --release -p jjadmin -p playbot -p jj1to2
+    cd jazz2-rs && cargo build --release -p jjadmin -p playbot -p jj1to2 -p jj1geom
 
 The C++ reference builds with CMake as upstream does.
 

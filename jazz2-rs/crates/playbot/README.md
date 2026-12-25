@@ -18,3 +18,14 @@ Without `--model` it starts from OUT/model.txt (a new, untrained one when
 missing). Training writes back to the model file, so copy it first to keep
 this one. Reports go to OUT/reports.jsonl, with an input script that
 reproduces each problem: `jazz2-rs --headless --input FILE EPISODE/LEVEL`.
+
+Jazz 1 enhancements (`--game jj1`, through the JJ1 port's `jazz`):
+
+- `--extras all|NAME,...`: per level, explore it as it is, then replay the
+  deepest inputs with each enhancement on and report what goes wrong
+  (failed runs, original code reached, leaving the level, logic changed by
+  a presentation-only option, stalls).
+- `--jj1-mode NAME`: every run with one enhancement on, e.g. `flying` or
+  `underwater`, to train a model for that way of moving. Give it the
+  mode's own model file (start from a copy of model.txt): moves learned
+  for flying do not fit walking.

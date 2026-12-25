@@ -1,0 +1,7 @@
+# Extra logic mask for the rebuilt shareware JAZZ.EXE against v1.3's exe on
+# the same data (JAZZ_MASK_EXTRA, tools/levels.sh MASK=). The intended
+# DGROUP differences of src/baseline/layout/sw.txt:
+0014-006d      # episode letters and the developer name text (stand-ins)
+00ee-014f      # names of the episodes the shareware lacks (zeroed)
+0682-0701      # cheat codes (converted from the shareware's table)
+f600-f6ff      # run-time copy of the start-up console text

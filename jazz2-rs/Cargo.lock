@@ -50,7 +50,7 @@ dependencies = [
 
 [[package]]
 name = "enet"
-version = "0.5.0"
+version = "0.5.1"
 
 [[package]]
 name = "find-msvc-tools"
@@ -77,7 +77,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "jazz2"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "enet",
  "jazz2-core",
@@ -91,15 +91,23 @@ dependencies = [
 
 [[package]]
 name = "jazz2-core"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "miniz_oxide",
  "serde_json",
 ]
 
 [[package]]
+name = "jj1geom"
+version = "0.5.1"
+dependencies = [
+ "jazz2-core",
+ "jj1to2",
+]
+
+[[package]]
 name = "jj1to2"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -107,11 +115,11 @@ dependencies = [
 
 [[package]]
 name = "jj2net"
-version = "0.5.0"
+version = "0.5.1"
 
 [[package]]
 name = "jjadmin"
-version = "0.5.0"
+version = "0.5.1"
 
 [[package]]
 name = "libc"
@@ -121,7 +129,7 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
 name = "lockstep"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "jazz2-core",
 ]
@@ -144,14 +152,14 @@ dependencies = [
 
 [[package]]
 name = "modplay"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "miniz_oxide",
 ]
 
 [[package]]
 name = "playbot"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "jazz2-core",
 ]
@@ -176,7 +184,7 @@ dependencies = [
 
 [[package]]
 name = "resbridge"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "enet",
  "jazz2-core",
@@ -186,7 +194,7 @@ dependencies = [
 
 [[package]]
 name = "resnet"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "enet",
  "miniz_oxide",

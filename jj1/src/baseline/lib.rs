@@ -3,7 +3,7 @@
 //! JAZZ.EXE. It is the reference the Rust game is verified against. Routine
 //! replacements plug in through `Machine`'s extension points (trap handler,
 //! port state, frame extensions); nothing here depends on the game port.
-pub use shared::{config, filter, font, logic, png, setup, term, vga, wide};
+pub use shared::{config, drivers, swdata, filter, font, logic, png, setup, term, vga, wide};
 
 pub mod alloc;
 pub mod app;
@@ -18,5 +18,6 @@ pub mod lockstep;
 pub mod machine;
 pub mod ne;
 pub mod pc;
+pub mod relayout;
 pub mod sb;
 pub mod smooth;

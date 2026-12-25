@@ -42,6 +42,15 @@ The converted levels run, but they do not yet play exactly like Jazz 1.
 jj1to2 (jj1to2.exe) is the same converter on its own.
 
 
+Debug log
+---------
+
+A copy of the program named jazz2-rs-debug (Windows: jazz2-rs-debug.exe)
+writes jazz2-rs-debug-log.txt next to itself: the start-up details, every
+message, a backtrace when the game panics, and how it ended. Send that
+file with a bug report.
+
+
 Also in this package
 --------------------
 

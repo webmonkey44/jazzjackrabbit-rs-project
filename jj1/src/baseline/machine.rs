@@ -60,6 +60,10 @@ pub struct Hw {
     pub thunk_sel: u16,
     pub joy_buttons: u8,
     pub joy_axes: [u64; 4], // timeouts in ns for joystick axes
+    /// a stick on the game port (a controller in pad mode "joystick");
+    /// without one the port reads FFh, as on a PC with no stick, and the
+    /// game's stick read times out and turns the joystick off itself
+    pub joy_present: bool,
     pub joy_fire_time: u64,
     /// virtual time / instruction count at the start of the current slice
     pub slice_t0: u64,
@@ -109,6 +113,7 @@ impl Hw {
             thunk_sel: 0,
             joy_buttons: 0xF0,
             joy_axes: [0; 4],
+            joy_present: false,
             joy_fire_time: 0,
             slice_t0: 0,
             slice_i0: 0,
@@ -392,6 +397,7 @@ impl Bus for Hw {
                 (self.port61 & 0x0F) | (refresh << 4) | ((self.pit.ch2_out(now) as u8) << 5)
             }
             0x64 => self.kbd.read_status(),
+            0x201 if !self.joy_present => 0xFF,
             0x201 => {
                 let mut v = self.joy_buttons & 0xF0;
                 for i in 0..4 {
@@ -906,7 +912,7 @@ impl Machine {
         // JAZZ_PTRACE=1: per level frame, the gun, its ammo, the player
         // (E184h x px, E188h y, E46Ch/E46Eh speed), E190h (boss dying
         // countdown), energy, every live class-8 and class-1Fh actor and the player's
-        // box g3DCCh..g3DD2h (debug aid)
+        // box g3DCCh..g3DD2h, the live map objects of 48 (debug aid)
         static PTRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
         if *PTRACE.get_or_init(|| std::env::var_os("JAZZ_PTRACE").is_some()) && self.hle.seg_bases.len() > 10 {
             let b = self.hle.seg_bases[10] as usize;
@@ -923,7 +929,8 @@ impl Machine {
                 }
             }
             // the player box g3DCC..g3DD2 (seg4:3b59: x in 4-pixel columns)
-            let box_ = format!(" box {} {} {} {}", r(0x3DCC) as i16, r(0x3DCE) as i16, r(0x3DD0) as i16, r(0x3DD2) as i16);
+            let live = (0..48usize).filter(|&i| self.hw.ram[b + 0xD52C + i] != 0).count();
+            let box_ = format!(" box {} {} {} {} live {}", r(0x3DCC) as i16, r(0x3DCE) as i16, r(0x3DD0) as i16, r(0x3DD2) as i16, live);
             eprintln!("PT {} t {} ab {:x} g {} am {} x {} y {} vx {} vy {} e190 {} e1c8 {} lv {} wl {}{}{}", self.probe_hits, self.hw.now / 1_000_000, r(0xE20A), self.hw.ram[b + 0xE42C], r(0xE234 + 2 * self.hw.ram[b + 0xE42C] as usize), r(0xE184) as i16, r(0xE188) as i16, r(0xE46C) as i16, r(0xE46E) as i16, r(0xE190) as i16, r(0xE1C8) as i16, r(0xE1C6) as i16, r(0xE180) as i16, boss, box_);
         }
         self.last_probe_t = self.hw.now;

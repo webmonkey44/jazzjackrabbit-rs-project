@@ -5,7 +5,7 @@ import sys, json, os
 sys.path.insert(0, 'tools')
 from nedump import parse
 from capstone import Cs, CS_ARCH_X86, CS_MODE_16
-d, h, mods, segs = parse('jazz/JazzHH/JAZZ.EXE')
+d, h, mods, segs = parse('jazz/hhp94/JAZZ.EXE')
 F = {f['name']: f for f in json.load(open('analysis/v13/functions.json'))}
 names = json.load(open('analysis/names.json')) if os.path.exists('analysis/names.json') else {}
 KORD = {15: 'GlobalAlloc', 17: 'GlobalFree', 18: 'GlobalLock', 19: 'GlobalUnlock', 21: 'GlobalHandle', 91: 'InitTask',

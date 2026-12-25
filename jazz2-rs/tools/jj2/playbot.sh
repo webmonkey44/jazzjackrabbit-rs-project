@@ -31,8 +31,8 @@ cd "$GAME" || exit 1
 # the original JJ2 campaigns, then the JJ2+ community packs' levels (pk*: JJ2+ scripts and features)
 ls Cache/Episodes/{prince,rescue,flash,monk,secretf,xmas99,share}/*.j2l Cache/Episodes/pk*/*.j2l 2>/dev/null | sed 's#^Cache/Episodes/##; s#\.j2l$##' > "$OUT/learn.txt"
 ls Cache/Episodes/unknown/jj1w*.j2l 2>/dev/null | sed 's#^Cache/Episodes/##; s#\.j2l$##' > "$OUT/jj1.txt"
-# every converted JJ1 release: jj1 = JazzHH (with Holiday Hare '94 in w50-52), jj1x = Holiday Hare '95. The
-# original-game phase plays JazzHH only (the JJ1 port's data); the '95 levels are played as conversions.
+# every converted JJ1 release: jj1 = hhp94 (with Holiday Hare '94 in w50-52), jj1x = Holiday Hare '95. The
+# original-game phase plays hhp94 only (the JJ1 port's data); the '95 levels are played as conversions.
 ls Cache/Episodes/unknown/jj1w*.j2l Cache/Episodes/unknown/jj1xw*.j2l 2>/dev/null | sed 's#^Cache/Episodes/##; s#\.j2l$##' > "$OUT/conv.txt"
 run() { [ -f "$OUT/STOP" ] && return 1; nice -n 15 "$BIN" --dir . --model "$OUT/model.txt" --threads $THREADS --rounds 100000000 "$@" >> "$OUT/log.txt" 2>&1; }
 r=${ROUND_START:-1}; first=$r

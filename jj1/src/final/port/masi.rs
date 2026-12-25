@@ -30,6 +30,7 @@ pub fn register(v: &mut Vec<Hook>) {
     v.push(Hook { seg: SEG_SB, off: 0x20CD, name: "sb_build_clip_table", ret: Ret::Near(0), out: Out::All, f: sb_build_clip_table });
     v.push(Hook { seg: SEG_SB, off: 0x0DB3, name: "sb_convert", ret: Ret::Near(0), out: Out::All, f: sb_convert });
     v.push(Hook { seg: SEG_SB, off: 0x0FB0, name: "sb_mix_stereo", ret: Ret::Near(0), out: Out::None, f: sb_mix_stereo });
+    v.push(Hook { seg: SEG_SB, off: 0x0D5C, name: "sb_mix_mono", ret: Ret::Near(0), out: Out::None, f: sb_mix_mono });
     v.push(Hook { seg: SEG_SB, off: 0x0C7C, name: "sb_poll", ret: Ret::Near(0), out: Out::None, f: sb_poll });
     v.push(Hook { seg: SEG_SB, off: 0x2236, name: "sb_dma_free", ret: Ret::Near(0), out: Out::All, f: sb_dma_free });
     v.push(Hook { seg: SEG_SB, off: 0x2279, name: "sb_clear_buffers", ret: Ret::Near(0), out: Out::All, f: sb_clear_buffers });
@@ -747,10 +748,44 @@ fn sb_mix_stereo(m: &mut Machine) -> Result<(), String> {
     ret(m, Ret::Near(0))
 }
 
+/// SB 0D5C (the mono mixer [C72h], SB 1.x / 2.x)  mix BP samples of every
+/// playing voice into the 16-bit sums at [26Eh]:[48Ah] (cleared first),
+/// frame 2 bytes (948h), volume (8E8h * 928h) >> 8 & 7Fh, one channel
+fn sb_mix_mono(m: &mut Machine) -> Result<(), String> {
+    let n = m.cpu.get16(EBP);
+    sd16(m, 0x111A, 0x1200);
+    sd16(m, 0xFAE, n);
+    sd16(m, 0x11FD, 0x12C5);
+    let tsel = d16(m, 0x26E);
+    let tb = m.hw.sel_base(tsel);
+    let out = d16(m, 0x48A);
+    for k in 0..n {
+        Bus::wr16(&mut m.hw, tb + out.wrapping_add(2 * k) as u32, 0);
+    }
+    sd16(m, 0x948, 2);
+    let voices = d16(m, 0x2C6);
+    let mut v = 0u16;
+    loop {
+        if d8(m, 0x8A8 + v) & 1 != 0 {
+            let vol = ((d8(m, 0x8E8 + v) as u16 * d8(m, 0x928 + v) as u16) >> 8) as u8 & 0x7F;
+            sd8(m, 0x111C, vol);
+            mix_voice(m, v, 0, n as u32, MixLoop::One, tb)?;
+        }
+        v = v.wrapping_add(1);
+        if v == voices {
+            break;
+        }
+    }
+    m.cpu.set16(EBP, n);
+    ret(m, Ret::Near(0))
+}
+
 /// SB 1124 / 1200 and the inner loops: one voice's frames, in runs that
-/// end at the sample's end (then the loop start, or the voice stops)
+/// end at the sample's end (then the loop start, or the voice stops); the
+/// output moves by the frame size 948h (4 stereo, 2 mono)
 fn mix_voice(m: &mut Machine, v: u16, chan: u16, mut left: u32, kind: MixLoop, tb: u32) -> Result<(), String> {
     let q = 4 * v;
+    let frame = d16(m, 0x948) as u32;
     let mut edi = ((d16(m, 0x7E8 + 2 * v) as u32) << 16) | d16(m, 0x48A).wrapping_add(chan) as u32;
     loop {
         if left == 0 {
@@ -781,7 +816,7 @@ fn mix_voice(m: &mut Machine, v: u16, chan: u16, mut left: u32, kind: MixLoop, t
             let vol = d8(m, 0x111C);
             if flags & 1 == 0 {
                 // not playing: the output pointer only moves
-                edi = (edi & 0xFFFF_0000) | (edi as u16).wrapping_add((4 * run) as u16) as u32;
+                edi = (edi & 0xFFFF_0000) | (edi as u16).wrapping_add((frame * run) as u16) as u32;
                 break;
             }
             if vol == 0 {
@@ -793,11 +828,11 @@ fn mix_voice(m: &mut Machine, v: u16, chan: u16, mut left: u32, kind: MixLoop, t
                 let adv = (d16(m, 0x82A + q) as u32).wrapping_mul(run).wrapping_add(e >> 16);
                 let p = d32(m, 0x668 + q).wrapping_add(adv);
                 sd32(m, 0x668 + q, p);
-                edi = (edi & 0xFFFF_0000) | (edi as u16).wrapping_add((4 * run) as u16) as u32;
+                edi = (edi & 0xFFFF_0000) | (edi as u16).wrapping_add((frame * run) as u16) as u32;
                 break;
             }
             // mix `run` frames
-            let edx = ((d16(m, 0x828 + q) as u32) << 16) | 4;
+            let edx = ((d16(m, 0x828 + q) as u32) << 16) | frame;
             let ebp = d16(m, 0x82A + q) as u32;
             let row = ((vol as u16 >> 2) as u32) << 8;
             let row_r = ((d8(m, 0x1120) as u16 >> 2) as u32) << 8;

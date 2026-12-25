@@ -574,23 +574,23 @@ fn heap_alloc(m: &mut Machine) -> Result<(), String> {
         m.cpu.logic(0, 16); // xor ax,ax
         return Ok(());
     }
-    super::s16(m, 0xF70A, size);
+    { let a = m.hle.layout.ds(0xF70A); super::s16(m, a, size) };
     let sub = |m: &mut Machine| -> Result<bool, String> {
         super::call_near(m, 10, 0x044E, &[])?;
         Ok(!m.cpu.getf(CF))
     };
     loop {
-        let ax = super::g16(m, 0xF70A);
+        let ax = super::g16(m, m.hle.layout.ds(0xF70A));
         m.cpu.set_ax(ax);
         let ok = if ax < super::g16(m, 0x162A) {
             sub(m)? || {
-                { let v = super::g16(m, 0xF70A); m.cpu.set_ax(v); }
+                { let v = super::g16(m, m.hle.layout.ds(0xF70A)); m.cpu.set_ax(v); }
                 global_alloc(m)?
             }
         } else if global_alloc(m)? {
             true
-        } else if super::g16(m, 0x162A) != 0 && super::g16(m, 0xF70A) <= super::g16(m, 0x162C).wrapping_sub(0x0C) {
-            { let v = super::g16(m, 0xF70A); m.cpu.set_ax(v); }
+        } else if super::g16(m, 0x162A) != 0 && super::g16(m, m.hle.layout.ds(0xF70A)) <= super::g16(m, 0x162C).wrapping_sub(0x0C) {
+            { let v = super::g16(m, m.hle.layout.ds(0xF70A)); m.cpu.set_ax(v); }
             sub(m)?
         } else {
             false
@@ -602,7 +602,7 @@ fn heap_alloc(m: &mut Machine) -> Result<(), String> {
         // HeapError(size): 0 = fail (CF, AX = size), 1 = nil, 2 = retry
         let (ho, hs) = (super::g16(m, 0x1630), super::g16(m, 0x1632));
         let r = if ho | hs != 0 {
-            let v = super::g16(m, 0xF70A);
+            let v = super::g16(m, m.hle.layout.ds(0xF70A));
             m.cpu.push16(&mut m.hw, v);
             super::call_far(m, hs, ho)?;
             m.cpu.ax()
@@ -618,7 +618,7 @@ fn heap_alloc(m: &mut Machine) -> Result<(), String> {
             m.cpu.logic(0, 16); // xor ax,ax
         } else {
             m.cpu.sub(r as u32, 1, 0, 16); // cmp ax,1 (CF)
-            { let v = super::g16(m, 0xF70A); m.cpu.set_ax(v); }
+            { let v = super::g16(m, m.hle.layout.ds(0xF70A)); m.cpu.set_ax(v); }
         }
         return Ok(());
     }

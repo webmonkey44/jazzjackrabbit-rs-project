@@ -2,6 +2,7 @@
 //! `jj1to2` tool and the game's built-in converter.
 
 pub mod convert;
+pub mod geom;
 pub mod j2;
 pub mod jj1;
 pub mod menu_palette;
@@ -16,7 +17,7 @@ pub struct Options {
     pub jj1: PathBuf,
     /// where the JJ2 files go
     pub out: PathBuf,
-    /// the output names' prefix (one per JJ1 release: `jj1` JazzHH, `jj1x` the 1995 Holiday Hare)
+    /// the output names' prefix (one per JJ1 release: `jj1` hhp94, `jj1x` the 1995 Holiday Hare)
     pub prefix: String,
     /// the JJ2 folder: its sprite colours are kept, and no output may take one of its file names
     pub jj2: Option<PathBuf>,

@@ -947,6 +947,8 @@ impl Compiler {
     fn arg(&mut self, a: &ast::Expr) -> R<TE> {
         match &a.kind {
             ExprKind::List(l) => Ok(TE { list: Some(Box::new(l.clone())), ..TE::new(Ir::K(Value::Void), DT::void()) }),
+            // `f(void)` for an `&out` parameter: the output is dropped
+            ExprKind::Name(n) if n.len() == 1 && n[0] == "void" => Ok(TE::konst(Value::Void, DT::void())),
             _ => self.expr(a),
         }
     }
@@ -2056,6 +2058,9 @@ impl Compiler {
             for (a, (p, r)) in args.iter().zip(&slots).filter_map(|(a, i)| Some((a, s.params.get(*i)?))) {
                 if *r == RefKind::Out || *r == RefKind::InOut && prim_of(p).is_some() {
                     if a.place.is_none() {
+                        if *r == RefKind::Out && discards(a) {
+                            continue;
+                        }
                         ok = false;
                         break;
                     }
@@ -2099,6 +2104,11 @@ impl Compiler {
             if let Some(l) = &a.list {
                 let ir = self.init_list(&DT { handle: false, ..p.unconst() }, l, line)?;
                 out.push(Arg::Val(ir));
+                continue;
+            }
+            if r == RefKind::Out && a.place.is_none() {
+                // `void`, `null` or 0 (checked in the loop above)
+                out.push(Arg::Out(Place::Dummy(Ir::Default(p.unconst())), None));
                 continue;
             }
             if r == RefKind::Out || (r == RefKind::InOut && prim_of(&p).is_some()) {
@@ -2454,4 +2464,17 @@ fn at(mut e: CompileError, line: u32) -> CompileError {
         e.line = line;
     }
     e
+}
+
+/// An argument AngelScript lets an `&out` parameter drop instead of assigning (`asCCompiler`: a void
+/// expression, the null constant, or a primitive constant 0)
+fn discards(a: &TE) -> bool {
+    match &a.k {
+        Some(Value::Void) => true,
+        Some(Value::Ref(None)) => a.dt.ty == Ty::Null,
+        Some(Value::Int(0)) | Some(Value::Bool(false)) => true,
+        Some(Value::F32(f)) => f.to_bits() == 0,
+        Some(Value::F64(f)) => f.to_bits() == 0,
+        _ => false,
+    }
 }

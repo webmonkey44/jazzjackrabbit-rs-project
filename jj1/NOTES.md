@@ -177,9 +177,9 @@ show 0 verified calls of their own.
 
 ## Binaries / data
 
-- Target: `jazz/JazzHH/JAZZ.EXE` v1.3 (md5 6ec7554fe657515e0db9785cc00e99bf).
-  This is the full CD release with Holiday Hare. `Jazz HH1995` has an
-  identical EXE. `jj95` and `SWJAZZ` are shareware builds (SWJAZZ is 1994).
+- Target: `jazz/hhp94/JAZZ.EXE` v1.3 (md5 6ec7554fe657515e0db9785cc00e99bf).
+  This is the full CD release with Holiday Hare. `hhp94-saves` has an
+  identical EXE. `jj95` and `shareware` are shareware builds (shareware is 1994).
 - The Heroic folder has only Jazz 2, so it is not useful here.
 - Format: NE executable built with Borland Pascal 7, DOS protected mode
   (16-bit RTM/DPMI16BI: `RTM.000`, `DPMI.000`).
@@ -211,7 +211,7 @@ show 0 verified calls of their own.
     otherwise they are the same v2.90 driver.
   - The runtime writes `save/SOUNDCRD.INF` selecting MDRV004D (SB16).
 - `CONFIG.000` (32 bytes): bytes 2..9 hold key scancodes
-  (left, right, up, down, then 4 action keys). JazzHH: 4B 4D 48 50 2D 2E 2C 36.
+  (left, right, up, down, then 4 action keys). hhp94: 4B 4D 48 50 2D 2E 2C 36.
   Shareware: 4B 4D 48 50 38 39 1D 36 (Alt, Space, Ctrl, RShift).
 - Video: mode 13h is set via BIOS, then Mode X style unchained writes
   (GC read map select reads from A000 seen at seg1:0053).
@@ -1085,13 +1085,17 @@ presentation-only renderer, `wide::compose`:
   the camera puts it, the status panel always centred; the panel is
   below a CRTC split line in the game, line compare 14Dh).
 - Beside the status panel (lines 167..198, in levels only) the sides are
-  filled with metal plates (wide.rs `hud_plates`) instead of black. They
-  are cut from the panel's own empty plate (panel x 152..214, lines
-  167..182): its left end (10 columns), plain middle (17 columns, repeated
-  as far as needed) and right end (12 columns), in the shown frame's
-  palette. The plates are about 62 px wide (one per side at 16:10, two
-  at 21:9) and both panel rows use them, with the lower row half a plate
-  over. Presentation only, like the rest of compose.
+  filled with metal plates (wide.rs `hud_plates`) instead of black: one
+  big plate per side, both panel rows tall (2026-12-25, user request: the
+  repeated small plates and their 17-column streak loop looked off). Its
+  pieces come from the panel's empty plate (panel x 150..215, lines
+  167..182), in the shown frame's palette: the seam, the light top and
+  dark bottom lines, base grey and streak colour (the two most used), and
+  the rivet (4 x 5 at x 208, line 169). The diagonal streaks come from a
+  smooth field along x + y (four sine waves of unrelated lengths, about a
+  fifth streak), so they never repeat and run on through the whole plate.
+  Rivets along the top and bottom edges, at both ends and about 32 px
+  apart. Presentation only, like the rest of compose.
 - The side columns are drawn from the level data the way seg6:07b4 does:
   tile map far DS:8DF0 (cell = word at (tx<<7)+(ty<<1), low byte tile,
   8000h flag), 32x32 linear tile images far DS:89E6+4t. Pixel 7Fh = the
@@ -1372,16 +1376,17 @@ Wide view fixes (2026-12-13, user reports):
   own look, same in the original code). The side columns showed the
   row's 78E6h colour there (gradient bars in Dreempipes); now colour 0.
 
-## Test caveat: the joystick holds the player left
+## No stick on the game port (fixed 2026-12-25)
 
-The shipped CONFIG.000 has the joystick on (byte 0 = 3E5Ch = 1). With no
-stick attached the emulated gameport reads as fully left/up (3E62h = -1),
-so in every bot run the player is pushed left and mostly stands at the
-left edge of the level. The original-vs-port compares are still fair
-(both runs see the same input), but they move the player much less than
-the bot's keys suggest. For movement tests, put a CONFIG.000 with byte 0
-= 0 in the save folder. Doing that for the gates (and re-blessing what
-depends on it) would make them exercise far more movement code.
+The shipped CONFIG.000 has the joystick on (byte 0 = 3E5Ch = 1), and
+LoadConfig keeps that flag without probing. Port 201h used to read as a
+stick at count 0 (fully left/up, 3E62h = -1), so the player was held left:
+in bot runs, and for players whose game folder has such a CONFIG.000
+(user report, HH folder "locked into going left"). Now port 201h reads FFh
+unless a controller is in pad mode "joystick" (machine.rs `joy_present`),
+as on a PC with no stick: the stick read (seg7:3702) times out and clears
+3E5Ch, so the game turns the joystick off itself. Gates that ran with a
+joystick-on CONFIG.000 now move the player as the bot's keys say.
 
 ## Stale stack: verified but still different
 
@@ -2365,3 +2370,94 @@ Progress (2026-12-07, later):
   either way. JAZZ_PUMP_WALL=MS prints wall-clock pump gaps (headless):
   level loads hold the pump ~25 ms here (the game's own unpacking).
 - Game key 4 in setup (2026-12-13, user report: no way to set it): the game's Change Keys menu sets seven keys, not game key 4 (scan code 3DDDh, read from CONFIG.000; Right Shift by default), which only the Projectile Combat dodge uses. Setup's Input Options now has "Keyboard Key 4" (config `game_key4`, a scan code; 0 = the game's own). The dodge (`gameplay.rs`) and the controller's "Game key 4" mapping (`frontend.rs` `game_keys`) use it.
+
+## Own sound driver images (2026-12-25)
+
+All MASI driver code is Rust: mlpr.rs (MDRV000D), masi.rs + sbinit.rs
+(MDRV004D, now with the mono mixer 0D5Ch for the SB 2.01), gusdrv.rs
+(MDRV003D, pseudo segment 0x42) and spkdrv.rs (MDRV002D, 0x43). The game
+still loads a driver and binds it, so the Rust game hands it an image
+built by src/shared/drivers.rs instead of the file (Hle.vfiles, checked
+by DOS open 3Dh). The game folder's MDRV*.MUS files are not read.
+
+- An image has the PMOD16 header, the card set-up as SETUP.EXE writes it
+  (SB: 220h, IRQ 5, DMA 1, 20100 Hz, type 40h/42h; GUS:
+  ULTRASND=240,1,1,11,7), the function tables (the offsets the hooks sit
+  at), the constant tables and the non-zero initial variables. All else
+  is zero. Table bytes that have a formula are computed: MLPR sine and
+  finetune speeds, SB16 converter entries, GUS log volumes and rate
+  divisors. Two lone `ret`s (SB 02F3h, 2667h; GUS 01F7h, 03CFh) are C3h.
+- What to keep came from JAZZ_READMAP runs with the Rust drivers only
+  (the map now has `drv NAME ranges` lines), minus the hook entry bytes.
+  The one byte this missed at first was SB 25C0h/25C1h (SB16 DSP play
+  command C6h/B6h, read by index next to the 25C2h hook): SB16 then
+  mixed nothing. Found by bisecting real-file bytes into the image.
+- Used when the whole port runs (JAZZ_PORT unset or "all") on a build
+  the port fits. JAZZ_PORT=none (the oracle), a partial port, or
+  JAZZ_REAL_DRIVERS=1 read the real files. write_sound_setup still makes
+  the patched copy for the oracle when the game folder has the file;
+  SOUNDCRD.INF comes from the image header (same first 18h bytes).
+- Every version mixes at HH's 20100 Hz now, so GOG's 44.1 kHz driver
+  setting (see the jj1 build notes) only applies to the oracle. GOG's
+  MDRV003D (all-zero set-up, base 0) needs nothing either.
+- Verify with own images: driver hooks are not verified (no original
+  code); a shadow original that reaches masi_bind_driver is inconclusive
+  (it would load an image without traps and run its zeros); a shadow that
+  calls a driver routine runs the Rust one. Faults now name CS:EIP.
+- Check: `JAZZ_DRIVER_DIR=/abs/game/dir cargo test -p jazz-shared drivers`
+  compares each image with the real file: every non-zero byte outside the
+  set-up block is equal (HH, HH95, GOG, jj95, shareware files).
+- Results: 90 s demo per card (sb16, sb, sbpro, gus, none): the --wav
+  output is byte-identical to the run with the real files, 0 x86
+  instructions. Masked timing difference in verify with real files:
+  GUS volume_ramp reads the live volume, so ramp_end can differ
+  (free_all_sounds, bonus 20/29 on GUS).
+
+## Shareware on the v1.3 engine (2026-12-25)
+
+The shareware 1.0 (shareware, 1994-08-10) runs on the port, with the added
+features, and looks like the shareware.
+
+Data files. Levels, BLOCKS, SPRITES (all but MAINCHAR.000), sounds and
+songs are byte-equal to v1.3's. MENU.000 differs in layout (12 RLE blocks
+against 20) and is served rebuilt (src/shared/swdata.rs). MAINCHAR.000,
+the .0SC scenes, ENDING.000 and CONFIG.000 differ in content only and are
+read as they are. The shareware's driver MDRV004D mixes at 12100 Hz (v1.3:
+20100); our own driver images are used, so this does not matter.
+
+JAZZ.EXE. relayout.rs `rebuild` makes a v1.3-layout image from the table
+src/baseline/layout/sw.txt (tools/swlayout.py HH.EXE SW.EXE HOOKS):
+- every byte of tests/exe_keep.txt is taken from the shareware exe (whole
+  strings or runs of at least 8 bytes) or from analysis/sw/standins.txt
+  (our text, for strings the shareware lacks);
+- DGROUP is matched run by run; the cheat codes are converted (shareware:
+  10-byte records with a "DD" prefix; v1.3: 8-byte records);
+- replaced routines get only their frame (`C8 lo hi 00`), the rest of each
+  code segment is CCh; relocations are those of the kept bytes.
+Per-frame DGROUP dumps of LAMEPLAY 0 0 (193 frames) are equal to v1.3's
+exe on the same data outside the intended ranges (episode names, the
+cheat table, the start-up text).
+
+Shareware look (game.rs `shareware()`, from the build name): the episode
+menu lists 6 entries (keys, wrap, list); choosing a missing episode plays
+ORDER.0SC (cs2:13C9h, as at the episode end) and goes back to the main
+menu; on leaving the menu the cursor goes back to episode 1 when it is on
+a missing one (the attract demos load "SOUNDS." + episode).
+
+Found on the way (all builds):
+- tests/exe_keep.txt lacked strings the port reads on paths the READMAP
+  runs never took: the episode menu's MENU.000 and LEVEL0./SPRITES. names
+  (every episode showed as missing), the in-game menu labels, key names,
+  cheat words, joystick and save menu text, and two KERNEL call targets
+  of the exit procedure. A jazz.dat made with the old list had these
+  blank. tools/csrefs.py now also follows plain `cs` selectors and
+  kcall/lcall_target sites; tools/csscan.py finds offsets passed through
+  variables and tables (its FALSE list holds the checked non-strings).
+- seg7:32F5, the keyboard handler during a demo (a key ends it), was
+  original code: now ported (isr.rs demo_kbd_isr, verified 8/8).
+- JAZZ_RELAYOUT=0 installed the Rust hooks on the unmoved image:
+  Build::ported() now covers both places.
+- The Load/Save Game lists were always "EMPTY": the game searches
+  ".\SAVE.?" and the DOS FindFirst (hle.rs find_ci) took "." as a
+  directory name. find_ci now skips "." as `resolve` does. The
+  shareware's sample saves (SAVE.0-2, same format) list and load.

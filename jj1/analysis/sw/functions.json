@@ -1,0 +1,16202 @@
+[
+{
+"name": "seg1_0002",
+"seg": 1,
+"off": 2,
+"end": 185,
+"insns": 62,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_0007",
+"seg10_028f",
+"seg1_238f",
+"seg2_63bd",
+"seg2_66fc",
+"seg4_0e07",
+"seg4_3cff",
+"seg5_93c5",
+"seg6_08f5",
+"seg6_2c0d",
+"seg6_3c88",
+"seg7_368d",
+"seg9_340f",
+"seg9_39a4"
+],
+"callers": [],
+"imports": [
+"KERNEL.InitTask"
+],
+"globals": [
+5494,
+20368,
+20370
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg1_0053",
+"seg": 1,
+"off": 83,
+"end": 185,
+"insns": 43,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg1_2b60"
+],
+"imports": [],
+"globals": [
+5494,
+20368,
+20370
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg1_00b9",
+"seg": 1,
+"off": 185,
+"end": 287,
+"insns": 43,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg1_2b60"
+],
+"imports": [],
+"globals": [
+5494,
+20368,
+20370
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg1_011f",
+"seg": 1,
+"off": 287,
+"end": 396,
+"insns": 57,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_2b60",
+"seg2_07d5"
+],
+"imports": [],
+"globals": [
+5492
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg1_01ba",
+"seg": 1,
+"off": 442,
+"end": 4981,
+"insns": 1649,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg10_05a8",
+"seg10_05af",
+"seg10_0ba4",
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0eee",
+"seg10_1ac6",
+"seg10_1b42",
+"seg10_1bce",
+"seg1_388a",
+"seg1_3a65",
+"seg1_3bb1",
+"seg6_25d7",
+"seg6_25f3",
+"seg6_2632",
+"seg6_39ff",
+"seg6_3b08",
+"seg6_3b72",
+"seg6_3bbf",
+"seg7_1d9a",
+"seg7_1ee5"
+],
+"callers": [
+"seg1_1dbd"
+],
+"imports": [],
+"globals": [
+5494,
+11096,
+11884,
+11890,
+11892,
+20338,
+20368,
+28026,
+37044,
+37046,
+37556,
+47584,
+47586,
+54806,
+54808,
+54864,
+54866,
+54868,
+54870,
+54976,
+54978,
+55022,
+55024,
+55026
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg1_138c",
+"seg": 1,
+"off": 5004,
+"end": 6520,
+"insns": 634,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [
+"seg10_05a8",
+"seg10_05af",
+"seg10_0ba4",
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0eee",
+"seg10_0f60",
+"seg10_1ac6",
+"seg10_1b42",
+"seg6_2172",
+"seg6_21ab",
+"seg6_25d7",
+"seg6_25f3",
+"seg6_39ff",
+"seg6_3b08",
+"seg6_3b72",
+"seg6_3bbf"
+],
+"callers": [
+"seg1_1dbd"
+],
+"imports": [],
+"globals": [
+28026,
+28030,
+28034,
+54812,
+54818,
+54894,
+54896,
+54898,
+54900,
+54960,
+54988,
+54990,
+54992,
+55014,
+55015,
+55028,
+55470,
+55472,
+55474,
+55475,
+55476,
+55486,
+55498,
+55499,
+55500,
+55504,
+55518,
+55519,
+55520,
+55521,
+55522,
+55523,
+55524,
+55525,
+55526,
+55527,
+55528,
+55529,
+55542,
+55570,
+55571,
+55572,
+55573,
+55574,
+55576,
+55578,
+55952,
+55954,
+56040,
+56042,
+56044,
+56046,
+56068
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg1_1982",
+"seg": 1,
+"off": 6530,
+"end": 6621,
+"insns": 37,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_05a8",
+"seg10_0ba4",
+"seg6_21ab",
+"seg6_39ff",
+"seg6_3bbf"
+],
+"callers": [
+"seg1_1dbd"
+],
+"imports": [],
+"globals": [
+20340,
+33436,
+33438
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg1_19f1",
+"seg": 1,
+"off": 6641,
+"end": 7253,
+"insns": 236,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg10_05a8",
+"seg10_0ba4",
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0eee",
+"seg10_0f60",
+"seg10_1ac6",
+"seg6_21ab",
+"seg6_39ff",
+"seg6_3b08",
+"seg6_3bbf"
+],
+"callers": [
+"seg1_1dbd"
+],
+"imports": [],
+"globals": [
+20342
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg1_1c55",
+"seg": 1,
+"off": 7253,
+"end": 7313,
+"insns": 22,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg7_3a70"
+],
+"callers": [
+"seg1_238f"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg1_1dbd",
+"seg": 1,
+"off": 7613,
+"end": 7986,
+"insns": 119,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [
+"seg1_01ba",
+"seg1_138c",
+"seg1_1982",
+"seg1_19f1",
+"seg6_25f3",
+"seg6_39ff"
+],
+"callers": [
+"seg1_2b60"
+],
+"imports": [],
+"globals": [
+28034,
+38465,
+38759,
+54806,
+54902,
+54904
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg1_1f32",
+"seg": 1,
+"off": 7986,
+"end": 8081,
+"insns": 32,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg6_25f3"
+],
+"callers": [
+"seg1_238f",
+"seg2_0dd5",
+"seg2_63bd"
+],
+"imports": [],
+"globals": [
+54830,
+54832,
+54884,
+54886,
+54888,
+54890,
+54954,
+54956,
+54958,
+54968,
+55478,
+55480,
+55482,
+55502,
+55544
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg1_238f",
+"seg": 1,
+"off": 9103,
+"end": 11104,
+"insns": 715,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_028f",
+"seg10_03c4",
+"seg10_05af",
+"seg10_0907",
+"seg10_0a2b",
+"seg10_0ab3",
+"seg10_0ca6",
+"seg10_0cf5",
+"seg10_0d83",
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0ead",
+"seg10_0eee",
+"seg10_0f60",
+"seg10_1b11",
+"seg10_1c06",
+"seg1_1c55",
+"seg1_1f32",
+"seg1_3efd",
+"seg4_3b2c",
+"seg4_3d96",
+"seg6_3c31",
+"seg7_3a1a",
+"seg7_3a23",
+"seg9_3ccd"
+],
+"callers": [
+"seg1_0002"
+],
+"imports": [
+"KERNEL.AllocDStoCSAlias",
+"KERNEL.GetWinFlags",
+"KERNEL.GlobalDOSAlloc"
+],
+"globals": [
+190,
+5468,
+5470,
+5472,
+5474,
+5500,
+9362,
+9364,
+14108,
+20338,
+20340,
+20342,
+28026,
+28038,
+28040,
+33442,
+54872,
+54874,
+54902,
+54904,
+54966,
+55016,
+55018,
+55484,
+55532,
+55534,
+59666,
+59670
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg1_2b60",
+"seg": 1,
+"off": 11104,
+"end": 14307,
+"insns": 1242,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_0d2e",
+"seg1_0053",
+"seg1_00b9",
+"seg1_011f",
+"seg1_1dbd",
+"seg4_095f",
+"seg4_3ed1",
+"seg6_0002",
+"seg6_08d5",
+"seg6_22d2",
+"seg6_232b",
+"seg6_25bf",
+"seg6_25d7",
+"seg6_25f3",
+"seg6_26ba",
+"seg6_26e8",
+"seg6_2944",
+"seg6_340a",
+"seg6_34a3",
+"seg6_34d3",
+"seg6_360b",
+"seg6_3784",
+"seg9_35b8"
+],
+"callers": [
+"seg2_0dd5",
+"seg2_1152"
+],
+"imports": [],
+"globals": [
+2434,
+5044,
+5052,
+5494,
+13040,
+14106,
+14112,
+20378,
+28038,
+33428,
+33524,
+47580,
+47590,
+47592,
+47594,
+54812,
+54814,
+54816,
+54818,
+54820,
+54822,
+54824,
+54826,
+54886,
+54890,
+54902,
+54904,
+54908,
+54944,
+54948,
+54950,
+54956,
+54958,
+54974,
+54980,
+54982,
+54984,
+54986,
+54988,
+54990,
+55018,
+55482,
+55498,
+57098,
+57100
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg1_37e3",
+"seg": 1,
+"off": 14307,
+"end": 14474,
+"insns": 67,
+"rets": [
+"retf 16"
+],
+"far": true,
+"callees": [
+"seg10_0d46",
+"seg10_0d83"
+],
+"callers": [
+"seg3_0388"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg1_388a",
+"seg": 1,
+"off": 14474,
+"end": 14948,
+"insns": 199,
+"rets": [
+"retf 6"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_01ba",
+"seg3_0388"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg1_3a65",
+"seg": 1,
+"off": 14949,
+"end": 15281,
+"insns": 135,
+"rets": [
+"retf 6"
+],
+"far": true,
+"callees": [
+"seg6_39ff"
+],
+"callers": [
+"seg1_01ba",
+"seg3_0388"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg1_3bb1",
+"seg": 1,
+"off": 15281,
+"end": 15604,
+"insns": 117,
+"rets": [
+"retf 14"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_01ba",
+"seg3_0388"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg1_3cf4",
+"seg": 1,
+"off": 15604,
+"end": 15631,
+"insns": 12,
+"rets": [
+"ret 6"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg1_3d21"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg1_3d21",
+"seg": 1,
+"off": 15649,
+"end": 16125,
+"insns": 183,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_0ae8",
+"seg10_0b2c",
+"seg10_0ba4",
+"seg10_0e89",
+"seg10_1bf2",
+"seg1_3cf4",
+"seg6_3abe"
+],
+"callers": [
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+5062,
+33526,
+47590
+],
+"ports": [],
+"ints": [
+"10"
+],
+"indirect": 0
+},
+{
+"name": "seg1_3efd",
+"seg": 1,
+"off": 16125,
+"end": 16152,
+"insns": 10,
+"rets": [
+"retf 6"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_238f",
+"seg9_23ee"
+],
+"imports": [
+"KERNEL.GlobalAlloc",
+"KERNEL.GlobalLock"
+],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg1_3f18",
+"seg": 1,
+"off": 16152,
+"end": 16179,
+"insns": 10,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg9_241b"
+],
+"imports": [
+"KERNEL.GlobalFree",
+"KERNEL.GlobalHandle",
+"KERNEL.GlobalUnlock"
+],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_0002",
+"seg": 2,
+"off": 2,
+"end": 48,
+"insns": 17,
+"rets": [
+"ret 6"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg2_0030"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_0030",
+"seg": 2,
+"off": 48,
+"end": 273,
+"insns": 82,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg10_1941",
+"seg2_0002"
+],
+"callers": [
+"seg2_168c"
+],
+"imports": [],
+"globals": [
+5540
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_0111",
+"seg": 2,
+"off": 273,
+"end": 893,
+"insns": 223,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg10_0d46",
+"seg10_1482",
+"seg10_1488",
+"seg10_1494",
+"seg10_149a",
+"seg10_14a8",
+"seg10_14b4",
+"seg10_15ba",
+"seg10_15cd"
+],
+"callers": [
+"seg2_037d",
+"seg2_1504",
+"seg2_180d",
+"seg2_1e7f",
+"seg2_212e",
+"seg2_28ee",
+"seg2_3b13",
+"seg2_4a71",
+"seg2_55a2",
+"seg2_5a87"
+],
+"imports": [],
+"globals": [
+16,
+5540,
+5542,
+13038,
+20346,
+20348
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_037d",
+"seg": 2,
+"off": 893,
+"end": 988,
+"insns": 35,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_1bf2",
+"seg2_0111",
+"seg7_34df",
+"seg7_3593"
+],
+"callers": [
+"seg2_2489",
+"seg2_55a2"
+],
+"imports": [],
+"globals": [
+5494,
+13058,
+28028
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_03dc",
+"seg": 2,
+"off": 988,
+"end": 1127,
+"insns": 50,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg2_0481"
+],
+"imports": [],
+"globals": [
+1732,
+5498,
+7358
+],
+"ports": [
+"dx"
+],
+"ints": [
+"16"
+],
+"indirect": 0
+},
+{
+"name": "seg2_0481",
+"seg": 2,
+"off": 1153,
+"end": 1766,
+"insns": 222,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_028f",
+"seg10_0928",
+"seg10_0a2b",
+"seg10_0ba4",
+"seg10_0ca6",
+"seg10_0e89",
+"seg10_0ead",
+"seg10_0eee",
+"seg10_0f60",
+"seg10_1017",
+"seg10_1c06",
+"seg2_03dc",
+"seg4_3b66",
+"seg4_3e44",
+"seg6_232b",
+"seg6_3882",
+"seg6_3b08",
+"seg6_3bbf",
+"seg7_39b6",
+"seg7_3a1a",
+"seg7_3a23",
+"seg9_3882",
+"seg9_394e",
+"seg9_3968",
+"seg9_3982",
+"seg9_3bd2",
+"seg9_3c0a",
+"seg9_3cb4"
+],
+"callers": [
+"seg2_63bd"
+],
+"imports": [],
+"globals": [
+2426,
+2428,
+2432,
+2434,
+5498,
+28026,
+59670
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_06e6",
+"seg": 2,
+"off": 1766,
+"end": 1857,
+"insns": 35,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg2_07d5"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_07d5",
+"seg": 2,
+"off": 2005,
+"end": 3292,
+"insns": 549,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg10_0ba4",
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0ead",
+"seg10_0eee",
+"seg10_0f60",
+"seg10_1ac6",
+"seg1_011f",
+"seg2_06e6",
+"seg6_22d2",
+"seg6_25cf",
+"seg6_25f3",
+"seg6_2705",
+"seg6_3b08",
+"seg6_3b72",
+"seg6_3bbf",
+"seg7_140d",
+"seg7_168b",
+"seg7_1d9a",
+"seg7_1ee5"
+],
+"callers": [
+"seg2_0dd5"
+],
+"imports": [],
+"globals": [
+1584,
+5494,
+11890,
+11892,
+11894,
+11896,
+11900,
+11902,
+20338,
+20354,
+54902,
+54904,
+55532,
+56022
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_0ce8",
+"seg": 2,
+"off": 3304,
+"end": 3428,
+"insns": 44,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg6_34d3",
+"seg6_36e1",
+"seg9_37d5"
+],
+"callers": [
+"seg2_547a",
+"seg2_63bd"
+],
+"imports": [],
+"globals": [
+2432,
+2434,
+27706,
+27710,
+54944
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_0d64",
+"seg": 2,
+"off": 3428,
+"end": 3483,
+"insns": 18,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg6_34a3",
+"seg6_3784",
+"seg9_3982"
+],
+"callers": [
+"seg2_63bd"
+],
+"imports": [],
+"globals": [
+2432,
+2434,
+27710,
+54944
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_0dd5",
+"seg": 2,
+"off": 3541,
+"end": 4434,
+"insns": 297,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_028f",
+"seg1_1f32",
+"seg1_2b60",
+"seg2_07d5",
+"seg3_455d",
+"seg4_3f6f",
+"seg5_6a6f",
+"seg7_30e8",
+"seg9_394e"
+],
+"callers": [
+"seg2_63bd"
+],
+"imports": [],
+"globals": [
+2434,
+2436,
+5050,
+5052,
+11920,
+11922,
+20340,
+20342,
+20344,
+54888,
+54902,
+54904,
+54968,
+55014,
+55015,
+55484,
+55532,
+55534
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_1152",
+"seg": 2,
+"off": 4434,
+"end": 4485,
+"insns": 14,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg1_2b60",
+"seg3_455d",
+"seg4_3f6f",
+"seg5_6a6f",
+"seg6_34a3",
+"seg6_36e1",
+"seg6_3784"
+],
+"callers": [
+"seg2_63bd"
+],
+"imports": [],
+"globals": [
+55532
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_1185",
+"seg": 2,
+"off": 4485,
+"end": 4523,
+"insns": 17,
+"rets": [
+"ret 6"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg2_19ae",
+"seg2_1bc5"
+],
+"imports": [],
+"globals": [
+11894
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_11e1",
+"seg": 2,
+"off": 4577,
+"end": 4711,
+"insns": 61,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_0e89"
+],
+"callers": [
+"seg2_1400",
+"seg2_50fe"
+],
+"imports": [],
+"globals": [
+2426,
+2428,
+2432
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_1288",
+"seg": 2,
+"off": 4744,
+"end": 4903,
+"insns": 68,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0eee"
+],
+"callers": [
+"seg2_1400",
+"seg2_50fe"
+],
+"imports": [],
+"globals": [
+5048
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_1365",
+"seg": 2,
+"off": 4965,
+"end": 5071,
+"insns": 42,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_0e89"
+],
+"callers": [
+"seg2_1400",
+"seg2_50fe",
+"seg2_52ef"
+],
+"imports": [],
+"globals": [
+7296,
+14112,
+14113
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_1400",
+"seg": 2,
+"off": 5120,
+"end": 5272,
+"insns": 51,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_0e89",
+"seg2_11e1",
+"seg2_1288",
+"seg2_1365"
+],
+"callers": [
+"seg2_66fc"
+],
+"imports": [],
+"globals": [
+5552,
+5553,
+5554,
+5556,
+6126,
+6128,
+6130,
+6132,
+6134,
+6135,
+6136,
+6137,
+6138
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_1498",
+"seg": 2,
+"off": 5272,
+"end": 5304,
+"insns": 15,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg2_14d0",
+"seg2_14ea",
+"seg2_1504",
+"seg2_168c",
+"seg2_180d",
+"seg2_4a71",
+"seg2_55a2",
+"seg2_5a87"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_14b8",
+"seg": 2,
+"off": 5304,
+"end": 5328,
+"insns": 11,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg2_4a71",
+"seg2_52ef",
+"seg2_5a87"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_14d0",
+"seg": 2,
+"off": 5328,
+"end": 5354,
+"insns": 11,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg2_1498"
+],
+"callers": [
+"seg2_1e7f",
+"seg2_2489",
+"seg2_28ee",
+"seg2_3cb2",
+"seg2_3ebc"
+],
+"imports": [],
+"globals": [
+11894
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_14ea",
+"seg": 2,
+"off": 5354,
+"end": 5380,
+"insns": 11,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg2_1498"
+],
+"callers": [
+"seg2_1e7f",
+"seg2_2489",
+"seg2_28ee",
+"seg2_3cb2",
+"seg2_3ebc"
+],
+"imports": [],
+"globals": [
+11894
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_1504",
+"seg": 2,
+"off": 5380,
+"end": 5403,
+"insns": 9,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg2_0111",
+"seg2_1498"
+],
+"callers": [
+"seg2_1e7f",
+"seg2_2489",
+"seg2_28ee",
+"seg2_389d",
+"seg2_3b13",
+"seg2_3cb2",
+"seg2_3ebc",
+"seg2_4a71",
+"seg2_50fe"
+],
+"imports": [],
+"globals": [
+5494,
+11894
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_151b",
+"seg": 2,
+"off": 5403,
+"end": 5524,
+"insns": 50,
+"rets": [
+"ret 12"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg2_18a1",
+"seg2_26b4",
+"seg2_4150",
+"seg2_4a71",
+"seg2_55a2",
+"seg2_5a87"
+],
+"imports": [],
+"globals": [
+11894
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_1594",
+"seg": 2,
+"off": 5524,
+"end": 5616,
+"insns": 37,
+"rets": [
+"ret 10"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg2_18a1",
+"seg2_1bc5",
+"seg2_4150",
+"seg2_55a2",
+"seg2_5a87"
+],
+"imports": [],
+"globals": [
+11894,
+11904,
+11906,
+11908,
+11910
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_15f9",
+"seg": 2,
+"off": 5625,
+"end": 5764,
+"insns": 65,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_0ba4",
+"seg6_21ab",
+"seg6_3bbf"
+],
+"callers": [
+"seg2_168c"
+],
+"imports": [],
+"globals": [
+20338,
+20350,
+20352,
+20356,
+28026
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_168c",
+"seg": 2,
+"off": 5772,
+"end": 5978,
+"insns": 76,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_1bce",
+"seg10_1bf2",
+"seg2_0030",
+"seg2_1498",
+"seg2_15f9",
+"seg4_3e97",
+"seg6_2b0f",
+"seg6_2b33",
+"seg7_1d9a",
+"seg7_1ee5"
+],
+"callers": [
+"seg2_180d",
+"seg2_19ae",
+"seg2_52ef"
+],
+"imports": [],
+"globals": [
+1584,
+7292,
+7293,
+11890,
+11892,
+11894,
+11896,
+11898,
+11902,
+20346,
+20348,
+20350,
+20354
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_175a",
+"seg": 2,
+"off": 5978,
+"end": 6157,
+"insns": 57,
+"rets": [
+"ret 6"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg2_180d"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_180d",
+"seg": 2,
+"off": 6157,
+"end": 6305,
+"insns": 53,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg2_0111",
+"seg2_1498",
+"seg2_168c",
+"seg2_175a"
+],
+"callers": [
+"seg2_212e",
+"seg2_50fe",
+"seg2_63bd"
+],
+"imports": [],
+"globals": [
+5494,
+5552,
+5553,
+7293,
+20348,
+20350,
+20352
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_18a1",
+"seg": 2,
+"off": 6305,
+"end": 6574,
+"insns": 111,
+"rets": [
+"ret 8"
+],
+"far": false,
+"callees": [
+"seg2_151b",
+"seg2_1594",
+"seg6_2bc8"
+],
+"callers": [
+"seg2_19ae",
+"seg2_1e7f",
+"seg2_2489",
+"seg2_25f4"
+],
+"imports": [],
+"globals": [
+11894
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_19ae",
+"seg": 2,
+"off": 6574,
+"end": 7109,
+"insns": 178,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [
+"seg2_1185",
+"seg2_168c",
+"seg2_18a1",
+"seg7_168b"
+],
+"callers": [
+"seg2_3cb2",
+"seg2_3ebc",
+"seg2_50fe"
+],
+"imports": [],
+"globals": [
+1584,
+2426,
+2428,
+2432,
+7293,
+11900,
+11902
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_1bc5",
+"seg": 2,
+"off": 7109,
+"end": 7625,
+"insns": 174,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [
+"seg2_1185",
+"seg2_1594",
+"seg7_168b"
+],
+"callers": [
+"seg2_3b13",
+"seg2_3cb2",
+"seg2_3ebc",
+"seg2_50fe"
+],
+"imports": [],
+"globals": [
+2426,
+2428,
+2432,
+7293,
+11894,
+11900,
+20348
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_1dc9",
+"seg": 2,
+"off": 7625,
+"end": 7800,
+"insns": 63,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [
+"seg7_168b"
+],
+"callers": [
+"seg2_212e"
+],
+"imports": [],
+"globals": [
+5494,
+7300,
+7302,
+11894,
+11900
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_1e7f",
+"seg": 2,
+"off": 7807,
+"end": 8494,
+"insns": 228,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [
+"seg2_0111",
+"seg2_14d0",
+"seg2_14ea",
+"seg2_1504",
+"seg2_18a1",
+"seg6_25f3",
+"seg7_140d",
+"seg7_168b",
+"seg7_34df",
+"seg7_3593"
+],
+"callers": [
+"seg2_28ee"
+],
+"imports": [],
+"globals": [
+1584,
+5494,
+7295,
+11894,
+11900,
+12933,
+12953,
+12960,
+12976,
+12981,
+13007,
+13009,
+13058,
+13064,
+20348
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_212e",
+"seg": 2,
+"off": 8494,
+"end": 9353,
+"insns": 285,
+"rets": [
+"ret 8"
+],
+"far": false,
+"callees": [
+"seg2_0111",
+"seg2_180d",
+"seg2_1dc9",
+"seg6_2339",
+"seg6_38e9",
+"seg7_168b",
+"seg7_34df",
+"seg7_3593"
+],
+"callers": [
+"seg2_3cb2",
+"seg2_3ebc",
+"seg2_50fe",
+"seg2_63bd"
+],
+"imports": [],
+"globals": [
+5494,
+7298,
+7300,
+7302,
+11894,
+11900,
+12933,
+12960,
+12989,
+13003,
+13004,
+13007,
+13009,
+13011,
+13012,
+13038,
+13042,
+13058,
+13064,
+13066
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_2489",
+"seg": 2,
+"off": 9353,
+"end": 9716,
+"insns": 127,
+"rets": [
+"ret 12"
+],
+"far": false,
+"callees": [
+"seg2_037d",
+"seg2_14d0",
+"seg2_14ea",
+"seg2_1504",
+"seg2_18a1",
+"seg7_140d",
+"seg7_168b"
+],
+"callers": [
+"seg2_28ee",
+"seg2_2f2b",
+"seg2_3bc8",
+"seg2_5361"
+],
+"imports": [],
+"globals": [
+1584,
+11894,
+11900,
+20348
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_25f4",
+"seg": 2,
+"off": 9716,
+"end": 9848,
+"insns": 47,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg2_18a1",
+"seg7_168b"
+],
+"callers": [
+"seg2_28ee"
+],
+"imports": [],
+"globals": [
+1584,
+6708,
+6710,
+6712,
+6714,
+11894,
+11900,
+20348
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_2678",
+"seg": 2,
+"off": 9848,
+"end": 9908,
+"insns": 26,
+"rets": [
+"ret 12"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg2_26b4"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_26b4",
+"seg": 2,
+"off": 9908,
+"end": 10346,
+"insns": 172,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg2_151b",
+"seg2_2678"
+],
+"callers": [
+"seg2_28ee"
+],
+"imports": [],
+"globals": [
+6708,
+6710,
+6712,
+6714,
+13060,
+13062
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_28ee",
+"seg": 2,
+"off": 10478,
+"end": 10884,
+"insns": 145,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_0e89",
+"seg2_0111",
+"seg2_14d0",
+"seg2_14ea",
+"seg2_1504",
+"seg2_1e7f",
+"seg2_2489",
+"seg2_25f4",
+"seg2_26b4",
+"seg6_25f3",
+"seg7_34df",
+"seg7_3593",
+"seg7_364c"
+],
+"callers": [
+"seg2_50fe"
+],
+"imports": [],
+"globals": [
+1732,
+5494,
+6708,
+6710,
+6712,
+6714,
+6716,
+6717,
+6718,
+6719,
+6720,
+12933,
+13058,
+13060,
+13062,
+13068,
+13070,
+13072,
+13074,
+13076,
+47582
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_2a84",
+"seg": 2,
+"off": 10884,
+"end": 10945,
+"insns": 15,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg4_3cd2"
+],
+"callers": [
+"seg2_2ae3"
+],
+"imports": [],
+"globals": [
+2426,
+2428,
+5048,
+7296,
+13058,
+14112,
+14113,
+47582
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_2ae3",
+"seg": 2,
+"off": 10979,
+"end": 12024,
+"insns": 454,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_05a8",
+"seg10_0ae8",
+"seg10_0b23",
+"seg10_0ba4",
+"seg10_0c0e",
+"seg10_0c76",
+"seg10_0ca6",
+"seg10_0cf5",
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0eee",
+"seg10_0f60",
+"seg10_1017",
+"seg10_1b59",
+"seg10_1c06",
+"seg2_2a84",
+"seg7_3578"
+],
+"callers": [
+"seg2_547a"
+],
+"imports": [],
+"globals": [
+5500,
+5502,
+13058,
+13078,
+13079,
+13080,
+13081
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_2f2b",
+"seg": 2,
+"off": 12075,
+"end": 12668,
+"insns": 299,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_05a8",
+"seg10_0ae8",
+"seg10_0b2c",
+"seg10_0ba4",
+"seg10_0c15",
+"seg10_0e6f",
+"seg10_0eee",
+"seg10_1b42",
+"seg2_2489"
+],
+"callers": [
+"seg2_547a",
+"seg2_63bd"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_328c",
+"seg": 2,
+"off": 12940,
+"end": 14493,
+"insns": 713,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [
+"seg10_0e89"
+],
+"callers": [
+"seg2_389d"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_389d",
+"seg": 2,
+"off": 14493,
+"end": 15123,
+"insns": 243,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg2_1504",
+"seg2_328c",
+"seg7_168b"
+],
+"callers": [
+"seg2_3b13",
+"seg2_3cb2"
+],
+"imports": [],
+"globals": [
+6708,
+6710,
+6716,
+6719,
+7293,
+11894,
+11900,
+12924,
+12925,
+12926,
+12927,
+12928,
+12929,
+12930,
+20348
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_3b13",
+"seg": 2,
+"off": 15123,
+"end": 15248,
+"insns": 48,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg2_0111",
+"seg2_1504",
+"seg2_1bc5",
+"seg2_389d",
+"seg6_25f3"
+],
+"callers": [
+"seg2_3cb2"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_3bc8",
+"seg": 2,
+"off": 15304,
+"end": 15461,
+"insns": 57,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg2_2489"
+],
+"callers": [
+"seg2_3cb2"
+],
+"imports": [],
+"globals": [
+6716,
+12924,
+12925,
+12926,
+12927,
+12928,
+12929,
+12930
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_3cb2",
+"seg": 2,
+"off": 15538,
+"end": 16009,
+"insns": 194,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_0e89",
+"seg2_14d0",
+"seg2_14ea",
+"seg2_1504",
+"seg2_19ae",
+"seg2_1bc5",
+"seg2_212e",
+"seg2_389d",
+"seg2_3b13",
+"seg2_3bc8",
+"seg4_3cd2"
+],
+"callers": [
+"seg2_50fe"
+],
+"imports": [],
+"globals": [
+6708,
+6710,
+6712,
+6714,
+6716,
+6717,
+6718,
+6719,
+6720,
+12924,
+12925,
+12926,
+12927,
+12928,
+12929,
+12930
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_3ebc",
+"seg": 2,
+"off": 16060,
+"end": 16720,
+"insns": 251,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_05a8",
+"seg10_0ae8",
+"seg10_0b23",
+"seg10_0ba4",
+"seg10_0c0e",
+"seg10_0e89",
+"seg10_0f60",
+"seg10_1017",
+"seg2_14d0",
+"seg2_14ea",
+"seg2_1504",
+"seg2_19ae",
+"seg2_1bc5",
+"seg2_212e",
+"seg7_390f",
+"seg7_394d"
+],
+"callers": [
+"seg2_63bd"
+],
+"imports": [],
+"globals": [
+6708,
+6710,
+6712,
+6714,
+6716,
+6717,
+6718,
+6719,
+6720,
+7365,
+59662
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_4150",
+"seg": 2,
+"off": 16720,
+"end": 17002,
+"insns": 120,
+"rets": [
+"ret 8"
+],
+"far": false,
+"callees": [
+"seg2_151b",
+"seg2_1594"
+],
+"callers": [
+"seg2_4a71",
+"seg2_5a87"
+],
+"imports": [],
+"globals": [
+11894
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_426a",
+"seg": 2,
+"off": 17002,
+"end": 17692,
+"insns": 290,
+"rets": [
+"ret 14"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg2_472a"
+],
+"imports": [],
+"globals": [
+7366,
+7368,
+7370,
+7372,
+7374,
+7376,
+7378
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_451c",
+"seg": 2,
+"off": 17692,
+"end": 17740,
+"insns": 15,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg2_472a"
+],
+"imports": [],
+"globals": [
+7392,
+7396,
+7400,
+7404
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_454c",
+"seg": 2,
+"off": 17740,
+"end": 17912,
+"insns": 62,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg2_472a"
+],
+"imports": [],
+"globals": [
+7384,
+7388,
+7392,
+7396,
+7400,
+7404,
+7410
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_45f8",
+"seg": 2,
+"off": 17912,
+"end": 18093,
+"insns": 65,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg2_472a"
+],
+"imports": [],
+"globals": [
+7386,
+7390,
+7394,
+7398,
+7402,
+7406,
+7410
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_46ad",
+"seg": 2,
+"off": 18093,
+"end": 18218,
+"insns": 40,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg2_472a"
+],
+"imports": [],
+"globals": [
+7384,
+7392,
+7396,
+7400,
+7404
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_472a",
+"seg": 2,
+"off": 18218,
+"end": 18952,
+"insns": 281,
+"rets": [
+"ret 10"
+],
+"far": false,
+"callees": [
+"seg10_1941",
+"seg2_426a",
+"seg2_451c",
+"seg2_454c",
+"seg2_45f8",
+"seg2_46ad",
+"seg6_232b"
+],
+"callers": [
+"seg2_4a71"
+],
+"imports": [],
+"globals": [
+5494,
+7380,
+7384,
+7386,
+7388,
+7390,
+7392,
+7394,
+7396,
+7398,
+7400,
+7402,
+7404,
+7406,
+7410,
+20348,
+20356
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_4a08",
+"seg": 2,
+"off": 18952,
+"end": 19016,
+"insns": 27,
+"rets": [
+"ret 8"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg2_4a71"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_4a71",
+"seg": 2,
+"off": 19057,
+"end": 20734,
+"insns": 583,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_0e89",
+"seg10_1941",
+"seg10_1bce",
+"seg2_0111",
+"seg2_1498",
+"seg2_14b8",
+"seg2_1504",
+"seg2_151b",
+"seg2_4150",
+"seg2_472a",
+"seg2_4a08",
+"seg6_2339",
+"seg6_2743",
+"seg6_27fb",
+"seg6_2b0f",
+"seg6_38e9",
+"seg7_168b",
+"seg7_34df",
+"seg7_3593"
+],
+"callers": [
+"seg2_63bd"
+],
+"imports": [],
+"globals": [
+1584,
+5456,
+5494,
+6708,
+6710,
+6712,
+6714,
+6716,
+6717,
+6718,
+6719,
+6720,
+7292,
+7293,
+7298,
+7360,
+7366,
+7368,
+7370,
+7372,
+7374,
+7376,
+7378,
+11894,
+11900,
+11902,
+12933,
+12960,
+12989,
+13004,
+13007,
+13009,
+13012,
+13038,
+13042,
+13058,
+13064,
+13066,
+20338,
+20340,
+20342,
+20344,
+20348,
+20356,
+20358,
+20360,
+20362,
+20364,
+55486
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_50fe",
+"seg": 2,
+"off": 20734,
+"end": 21231,
+"insns": 171,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg2_11e1",
+"seg2_1288",
+"seg2_1365",
+"seg2_1504",
+"seg2_180d",
+"seg2_19ae",
+"seg2_1bc5",
+"seg2_212e",
+"seg2_28ee",
+"seg2_3cb2",
+"seg9_394e",
+"seg9_3968"
+],
+"callers": [
+"seg2_547a",
+"seg2_63bd"
+],
+"imports": [],
+"globals": [
+2426,
+2428,
+2432,
+2434,
+5048,
+6134,
+7293,
+7296,
+27710
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_52ef",
+"seg": 2,
+"off": 21231,
+"end": 21293,
+"insns": 18,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg2_1365",
+"seg2_14b8",
+"seg2_168c"
+],
+"callers": [
+"seg2_5361",
+"seg2_547a"
+],
+"imports": [],
+"globals": [
+16,
+5552,
+7292,
+7293,
+7296,
+20348,
+20350,
+20352
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_5361",
+"seg": 2,
+"off": 21345,
+"end": 21385,
+"insns": 18,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg10_028f",
+"seg2_2489",
+"seg2_52ef"
+],
+"callers": [
+"seg2_539b"
+],
+"imports": [],
+"globals": [
+2434
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_539b",
+"seg": 2,
+"off": 21403,
+"end": 21626,
+"insns": 81,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_0f60",
+"seg2_5361",
+"seg6_3823",
+"seg7_36be",
+"seg7_389f",
+"seg7_38f0",
+"seg9_26a2",
+"seg9_35cb"
+],
+"callers": [
+"seg2_547a"
+],
+"imports": [],
+"globals": [
+2426,
+2428,
+2430,
+2432,
+2434,
+24104,
+24106,
+27968,
+27992,
+28000
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_547a",
+"seg": 2,
+"off": 21626,
+"end": 21664,
+"insns": 14,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg2_0ce8",
+"seg2_2ae3",
+"seg2_2f2b",
+"seg2_50fe",
+"seg2_52ef",
+"seg2_539b"
+],
+"callers": [
+"seg2_63bd"
+],
+"imports": [],
+"globals": [
+16
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_54a0",
+"seg": 2,
+"off": 21664,
+"end": 21886,
+"insns": 76,
+"rets": [
+"ret 14"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg2_5a87"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_557e",
+"seg": 2,
+"off": 21886,
+"end": 21922,
+"insns": 17,
+"rets": [
+"ret 8"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg2_5a87"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_55a2",
+"seg": 2,
+"off": 21922,
+"end": 22415,
+"insns": 178,
+"rets": [
+"ret 18"
+],
+"far": false,
+"callees": [
+"seg2_0111",
+"seg2_037d",
+"seg2_1498",
+"seg2_151b",
+"seg2_1594",
+"seg7_140d",
+"seg7_168b"
+],
+"callers": [
+"seg2_5a87"
+],
+"imports": [],
+"globals": [
+1584,
+5494,
+11894,
+11900,
+20338,
+20348,
+20350
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_57a5",
+"seg": 2,
+"off": 22437,
+"end": 22762,
+"insns": 122,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0eee",
+"seg10_1ac6",
+"seg6_3c31"
+],
+"callers": [
+"seg2_5a87"
+],
+"imports": [],
+"globals": [
+54902,
+54906,
+54908,
+55532
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_58ea",
+"seg": 2,
+"off": 22762,
+"end": 22940,
+"insns": 69,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg10_1bce",
+"seg6_28ce",
+"seg7_3593"
+],
+"callers": [
+"seg2_5a87"
+],
+"imports": [],
+"globals": [
+1732
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_599c",
+"seg": 2,
+"off": 22940,
+"end": 22977,
+"insns": 17,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg6_25d7",
+"seg6_28ce"
+],
+"callers": [
+"seg2_5a87"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_59c1",
+"seg": 2,
+"off": 22977,
+"end": 23054,
+"insns": 33,
+"rets": [
+"ret 6"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg2_5a87"
+],
+"imports": [],
+"globals": [
+11894
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_5a87",
+"seg": 2,
+"off": 23175,
+"end": 25485,
+"insns": 783,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_0928",
+"seg10_09a5",
+"seg10_0ba4",
+"seg10_0f8b",
+"seg10_1bce",
+"seg10_1bf2",
+"seg2_0111",
+"seg2_1498",
+"seg2_14b8",
+"seg2_151b",
+"seg2_1594",
+"seg2_4150",
+"seg2_54a0",
+"seg2_557e",
+"seg2_55a2",
+"seg2_57a5",
+"seg2_58ea",
+"seg2_599c",
+"seg2_59c1",
+"seg6_2172",
+"seg6_21ab",
+"seg6_2339",
+"seg6_25d7",
+"seg6_2743",
+"seg6_27fb",
+"seg6_28ce",
+"seg6_2b33",
+"seg6_38e9",
+"seg6_3bbf",
+"seg7_140d",
+"seg7_168b",
+"seg7_34df",
+"seg7_3593"
+],
+"callers": [
+"seg2_63bd"
+],
+"imports": [],
+"globals": [
+1584,
+1732,
+5494,
+7292,
+7293,
+7298,
+7304,
+11894,
+11900,
+11902,
+12933,
+12934,
+12935,
+12936,
+12937,
+12938,
+12939,
+12960,
+12989,
+13000,
+13003,
+13004,
+13007,
+13009,
+13011,
+13012,
+13019,
+13020,
+13032,
+13034,
+13038,
+13042,
+13058,
+13064,
+13066,
+14882,
+14883,
+14884,
+20338,
+20340,
+20344,
+20348,
+20350,
+20352,
+28026,
+54904,
+54906,
+55486
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_63bd",
+"seg": 2,
+"off": 25533,
+"end": 26364,
+"insns": 265,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_0e6f",
+"seg10_0eee",
+"seg10_1ac6",
+"seg1_1f32",
+"seg2_0481",
+"seg2_0ce8",
+"seg2_0d64",
+"seg2_0dd5",
+"seg2_1152",
+"seg2_180d",
+"seg2_212e",
+"seg2_2f2b",
+"seg2_3ebc",
+"seg2_4a71",
+"seg2_50fe",
+"seg2_547a",
+"seg2_5a87",
+"seg4_241a",
+"seg4_3af6",
+"seg4_3b0a",
+"seg6_2743",
+"seg7_30e8",
+"seg7_3323"
+],
+"callers": [
+"seg1_0002"
+],
+"imports": [],
+"globals": [
+18,
+2432,
+2434,
+5044,
+5456,
+5552,
+7292,
+7293,
+7304,
+7360,
+13058,
+14106,
+14108,
+14110,
+20340,
+20342,
+20344,
+27710,
+54902,
+54904,
+54944,
+55018,
+55486,
+56072
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg2_66fc",
+"seg": 2,
+"off": 26364,
+"end": 26372,
+"insns": 5,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg2_1400"
+],
+"callers": [
+"seg1_0002"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg3_0002",
+"seg": 3,
+"off": 2,
+"end": 102,
+"insns": 44,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg3_455d"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg3_0078",
+"seg": 3,
+"off": 120,
+"end": 898,
+"insns": 336,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_0ba4",
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0eee",
+"seg10_1ac6",
+"seg10_1b42",
+"seg6_21ab",
+"seg6_25bf",
+"seg6_25f3",
+"seg6_2648",
+"seg6_3b08",
+"seg6_3b72",
+"seg6_3bbf"
+],
+"callers": [
+"seg3_455d"
+],
+"imports": [],
+"globals": [
+7474,
+7476,
+7480,
+28034,
+55532
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg3_0388",
+"seg": 3,
+"off": 904,
+"end": 2980,
+"insns": 691,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [
+"seg10_0ba4",
+"seg10_1bce",
+"seg1_37e3",
+"seg1_388a",
+"seg1_3a65",
+"seg1_3bb1",
+"seg6_25d7",
+"seg6_25f3",
+"seg6_2632",
+"seg6_39ff",
+"seg6_3b08",
+"seg6_3bbf"
+],
+"callers": [
+"seg3_455d"
+],
+"imports": [],
+"globals": [
+5494,
+7412,
+20340,
+20342,
+20378,
+28026,
+47584,
+47586,
+54806,
+54808,
+54864,
+54866,
+54868,
+54870
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg3_0ba4",
+"seg": 3,
+"off": 2980,
+"end": 3085,
+"insns": 41,
+"rets": [
+"ret 8"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg3_0c0d"
+],
+"imports": [],
+"globals": [
+5494,
+33526
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg3_0c0d",
+"seg": 3,
+"off": 3085,
+"end": 3415,
+"insns": 119,
+"rets": [
+"ret 8"
+],
+"far": false,
+"callees": [
+"seg3_0ba4"
+],
+"callers": [
+"seg3_455d"
+],
+"imports": [],
+"globals": [
+54808
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg3_0d57",
+"seg": 3,
+"off": 3415,
+"end": 3481,
+"insns": 21,
+"rets": [
+"ret 10"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg3_0f70",
+"seg3_13d1"
+],
+"imports": [],
+"globals": [
+54974
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg3_0d99",
+"seg": 3,
+"off": 3481,
+"end": 3952,
+"insns": 262,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg3_13d1"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg3_0f70",
+"seg": 3,
+"off": 3952,
+"end": 4440,
+"insns": 185,
+"rets": [
+"ret 8"
+],
+"far": false,
+"callees": [
+"seg10_0d46",
+"seg10_0d83",
+"seg3_0d57"
+],
+"callers": [
+"seg3_13d1"
+],
+"imports": [],
+"globals": [
+7440,
+7444,
+7462,
+7472,
+9224,
+9226,
+9228
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg3_1158",
+"seg": 3,
+"off": 4440,
+"end": 5073,
+"insns": 233,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg3_13d1"
+],
+"imports": [],
+"globals": [
+5494,
+7472,
+33526,
+54946,
+54974
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 2
+},
+{
+"name": "seg3_13d1",
+"seg": 3,
+"off": 5073,
+"end": 6766,
+"insns": 591,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg3_0d57",
+"seg3_0d99",
+"seg3_0f70",
+"seg3_1158",
+"seg6_25f3",
+"seg6_2944",
+"seg6_32d2"
+],
+"callers": [
+"seg3_455d"
+],
+"imports": [],
+"globals": [
+2432,
+7416,
+7418,
+7420,
+7422,
+7424,
+7426,
+7450,
+7462,
+7464,
+7472,
+7480,
+7482,
+7484,
+7486,
+9192,
+9194,
+9196,
+9198,
+9202,
+9204,
+9212,
+9224,
+9226,
+9228,
+13040,
+22442,
+28034,
+54828,
+54946,
+54974,
+55029,
+55484,
+55486,
+56072
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg3_1a6e",
+"seg": 3,
+"off": 6766,
+"end": 7848,
+"insns": 525,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg3_455d"
+],
+"imports": [],
+"globals": [
+5494,
+7432,
+7434,
+7436,
+7438,
+7462,
+7472,
+7478,
+33526
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg3_1ea8",
+"seg": 3,
+"off": 7848,
+"end": 10061,
+"insns": 985,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg3_455d"
+],
+"imports": [],
+"globals": [
+5494,
+7432,
+7434,
+7436,
+7438,
+7462,
+7472,
+7478,
+33526
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg3_274d",
+"seg": 3,
+"off": 10061,
+"end": 14286,
+"insns": 1903,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg3_455d"
+],
+"imports": [],
+"globals": [
+5494,
+7432,
+7434,
+7436,
+7438,
+7462,
+7472,
+7478,
+33526
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg3_3977",
+"seg": 3,
+"off": 14711,
+"end": 14988,
+"insns": 125,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg3_455d"
+],
+"imports": [],
+"globals": [
+5494,
+7462,
+33526
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg3_3a8c",
+"seg": 3,
+"off": 14988,
+"end": 15789,
+"insns": 294,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_0e29"
+],
+"callers": [
+"seg3_3dad",
+"seg3_455d"
+],
+"imports": [],
+"globals": [
+7440,
+7442,
+7444,
+7446,
+7456,
+7460,
+7474,
+7476,
+7478
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg3_3dad",
+"seg": 3,
+"off": 15789,
+"end": 15867,
+"insns": 24,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_0e29",
+"seg3_3a8c"
+],
+"callers": [
+"seg3_455d"
+],
+"imports": [],
+"globals": [
+7440,
+7442,
+7444,
+7446,
+7456,
+7460
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg3_3dfb",
+"seg": 3,
+"off": 15867,
+"end": 15924,
+"insns": 22,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg3_3e34"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg3_3e34",
+"seg": 3,
+"off": 15924,
+"end": 16051,
+"insns": 55,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg3_3dfb"
+],
+"callers": [
+"seg3_455d"
+],
+"imports": [],
+"globals": [
+14112,
+14113,
+23982
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg3_3eb3",
+"seg": 3,
+"off": 16051,
+"end": 16125,
+"insns": 34,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg4_3ed1",
+"seg6_260d"
+],
+"callers": [
+"seg3_455d"
+],
+"imports": [],
+"globals": [
+5456,
+5492
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg3_3efd",
+"seg": 3,
+"off": 16125,
+"end": 16241,
+"insns": 49,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg3_455d"
+],
+"imports": [],
+"globals": [
+5494,
+9216,
+33526
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg3_3f71",
+"seg": 3,
+"off": 16241,
+"end": 17711,
+"insns": 526,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_0e29",
+"seg6_32d2"
+],
+"callers": [
+"seg3_455d"
+],
+"imports": [],
+"globals": [
+2432,
+7418,
+7420,
+7422,
+7424,
+7426,
+7440,
+7442,
+7444,
+7446,
+7448,
+7450,
+7452,
+7462,
+7466,
+7472,
+7474,
+7476,
+7482,
+9192,
+9198,
+9200,
+9202,
+12928,
+54828
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg3_455d",
+"seg": 3,
+"off": 17757,
+"end": 22083,
+"insns": 1514,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_0d46",
+"seg10_0e4c",
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0eee",
+"seg10_0f8b",
+"seg10_1ac6",
+"seg10_1bce",
+"seg3_0002",
+"seg3_0078",
+"seg3_0388",
+"seg3_0c0d",
+"seg3_13d1",
+"seg3_1a6e",
+"seg3_1ea8",
+"seg3_274d",
+"seg3_3977",
+"seg3_3a8c",
+"seg3_3dad",
+"seg3_3e34",
+"seg3_3eb3",
+"seg3_3efd",
+"seg3_3f71",
+"seg4_3a1d",
+"seg4_3b86",
+"seg4_3f29",
+"seg6_232b",
+"seg6_25f3",
+"seg6_2944",
+"seg6_298f",
+"seg6_2a6d",
+"seg6_3288",
+"seg6_32d2",
+"seg6_340a",
+"seg6_34a3",
+"seg6_34d3",
+"seg6_360b",
+"seg6_36e1",
+"seg6_3784",
+"seg7_341a",
+"seg7_34df",
+"seg7_3578",
+"seg9_373b",
+"seg9_37d5",
+"seg9_3882",
+"seg9_394e",
+"seg9_3982",
+"seg9_3c87",
+"seg9_3cb4"
+],
+"callers": [
+"seg2_0dd5",
+"seg2_1152"
+],
+"imports": [],
+"globals": [
+156,
+158,
+160,
+162,
+164,
+1732,
+2426,
+2428,
+2432,
+2434,
+2436,
+5456,
+5494,
+5500,
+7414,
+7418,
+7420,
+7422,
+7424,
+7426,
+7428,
+7430,
+7432,
+7434,
+7436,
+7438,
+7440,
+7442,
+7444,
+7446,
+7448,
+7450,
+7452,
+7454,
+7458,
+7462,
+7466,
+7468,
+7470,
+7472,
+7474,
+7476,
+7478,
+7480,
+7482,
+7484,
+7486,
+7488,
+7490,
+9157,
+9177,
+9190,
+9192,
+9198,
+9204,
+9206,
+9208,
+9210,
+9212,
+9214,
+9216,
+9218,
+9220,
+9222,
+12924,
+12925,
+12926,
+12927,
+12928,
+12930,
+12933,
+12952,
+12953,
+12957,
+12976,
+12991,
+13020,
+13038,
+13040,
+13042,
+13044,
+13058,
+13064,
+13066,
+13078,
+13079,
+13081,
+14106,
+14110,
+20338,
+20340,
+20342,
+20344,
+20346,
+22430,
+23982,
+27706,
+27978,
+27980,
+28026,
+33526,
+54828,
+54888,
+54946,
+54962,
+54972,
+54973,
+54994,
+54995,
+54996,
+55484,
+56072
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_0002",
+"seg": 4,
+"off": 2,
+"end": 217,
+"insns": 87,
+"rets": [
+"ret 8"
+],
+"far": false,
+"callees": [
+"seg10_0d83"
+],
+"callers": [
+"seg4_095f"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_00d9",
+"seg": 4,
+"off": 217,
+"end": 484,
+"insns": 110,
+"rets": [
+"ret 14"
+],
+"far": false,
+"callees": [
+"seg10_0d46",
+"seg10_0d83"
+],
+"callers": [
+"seg4_095f"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_01e4",
+"seg": 4,
+"off": 484,
+"end": 913,
+"insns": 155,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg10_1941"
+],
+"callers": [
+"seg4_095f"
+],
+"imports": [],
+"globals": [
+9366,
+9370,
+9374
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_0391",
+"seg": 4,
+"off": 913,
+"end": 956,
+"insns": 16,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg4_06c8"
+],
+"imports": [],
+"globals": [
+9374
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_03bc",
+"seg": 4,
+"off": 956,
+"end": 1346,
+"insns": 119,
+"rets": [
+"ret 6"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg4_06c8"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_0542",
+"seg": 4,
+"off": 1346,
+"end": 1736,
+"insns": 119,
+"rets": [
+"ret 6"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg4_06c8"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_06c8",
+"seg": 4,
+"off": 1736,
+"end": 2306,
+"insns": 214,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg4_0391",
+"seg4_03bc",
+"seg4_0542"
+],
+"callers": [
+"seg4_095f"
+],
+"imports": [],
+"globals": [
+448,
+9366,
+9370,
+9374,
+9378,
+9380
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_0902",
+"seg": 4,
+"off": 2306,
+"end": 2362,
+"insns": 26,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg4_095f"
+],
+"imports": [],
+"globals": [
+11894
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_095f",
+"seg": 4,
+"off": 2399,
+"end": 3591,
+"insns": 425,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [
+"seg10_0ba4",
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0eee",
+"seg10_1ac6",
+"seg10_1bf2",
+"seg4_0002",
+"seg4_00d9",
+"seg4_01e4",
+"seg4_06c8",
+"seg4_0902",
+"seg4_3e97",
+"seg6_25f3",
+"seg6_2b0f",
+"seg6_2c59",
+"seg6_32d2",
+"seg6_3b08",
+"seg6_3bbf",
+"seg7_140d",
+"seg7_18c5",
+"seg7_1d9a",
+"seg7_1ee5",
+"seg9_3968",
+"seg9_3cb4"
+],
+"callers": [
+"seg1_2b60"
+],
+"imports": [],
+"globals": [
+1732,
+2428,
+2432,
+2434,
+5494,
+9378,
+9380,
+11890,
+11892,
+11894,
+11902,
+12933,
+13032,
+13034,
+25147,
+25149,
+27708,
+28026,
+54944,
+54970
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_0e07",
+"seg": 4,
+"off": 3591,
+"end": 3641,
+"insns": 16,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_035c"
+],
+"callers": [
+"seg1_0002"
+],
+"imports": [],
+"globals": [
+9366,
+9368,
+9370,
+9372,
+9374,
+9376
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_0e39",
+"seg": 4,
+"off": 3641,
+"end": 3780,
+"insns": 60,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_1bce",
+"seg6_25bf",
+"seg6_25c7",
+"seg6_25cf"
+],
+"callers": [
+"seg4_1517",
+"seg4_165e",
+"seg4_1c10"
+],
+"imports": [],
+"globals": [
+5494,
+33524,
+33526
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_0ec4",
+"seg": 4,
+"off": 3780,
+"end": 4138,
+"insns": 136,
+"rets": [
+"ret 10"
+],
+"far": false,
+"callees": [
+"seg6_25bf"
+],
+"callers": [
+"seg4_1517",
+"seg4_165e",
+"seg4_1c10"
+],
+"imports": [],
+"globals": [
+5494,
+9386,
+33526,
+37556,
+47590
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg4_102a",
+"seg": 4,
+"off": 4138,
+"end": 4216,
+"insns": 31,
+"rets": [
+"ret 10"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg4_165e",
+"seg4_1c10"
+],
+"imports": [],
+"globals": [
+5494,
+33526
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_1078",
+"seg": 4,
+"off": 4216,
+"end": 4477,
+"insns": 109,
+"rets": [
+"ret 12"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg4_117d",
+"seg4_1b28"
+],
+"imports": [],
+"globals": [
+5494,
+33526
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_117d",
+"seg": 4,
+"off": 4477,
+"end": 4755,
+"insns": 110,
+"rets": [
+"ret 8"
+],
+"far": false,
+"callees": [
+"seg4_1078",
+"seg6_232b"
+],
+"callers": [
+"seg4_1517",
+"seg4_165e",
+"seg4_1c10"
+],
+"imports": [],
+"globals": [
+47590
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_1293",
+"seg": 4,
+"off": 4755,
+"end": 5120,
+"insns": 118,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg7_34df",
+"seg7_3593"
+],
+"callers": [
+"seg4_165e",
+"seg4_1c10"
+],
+"imports": [],
+"globals": [
+9382,
+9384,
+12933,
+12960,
+12989,
+13004,
+13007,
+13009,
+13012,
+13058,
+13064,
+13066
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_1400",
+"seg": 4,
+"off": 5120,
+"end": 5265,
+"insns": 66,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg4_165e"
+],
+"imports": [],
+"globals": [
+5494,
+33526
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_1517",
+"seg": 4,
+"off": 5399,
+"end": 5552,
+"insns": 74,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg4_0e39",
+"seg4_0ec4",
+"seg4_117d",
+"seg4_3a1d"
+],
+"callers": [
+"seg5_6547"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_165e",
+"seg": 4,
+"off": 5726,
+"end": 6952,
+"insns": 471,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg4_0e39",
+"seg4_0ec4",
+"seg4_102a",
+"seg4_117d",
+"seg4_1293",
+"seg4_1400",
+"seg4_3b86",
+"seg6_2339",
+"seg6_32d2",
+"seg9_3cb4"
+],
+"callers": [
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+2432,
+2434,
+5048,
+12944,
+12945,
+12958,
+12959,
+13038,
+13040,
+13042,
+13044,
+27968,
+54962,
+54972,
+54973
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_1b28",
+"seg": 4,
+"off": 6952,
+"end": 7133,
+"insns": 61,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg4_1078",
+"seg6_232b"
+],
+"callers": [
+"seg4_1c10"
+],
+"imports": [],
+"globals": [
+9386
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_1c10",
+"seg": 4,
+"off": 7184,
+"end": 8335,
+"insns": 434,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [
+"seg10_05a8",
+"seg10_0ae8",
+"seg10_0b23",
+"seg10_0ba4",
+"seg10_0c0e",
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0eee",
+"seg10_0f60",
+"seg10_0f8b",
+"seg10_1017",
+"seg10_1c06",
+"seg4_0e39",
+"seg4_0ec4",
+"seg4_102a",
+"seg4_117d",
+"seg4_1293",
+"seg4_1b28",
+"seg4_2097",
+"seg6_2339",
+"seg6_32d2",
+"seg7_390f",
+"seg7_394d",
+"seg9_3cb4",
+"seg9_3cbb",
+"seg9_3ccd"
+],
+"callers": [
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+1734,
+13038,
+13040,
+13042,
+13044,
+59662
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_2097",
+"seg": 4,
+"off": 8343,
+"end": 9214,
+"insns": 351,
+"rets": [
+"retf 6"
+],
+"far": true,
+"callees": [
+"seg10_05a8",
+"seg10_0ae8",
+"seg10_0b2c",
+"seg10_0ba4",
+"seg10_0c15",
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0eee",
+"seg10_1941",
+"seg10_19d6",
+"seg10_1ac6"
+],
+"callers": [
+"seg4_1c10"
+],
+"imports": [],
+"globals": [
+54902,
+54904,
+54906,
+54908,
+54968,
+54988,
+54990,
+55486,
+55532
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_241a",
+"seg": 4,
+"off": 9242,
+"end": 10190,
+"insns": 397,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [
+"seg10_05a8",
+"seg10_0ae8",
+"seg10_0b23",
+"seg10_0ba4",
+"seg10_0c0e",
+"seg10_0c76",
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0eee",
+"seg10_1941",
+"seg10_1ac6",
+"seg10_1b42",
+"seg10_1bf2",
+"seg6_25f3",
+"seg6_3c31"
+],
+"callers": [
+"seg2_63bd",
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+28038,
+54810,
+54830,
+54832,
+54884,
+54888,
+54890,
+54902,
+54904,
+54906,
+54908,
+54931,
+54950,
+54954,
+54956,
+54958,
+54968,
+54988,
+54990,
+55482,
+55486,
+55530,
+55532
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_27ce",
+"seg": 4,
+"off": 10190,
+"end": 10256,
+"insns": 34,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg4_2810",
+"seg4_287a",
+"seg4_2e6c",
+"seg4_320a"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_2810",
+"seg": 4,
+"off": 10256,
+"end": 10362,
+"insns": 42,
+"rets": [
+"retf 6"
+],
+"far": true,
+"callees": [
+"seg10_1ac6",
+"seg4_27ce"
+],
+"callers": [
+"seg4_2e6c",
+"seg4_320a",
+"seg5_6547"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_287a",
+"seg": 4,
+"off": 10362,
+"end": 10467,
+"insns": 40,
+"rets": [
+"ret 8"
+],
+"far": false,
+"callees": [
+"seg10_1ac6",
+"seg4_27ce"
+],
+"callers": [
+"seg4_2e6c",
+"seg4_320a"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_28e3",
+"seg": 4,
+"off": 10467,
+"end": 10527,
+"insns": 19,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg4_2e6c",
+"seg4_320a"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_291f",
+"seg": 4,
+"off": 10527,
+"end": 10810,
+"insns": 115,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg4_2e6c",
+"seg4_320a"
+],
+"imports": [],
+"globals": [
+5494,
+54828,
+54886,
+54890
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_2a3a",
+"seg": 4,
+"off": 10810,
+"end": 11080,
+"insns": 110,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg4_2e6c",
+"seg4_320a"
+],
+"imports": [],
+"globals": [
+5494,
+54828,
+54886,
+54890
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_2b48",
+"seg": 4,
+"off": 11080,
+"end": 11337,
+"insns": 105,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg4_2e6c",
+"seg4_320a"
+],
+"imports": [],
+"globals": [
+5494,
+54828,
+54886,
+54890
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_2c49",
+"seg": 4,
+"off": 11337,
+"end": 11522,
+"insns": 79,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg4_2e6c"
+],
+"imports": [],
+"globals": [
+80,
+5494
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_2d02",
+"seg": 4,
+"off": 11522,
+"end": 11678,
+"insns": 104,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg4_2e6c",
+"seg5_40a9",
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+5494,
+33436,
+55538
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_2d9e",
+"seg": 4,
+"off": 11678,
+"end": 11884,
+"insns": 134,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg4_2e6c",
+"seg4_320a"
+],
+"imports": [],
+"globals": [
+5494,
+33436
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_2e6c",
+"seg": 4,
+"off": 11884,
+"end": 12810,
+"insns": 326,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_1941",
+"seg4_27ce",
+"seg4_2810",
+"seg4_287a",
+"seg4_28e3",
+"seg4_291f",
+"seg4_2a3a",
+"seg4_2b48",
+"seg4_2c49",
+"seg4_2d02",
+"seg4_2d9e",
+"seg6_25bf",
+"seg6_25c7",
+"seg6_25cf",
+"seg9_3c87"
+],
+"callers": [
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+1686,
+2432,
+13038,
+13040,
+27968,
+54830,
+54832,
+54888,
+54910,
+54946,
+54964,
+55486,
+55502,
+55538,
+55540,
+55548,
+55550,
+55552,
+55554
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_320a",
+"seg": 4,
+"off": 12810,
+"end": 13158,
+"insns": 120,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg4_27ce",
+"seg4_2810",
+"seg4_287a",
+"seg4_28e3",
+"seg4_291f",
+"seg4_2a3a",
+"seg4_2b48",
+"seg4_2d9e",
+"seg6_25bf",
+"seg6_25c7",
+"seg6_25cf"
+],
+"callers": [
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+1686,
+12332,
+12334,
+13040,
+54830,
+54832,
+54886,
+54888,
+54904,
+54908,
+55486,
+55502,
+55540,
+55548,
+55550,
+55552,
+55554
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_337c",
+"seg": 4,
+"off": 13180,
+"end": 13219,
+"insns": 16,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_028f",
+"seg10_0907",
+"seg10_0a2b",
+"seg4_3e44"
+],
+"callers": [
+"seg4_33a3",
+"seg4_34fc",
+"seg4_368e",
+"seg4_39e2"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_33a3",
+"seg": 4,
+"off": 13219,
+"end": 13547,
+"insns": 114,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg4_337c",
+"seg4_33a3"
+],
+"callers": [
+"seg4_33a3",
+"seg4_34eb"
+],
+"imports": [],
+"globals": [
+28034,
+54974
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_34eb",
+"seg": 4,
+"off": 13547,
+"end": 13564,
+"insns": 7,
+"rets": [
+"retf 12"
+],
+"far": true,
+"callees": [
+"seg4_33a3"
+],
+"callers": [
+"seg5_40a9",
+"seg5_4eeb",
+"seg5_5495",
+"seg5_5bdf",
+"seg8_2958",
+"seg9_04c3",
+"seg9_0988"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_34fc",
+"seg": 4,
+"off": 13564,
+"end": 13906,
+"insns": 130,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg4_337c",
+"seg4_34fc"
+],
+"callers": [
+"seg4_34fc",
+"seg4_3652"
+],
+"imports": [],
+"globals": [
+28034
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_3652",
+"seg": 4,
+"off": 13906,
+"end": 13966,
+"insns": 21,
+"rets": [
+"retf 14"
+],
+"far": true,
+"callees": [
+"seg4_34fc"
+],
+"callers": [
+"seg9_1555"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_368e",
+"seg": 4,
+"off": 13966,
+"end": 14302,
+"insns": 126,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg4_337c",
+"seg4_368e"
+],
+"callers": [
+"seg4_368e",
+"seg4_37de"
+],
+"imports": [],
+"globals": [
+28034
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_37de",
+"seg": 4,
+"off": 14302,
+"end": 14362,
+"insns": 21,
+"rets": [
+"retf 14"
+],
+"far": true,
+"callees": [
+"seg4_368e"
+],
+"callers": [
+"seg9_1555"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_381a",
+"seg": 4,
+"off": 14362,
+"end": 14508,
+"insns": 56,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg5_39ab"
+],
+"imports": [],
+"globals": [
+12914,
+12916,
+12918,
+12920,
+28034,
+47578,
+54824,
+54826,
+55029
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_38ac",
+"seg": 4,
+"off": 14508,
+"end": 14818,
+"insns": 117,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg4_38ac"
+],
+"callers": [
+"seg4_38ac",
+"seg4_39e2"
+],
+"imports": [],
+"globals": [
+12914,
+12916,
+12918,
+12920,
+28034
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_39e2",
+"seg": 4,
+"off": 14818,
+"end": 14877,
+"insns": 23,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [
+"seg4_337c",
+"seg4_38ac"
+],
+"callers": [
+"seg5_39ab"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_3a1d",
+"seg": 4,
+"off": 14877,
+"end": 14952,
+"insns": 29,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_1bf2",
+"seg7_3593"
+],
+"callers": [
+"seg3_455d",
+"seg4_1517"
+],
+"imports": [],
+"globals": [
+1732,
+13038,
+13040,
+13042,
+13044
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_3af6",
+"seg": 4,
+"off": 15094,
+"end": 15114,
+"insns": 10,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg7_39a3"
+],
+"callers": [
+"seg2_63bd"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_3b0a",
+"seg": 4,
+"off": 15114,
+"end": 15148,
+"insns": 16,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_1bf2",
+"seg7_39a3"
+],
+"callers": [
+"seg2_63bd"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_3b2c",
+"seg": 4,
+"off": 15148,
+"end": 15206,
+"insns": 24,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_1bf2",
+"seg7_398b",
+"seg7_39a3"
+],
+"callers": [
+"seg1_238f"
+],
+"imports": [],
+"globals": [
+54970
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_3b66",
+"seg": 4,
+"off": 15206,
+"end": 15238,
+"insns": 11,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg7_39a3"
+],
+"callers": [
+"seg2_0481"
+],
+"imports": [],
+"globals": [
+13028,
+13030,
+54970
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_3b86",
+"seg": 4,
+"off": 15238,
+"end": 15570,
+"insns": 110,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg6_36e1",
+"seg6_3784",
+"seg9_394e",
+"seg9_3968"
+],
+"callers": [
+"seg3_455d",
+"seg4_165e",
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+2426,
+2428,
+2432,
+2434,
+2436,
+12944,
+12945,
+12958,
+12959,
+12982,
+24104,
+54972,
+54973
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_3cd2",
+"seg": 4,
+"off": 15570,
+"end": 15615,
+"insns": 12,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg2_2a84",
+"seg2_3cb2",
+"seg4_3cff"
+],
+"imports": [],
+"globals": [
+12924,
+12925,
+12926,
+12927,
+12928,
+12929,
+12930,
+12931
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_3cff",
+"seg": 4,
+"off": 15615,
+"end": 15630,
+"insns": 6,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg4_3cd2"
+],
+"callers": [
+"seg1_0002"
+],
+"imports": [],
+"globals": [
+54970
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_3d96",
+"seg": 4,
+"off": 15766,
+"end": 15894,
+"insns": 48,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [
+"seg10_0d83",
+"seg7_398b",
+"seg7_39a3"
+],
+"callers": [
+"seg1_238f"
+],
+"imports": [],
+"globals": [
+1736,
+13032,
+13034,
+13046,
+13048,
+13050,
+13052
+],
+"ports": [
+"40",
+"43"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_3e16",
+"seg": 4,
+"off": 15894,
+"end": 15940,
+"insns": 19,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg7_39a3"
+],
+"callers": [],
+"imports": [],
+"globals": [
+1736,
+13054,
+13056
+],
+"ports": [
+"40",
+"43"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_3e44",
+"seg": 4,
+"off": 15940,
+"end": 16023,
+"insns": 33,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg2_0481",
+"seg4_337c",
+"seg6_39ff",
+"seg7_227d"
+],
+"imports": [],
+"globals": [
+5452,
+5454,
+5494,
+5498,
+59666,
+59670
+],
+"ports": [
+"dx"
+],
+"ints": [
+"10"
+],
+"indirect": 0
+},
+{
+"name": "seg4_3e97",
+"seg": 4,
+"off": 16023,
+"end": 16081,
+"insns": 27,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg2_168c",
+"seg4_095f",
+"seg4_3f6f",
+"seg7_215f"
+],
+"imports": [],
+"globals": [
+5452,
+5454,
+59666
+],
+"ports": [
+"dx"
+],
+"ints": [
+"10"
+],
+"indirect": 0
+},
+{
+"name": "seg4_3ed1",
+"seg": 4,
+"off": 16081,
+"end": 16169,
+"insns": 42,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_2b60",
+"seg3_3eb3",
+"seg4_3f6f"
+],
+"imports": [],
+"globals": [
+5452,
+5454
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_3f29",
+"seg": 4,
+"off": 16169,
+"end": 16239,
+"insns": 43,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg3_455d",
+"seg4_3f6f"
+],
+"imports": [],
+"globals": [],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg4_3f6f",
+"seg": 4,
+"off": 16239,
+"end": 16297,
+"insns": 19,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg4_3e97",
+"seg4_3ed1",
+"seg4_3f29"
+],
+"callers": [
+"seg2_0dd5",
+"seg2_1152"
+],
+"imports": [],
+"globals": [
+5452,
+5454,
+5456,
+5494
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_0002",
+"seg": 5,
+"off": 2,
+"end": 77,
+"insns": 26,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg5_02bc"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_004d",
+"seg": 5,
+"off": 77,
+"end": 152,
+"insns": 26,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg5_02bc"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_0098",
+"seg": 5,
+"off": 152,
+"end": 183,
+"insns": 11,
+"rets": [],
+"far": false,
+"callees": [],
+"callers": [
+"seg5_01b5"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg5_01b5",
+"seg": 5,
+"off": 437,
+"end": 700,
+"insns": 103,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg5_0098"
+],
+"callers": [
+"seg5_02bc"
+],
+"imports": [],
+"globals": [
+47594,
+54818,
+54946
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_02bc",
+"seg": 5,
+"off": 700,
+"end": 970,
+"insns": 99,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg5_0002",
+"seg5_004d",
+"seg5_01b5",
+"seg6_25bf",
+"seg6_2622",
+"seg6_3973"
+],
+"callers": [
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+11038,
+33524,
+47594,
+54818,
+54820,
+54828,
+54974
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_03ca",
+"seg": 5,
+"off": 970,
+"end": 1296,
+"insns": 123,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg5_5bdf"
+],
+"imports": [],
+"globals": [
+5494,
+47594
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_0510",
+"seg": 5,
+"off": 1296,
+"end": 1826,
+"insns": 203,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg5_5bdf"
+],
+"imports": [],
+"globals": [
+33524,
+33526,
+47592,
+47594,
+54880,
+54882,
+54946
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_0722",
+"seg": 5,
+"off": 1826,
+"end": 2030,
+"insns": 77,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg5_5bdf"
+],
+"imports": [],
+"globals": [
+33524,
+33526,
+47590,
+47592,
+47594,
+54836,
+54946
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_07ee",
+"seg": 5,
+"off": 2030,
+"end": 2198,
+"insns": 65,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg5_5bdf"
+],
+"imports": [],
+"globals": [
+5494,
+54838,
+54946,
+54974
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_08a0",
+"seg": 5,
+"off": 2208,
+"end": 2688,
+"insns": 190,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg5_1a22"
+],
+"imports": [],
+"globals": [
+5494,
+33526,
+47592,
+47594,
+54880,
+54882,
+54946
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_0a80",
+"seg": 5,
+"off": 2688,
+"end": 3014,
+"insns": 135,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg5_1a22"
+],
+"imports": [],
+"globals": [
+5494,
+33526,
+47592,
+47594
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_0bc6",
+"seg": 5,
+"off": 3014,
+"end": 3502,
+"insns": 199,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg5_1a22"
+],
+"imports": [],
+"globals": [
+5494,
+33526,
+47592,
+47594,
+54880,
+54882
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_0dae",
+"seg": 5,
+"off": 3502,
+"end": 3956,
+"insns": 185,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg5_1a22"
+],
+"imports": [],
+"globals": [
+5494,
+33526,
+47592,
+47594,
+54880,
+54882
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_0f74",
+"seg": 5,
+"off": 3956,
+"end": 4407,
+"insns": 182,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg5_1a22"
+],
+"imports": [],
+"globals": [
+5494,
+33526,
+47592,
+47594,
+54880,
+54882
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_1137",
+"seg": 5,
+"off": 4407,
+"end": 4973,
+"insns": 221,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg5_1a22"
+],
+"imports": [],
+"globals": [
+5494,
+33524,
+47592,
+47594,
+54818,
+54880,
+54882
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_136d",
+"seg": 5,
+"off": 4973,
+"end": 5074,
+"insns": 39,
+"rets": [
+"ret 10"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg5_15b4"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_13d2",
+"seg": 5,
+"off": 5074,
+"end": 5225,
+"insns": 55,
+"rets": [
+"ret 10"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg5_15b4"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_1469",
+"seg": 5,
+"off": 5225,
+"end": 5406,
+"insns": 68,
+"rets": [
+"ret 10"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg5_15b4"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_151e",
+"seg": 5,
+"off": 5406,
+"end": 5556,
+"insns": 56,
+"rets": [
+"ret 10"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg5_15b4"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_15b4",
+"seg": 5,
+"off": 5556,
+"end": 6690,
+"insns": 453,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg5_136d",
+"seg5_13d2",
+"seg5_1469",
+"seg5_151e"
+],
+"callers": [
+"seg5_5bdf"
+],
+"imports": [],
+"globals": [
+5048,
+28030,
+33526,
+47592,
+47594,
+51556,
+51557,
+54880,
+54882,
+54946
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_1a22",
+"seg": 5,
+"off": 6690,
+"end": 10154,
+"insns": 1449,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg5_08a0",
+"seg5_0a80",
+"seg5_0bc6",
+"seg5_0dae",
+"seg5_0f74",
+"seg5_1137"
+],
+"callers": [
+"seg5_5bdf"
+],
+"imports": [],
+"globals": [
+5494,
+33526,
+47592,
+47594,
+54808,
+54880
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 2
+},
+{
+"name": "seg5_27aa",
+"seg": 5,
+"off": 10154,
+"end": 10619,
+"insns": 152,
+"rets": [
+"ret 6"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg5_593d"
+],
+"imports": [],
+"globals": [
+47590,
+47594,
+54808,
+54974
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_297b",
+"seg": 5,
+"off": 10619,
+"end": 10945,
+"insns": 113,
+"rets": [
+"ret 8"
+],
+"far": false,
+"callees": [
+"seg10_0e29"
+],
+"callers": [
+"seg5_56c3"
+],
+"imports": [],
+"globals": [
+47590,
+47594,
+54808,
+54974
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_2ac1",
+"seg": 5,
+"off": 10945,
+"end": 11146,
+"insns": 82,
+"rets": [
+"ret 8"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg5_2b8a",
+"seg5_2cb1"
+],
+"imports": [],
+"globals": [
+5494,
+33526,
+47592,
+47594,
+54808
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg5_2b8a",
+"seg": 5,
+"off": 11146,
+"end": 11441,
+"insns": 103,
+"rets": [
+"ret 8"
+],
+"far": false,
+"callees": [
+"seg10_0e29",
+"seg5_2ac1"
+],
+"callers": [
+"seg5_5ab5"
+],
+"imports": [],
+"globals": [
+47590,
+47594,
+54808
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_2cb1",
+"seg": 5,
+"off": 11441,
+"end": 11739,
+"insns": 105,
+"rets": [
+"ret 8"
+],
+"far": false,
+"callees": [
+"seg10_0e29",
+"seg5_2ac1"
+],
+"callers": [
+"seg5_5ab5"
+],
+"imports": [],
+"globals": [
+47590,
+47594,
+54808
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_2ddb",
+"seg": 5,
+"off": 11739,
+"end": 11814,
+"insns": 31,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_2e33",
+"seg": 5,
+"off": 11827,
+"end": 12107,
+"insns": 110,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [
+"seg10_0ba4",
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0eee",
+"seg10_1ac6",
+"seg6_21ab",
+"seg6_3b72",
+"seg6_3bbf"
+],
+"callers": [
+"seg5_40a9"
+],
+"imports": [],
+"globals": [
+28030
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_2f4b",
+"seg": 5,
+"off": 12107,
+"end": 12160,
+"insns": 25,
+"rets": [
+"ret 8"
+],
+"far": false,
+"callees": [
+"seg6_2944"
+],
+"callers": [
+"seg5_40a9",
+"seg5_6547"
+],
+"imports": [],
+"globals": [
+22442
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_2f80",
+"seg": 5,
+"off": 12160,
+"end": 13461,
+"insns": 454,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_1bce",
+"seg6_25d7",
+"seg6_2944",
+"seg6_3341",
+"seg9_040d",
+"seg9_08ea"
+],
+"callers": [
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+5042,
+10976,
+22442,
+28030,
+47592,
+54810,
+54824,
+54826,
+54830,
+54832,
+54974,
+55560
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_3495",
+"seg": 5,
+"off": 13461,
+"end": 14763,
+"insns": 67,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [
+"seg6_3341"
+],
+"callers": [
+"seg5_39ab"
+],
+"imports": [],
+"globals": [
+47592,
+54830,
+54832,
+55000,
+55002,
+55004,
+55006,
+55502
+],
+"ports": [],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg5_39ab",
+"seg": 5,
+"off": 14763,
+"end": 16543,
+"insns": 628,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg4_381a",
+"seg4_39e2",
+"seg5_3495",
+"seg6_32d2",
+"seg6_3341",
+"seg9_0056",
+"seg9_030b",
+"seg9_035a",
+"seg9_08ea"
+],
+"callers": [
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+10960,
+10978,
+11004,
+28030,
+28034,
+47592,
+54810,
+54820,
+54824,
+54826,
+54830,
+54832,
+54912,
+54914,
+54916,
+54926,
+54930,
+54932,
+54942,
+54950,
+54958,
+55544,
+55566
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_40a9",
+"seg": 5,
+"off": 16553,
+"end": 18583,
+"insns": 748,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0eee",
+"seg10_1ac6",
+"seg10_1bf2",
+"seg4_2d02",
+"seg4_34eb",
+"seg5_2e33",
+"seg5_2f4b",
+"seg6_25d7",
+"seg6_25f3",
+"seg6_2944",
+"seg8_285e",
+"seg9_38b3"
+],
+"callers": [
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+2432,
+2434,
+2436,
+5048,
+10943,
+10960,
+10962,
+10964,
+10966,
+10978,
+10982,
+10987,
+11008,
+11016,
+11072,
+13040,
+28028,
+28034,
+47578,
+54810,
+54812,
+54816,
+54818,
+54820,
+54822,
+54824,
+54826,
+54828,
+54836,
+54884,
+54888,
+54890,
+54892,
+54902,
+54904,
+54910,
+54926,
+54931,
+54932,
+54934,
+54944,
+54948,
+54950,
+54954,
+54956,
+54964,
+54974,
+54992,
+55029,
+55090,
+55478,
+55480,
+55482,
+55484,
+55486,
+55496,
+55502,
+55504,
+55530,
+55544,
+55566,
+55568,
+55570,
+55571,
+55578,
+55580,
+56072
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_4897",
+"seg": 5,
+"off": 18583,
+"end": 19581,
+"insns": 358,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [
+"seg10_1941",
+"seg6_25d7",
+"seg8_0138"
+],
+"callers": [
+"seg5_4c7d",
+"seg5_4cf1"
+],
+"imports": [],
+"globals": [
+28030,
+28034,
+28038,
+54916,
+55486
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_4c7d",
+"seg": 5,
+"off": 19581,
+"end": 19697,
+"insns": 43,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg5_4897"
+],
+"callers": [
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+10968,
+10970,
+10972,
+10974,
+47592,
+47594
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_4cf1",
+"seg": 5,
+"off": 19697,
+"end": 20203,
+"insns": 189,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg5_4897",
+"seg9_0056"
+],
+"callers": [
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+10968,
+10970,
+10972,
+10974,
+28030,
+54822,
+54826,
+54876,
+54878,
+54950
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_4eeb",
+"seg": 5,
+"off": 20203,
+"end": 21653,
+"insns": 531,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg4_34eb",
+"seg6_25f3",
+"seg6_32d2"
+],
+"callers": [
+"seg5_5bdf"
+],
+"imports": [],
+"globals": [
+2434,
+10924,
+10992,
+54822,
+54824,
+54826,
+54828,
+54931,
+54934,
+54950,
+54952,
+54958,
+54960,
+54974,
+55542,
+55544,
+55566,
+56068
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_5495",
+"seg": 5,
+"off": 21653,
+"end": 22207,
+"insns": 205,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg4_34eb"
+],
+"callers": [
+"seg5_5bdf"
+],
+"imports": [],
+"globals": [
+20338,
+47578,
+54818,
+54822,
+54826,
+54828,
+54931,
+54936,
+54938,
+54940,
+54954,
+55482,
+55488,
+55572,
+55573
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_56c3",
+"seg": 5,
+"off": 22211,
+"end": 22834,
+"insns": 228,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_0e6f",
+"seg10_0eee",
+"seg10_1ac6",
+"seg5_297b",
+"seg6_25bf",
+"seg6_25f3",
+"seg6_2944",
+"seg6_32d2"
+],
+"callers": [
+"seg5_5bdf"
+],
+"imports": [],
+"globals": [
+11010,
+54830,
+54832,
+54846,
+54848,
+54852,
+54854,
+54856,
+54858,
+54860,
+54862,
+54964,
+54974,
+55020,
+55484,
+55523,
+55524,
+55527,
+55530,
+56072
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_593d",
+"seg": 5,
+"off": 22845,
+"end": 23016,
+"insns": 59,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg5_27aa",
+"seg6_25bf"
+],
+"callers": [
+"seg5_5bdf"
+],
+"imports": [],
+"globals": [
+10962,
+10964,
+11002,
+11010,
+14106,
+54946,
+54974,
+55020
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_59e8",
+"seg": 5,
+"off": 23016,
+"end": 23183,
+"insns": 59,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg6_25f3",
+"seg6_2944",
+"seg6_32d2"
+],
+"callers": [
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+54830,
+54832,
+54846,
+54848,
+54852,
+54854,
+54856,
+54862,
+54964,
+55484,
+55524,
+55527,
+55530,
+56072
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_5ab5",
+"seg": 5,
+"off": 23221,
+"end": 23519,
+"insns": 129,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_0e6f",
+"seg10_0eee",
+"seg10_1ac6",
+"seg5_2b8a",
+"seg5_2cb1",
+"seg6_25bf"
+],
+"callers": [
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+54830,
+54832,
+54852,
+54854,
+54964
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_5bdf",
+"seg": 5,
+"off": 23519,
+"end": 24497,
+"insns": 342,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg4_34eb",
+"seg5_03ca",
+"seg5_0510",
+"seg5_0722",
+"seg5_07ee",
+"seg5_15b4",
+"seg5_1a22",
+"seg5_4eeb",
+"seg5_5495",
+"seg5_56c3",
+"seg5_593d",
+"seg6_25bf",
+"seg6_25c7",
+"seg6_25cf"
+],
+"callers": [
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+5048,
+5500,
+11006,
+11010,
+28034,
+47590,
+47592,
+47594,
+54836,
+54838,
+54840,
+54880,
+54882,
+54946,
+54954,
+54964,
+54974,
+55020,
+55474,
+55499,
+55500,
+57098,
+57100
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_5fb1",
+"seg": 5,
+"off": 24497,
+"end": 25463,
+"insns": 364,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg6_3341",
+"seg9_0002"
+],
+"callers": [
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+10942,
+10943,
+10944,
+10948,
+10950,
+10951,
+10984,
+28030,
+54822,
+54824,
+54826,
+54828,
+54912,
+54926,
+54930,
+54931,
+55506,
+55507,
+55508,
+55510,
+55512,
+55514,
+55516,
+55568
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_6377",
+"seg": 5,
+"off": 25463,
+"end": 25892,
+"insns": 136,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+10936,
+10938,
+10986,
+11006,
+33524,
+47580,
+47590,
+47592,
+47594,
+54876,
+54878,
+54946,
+55616,
+55620,
+55624,
+55628
+],
+"ports": [],
+"ints": [],
+"indirect": 4
+},
+{
+"name": "seg5_6547",
+"seg": 5,
+"off": 25927,
+"end": 27237,
+"insns": 458,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_028f",
+"seg10_03c4",
+"seg10_0d83",
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0eee",
+"seg10_0f60",
+"seg10_0f8b",
+"seg10_1941",
+"seg10_1bf2",
+"seg4_1517",
+"seg4_2810",
+"seg5_2f4b",
+"seg6_25bf",
+"seg6_25c7",
+"seg6_25cf",
+"seg6_25f3",
+"seg6_2944",
+"seg6_32d2",
+"seg7_3593",
+"seg9_0468",
+"seg9_38b3"
+],
+"callers": [
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+2436,
+10952,
+10956,
+10958,
+10962,
+10964,
+10966,
+10976,
+12922,
+13038,
+13040,
+13042,
+13044,
+20338,
+28030,
+54822,
+54824,
+54826,
+54884,
+54890,
+54931,
+54934,
+54936,
+54948,
+54950,
+54954,
+54956,
+54968,
+55000,
+55002,
+55004,
+55008,
+55478,
+55480,
+55482,
+55484,
+55502,
+55527,
+55530,
+55570,
+55571,
+55580,
+55582,
+55632,
+56072
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_6a6f",
+"seg": 5,
+"off": 27247,
+"end": 37829,
+"insns": 3658,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_0e89",
+"seg10_1941",
+"seg10_1bf2",
+"seg1_3d21",
+"seg4_165e",
+"seg4_1c10",
+"seg4_241a",
+"seg4_2d02",
+"seg4_2e6c",
+"seg4_320a",
+"seg4_3b86",
+"seg5_02bc",
+"seg5_2ddb",
+"seg5_2f80",
+"seg5_39ab",
+"seg5_40a9",
+"seg5_4c7d",
+"seg5_4cf1",
+"seg5_59e8",
+"seg5_5ab5",
+"seg5_5bdf",
+"seg5_5fb1",
+"seg5_6377",
+"seg5_6547",
+"seg6_0002",
+"seg6_08d5",
+"seg6_232b",
+"seg6_2339",
+"seg6_25f3",
+"seg6_260d",
+"seg6_2944",
+"seg6_298f",
+"seg6_2a6d",
+"seg6_3288",
+"seg6_32d2",
+"seg6_3341",
+"seg6_36e1",
+"seg6_3784",
+"seg7_341a",
+"seg7_34df",
+"seg7_3578",
+"seg8_2958",
+"seg9_0002",
+"seg9_04c3",
+"seg9_0988",
+"seg9_0e2f",
+"seg9_1555",
+"seg9_3882",
+"seg9_38b3",
+"seg9_394e",
+"seg9_3968",
+"seg9_3982",
+"seg9_3c87",
+"seg9_3cb4"
+],
+"callers": [
+"seg2_0dd5",
+"seg2_1152"
+],
+"imports": [],
+"globals": [
+2426,
+2428,
+2432,
+2434,
+2436,
+5110,
+5112,
+5456,
+5486,
+5488,
+10934,
+10936,
+10938,
+10942,
+10943,
+10944,
+10948,
+10950,
+10951,
+10952,
+10956,
+10958,
+10960,
+10962,
+10964,
+10966,
+10972,
+10974,
+10976,
+10978,
+10980,
+10984,
+10985,
+10987,
+10988,
+10994,
+10995,
+10998,
+11000,
+11002,
+11004,
+11008,
+11012,
+11014,
+12924,
+12925,
+12926,
+12927,
+12928,
+12929,
+12930,
+12933,
+12934,
+12935,
+12936,
+12937,
+12938,
+12946,
+12952,
+12957,
+12963,
+12970,
+12992,
+12995,
+12996,
+13020,
+13040,
+13058,
+13064,
+13066,
+13078,
+13079,
+13080,
+13081,
+14106,
+14110,
+23982,
+27968,
+27978,
+27980,
+28034,
+33524,
+33526,
+47578,
+47580,
+47582,
+47590,
+47592,
+47594,
+54810,
+54812,
+54814,
+54818,
+54820,
+54822,
+54824,
+54826,
+54828,
+54844,
+54858,
+54862,
+54884,
+54888,
+54890,
+54892,
+54910,
+54912,
+54914,
+54920,
+54922,
+54924,
+54926,
+54928,
+54930,
+54931,
+54932,
+54933,
+54934,
+54938,
+54940,
+54942,
+54944,
+54946,
+54948,
+54950,
+54954,
+54956,
+54962,
+54964,
+54972,
+54973,
+54974,
+54980,
+54982,
+54984,
+54986,
+54992,
+54994,
+54995,
+54996,
+54998,
+55028,
+55029,
+55042,
+55044,
+55046,
+55048,
+55470,
+55478,
+55480,
+55482,
+55484,
+55486,
+55488,
+55492,
+55494,
+55496,
+55498,
+55499,
+55502,
+55506,
+55507,
+55510,
+55512,
+55516,
+55518,
+55519,
+55520,
+55522,
+55530,
+55532,
+55536,
+55540,
+55556,
+55558,
+55560,
+55562,
+55564,
+55566,
+55568,
+55572,
+55573,
+55576,
+55578,
+55580,
+55616,
+55618,
+55620,
+55622,
+55624,
+55626,
+55628,
+55630,
+56072
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg5_93c5",
+"seg": 5,
+"off": 37829,
+"end": 37931,
+"insns": 32,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_0002"
+],
+"imports": [],
+"globals": [
+10968,
+10970,
+10996,
+11006,
+11014,
+33524,
+33526,
+47578,
+54828,
+54912,
+54920,
+54922,
+54931,
+54934,
+54946,
+54952,
+55029,
+55488,
+55502
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_0002",
+"seg": 6,
+"off": 2,
+"end": 1342,
+"insns": 535,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_0d46",
+"seg10_1bce",
+"seg6_25d7"
+],
+"callers": [
+"seg1_2b60",
+"seg5_6a6f",
+"seg6_0715"
+],
+"imports": [],
+"globals": [
+5048,
+5500,
+11074,
+14112,
+14113,
+23982,
+47580,
+47590,
+47594,
+54818,
+54828,
+54946,
+55498
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_053e",
+"seg": 6,
+"off": 1342,
+"end": 1813,
+"insns": 178,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg10_0e29",
+"seg10_0e4c",
+"seg6_271c"
+],
+"callers": [
+"seg6_08d5"
+],
+"imports": [],
+"globals": [
+5494,
+33428,
+33430,
+33442,
+33524,
+47580,
+47592,
+47594,
+47596,
+54818
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_0715",
+"seg": 6,
+"off": 1813,
+"end": 2261,
+"insns": 164,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg10_0e29",
+"seg10_0e4c",
+"seg6_0002",
+"seg6_271c"
+],
+"callers": [
+"seg6_08d5"
+],
+"imports": [],
+"globals": [
+5494,
+33428,
+33430,
+33442,
+33524,
+47580,
+47592,
+47594,
+47596
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_08d5",
+"seg": 6,
+"off": 2261,
+"end": 2293,
+"insns": 14,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [
+"seg6_053e",
+"seg6_0715"
+],
+"callers": [
+"seg1_2b60",
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+47594,
+54814
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_08f5",
+"seg": 6,
+"off": 2293,
+"end": 2303,
+"insns": 5,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_0002"
+],
+"imports": [],
+"globals": [
+11074
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_2172",
+"seg": 6,
+"off": 8562,
+"end": 8619,
+"insns": 26,
+"rets": [
+"retf 6"
+],
+"far": true,
+"callees": [
+"seg10_1b42",
+"seg6_3b08",
+"seg6_3b72"
+],
+"callers": [
+"seg1_138c",
+"seg2_5a87"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_21ab",
+"seg": 6,
+"off": 8619,
+"end": 8708,
+"insns": 43,
+"rets": [
+"retf 10"
+],
+"far": true,
+"callees": [
+"seg6_3b08"
+],
+"callers": [
+"seg1_138c",
+"seg1_1982",
+"seg1_19f1",
+"seg2_15f9",
+"seg2_5a87",
+"seg3_0078",
+"seg5_2e33",
+"seg7_1ee5",
+"seg7_227d"
+],
+"imports": [],
+"globals": [
+28026
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_2204",
+"seg": 6,
+"off": 8708,
+"end": 8914,
+"insns": 76,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg6_2632"
+],
+"callers": [
+"seg6_22d2"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_22d2",
+"seg": 6,
+"off": 8914,
+"end": 9003,
+"insns": 31,
+"rets": [
+"retf 12"
+],
+"far": true,
+"callees": [
+"seg6_2204",
+"seg6_25bf"
+],
+"callers": [
+"seg1_2b60",
+"seg2_07d5"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_232b",
+"seg": 6,
+"off": 9003,
+"end": 9017,
+"insns": 8,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_2b60",
+"seg2_0481",
+"seg2_472a",
+"seg3_455d",
+"seg4_117d",
+"seg4_1b28",
+"seg5_6a6f",
+"seg6_2339",
+"seg6_2944"
+],
+"imports": [],
+"globals": [],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_2339",
+"seg": 6,
+"off": 9017,
+"end": 9057,
+"insns": 15,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg6_232b",
+"seg9_3c87",
+"seg9_3cb4"
+],
+"callers": [
+"seg2_212e",
+"seg2_4a71",
+"seg2_5a87",
+"seg4_165e",
+"seg4_1c10",
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+2432,
+27968
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_2361",
+"seg": 6,
+"off": 9057,
+"end": 9135,
+"insns": 39,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg7_215f"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_23af",
+"seg": 6,
+"off": 9135,
+"end": 9198,
+"insns": 27,
+"rets": [
+"ret 8"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg6_23ee"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_23ee",
+"seg": 6,
+"off": 9198,
+"end": 9460,
+"insns": 105,
+"rets": [
+"ret 8"
+],
+"far": false,
+"callees": [
+"seg6_23af"
+],
+"callers": [
+"seg6_24f4"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_24f4",
+"seg": 6,
+"off": 9460,
+"end": 9546,
+"insns": 33,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [
+"seg6_23ee"
+],
+"callers": [
+"seg7_215f"
+],
+"imports": [],
+"globals": [],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_254a",
+"seg": 6,
+"off": 9546,
+"end": 9663,
+"insns": 49,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg7_2132"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_25bf",
+"seg": 6,
+"off": 9663,
+"end": 9671,
+"insns": 4,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_2b60",
+"seg3_0078",
+"seg4_0e39",
+"seg4_0ec4",
+"seg4_2e6c",
+"seg4_320a",
+"seg5_02bc",
+"seg5_56c3",
+"seg5_593d",
+"seg5_5ab5",
+"seg5_5bdf",
+"seg5_6547",
+"seg6_22d2"
+],
+"imports": [],
+"globals": [],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_25c7",
+"seg": 6,
+"off": 9671,
+"end": 9679,
+"insns": 4,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg4_0e39",
+"seg4_2e6c",
+"seg4_320a",
+"seg5_5bdf",
+"seg5_6547"
+],
+"imports": [],
+"globals": [],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_25cf",
+"seg": 6,
+"off": 9679,
+"end": 9687,
+"insns": 4,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg2_07d5",
+"seg4_0e39",
+"seg4_2e6c",
+"seg4_320a",
+"seg5_5bdf",
+"seg5_6547"
+],
+"imports": [],
+"globals": [],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_25d7",
+"seg": 6,
+"off": 9687,
+"end": 9715,
+"insns": 13,
+"rets": [
+"retf 10"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_01ba",
+"seg1_138c",
+"seg1_2b60",
+"seg2_599c",
+"seg2_5a87",
+"seg3_0388",
+"seg5_2f80",
+"seg5_40a9",
+"seg5_4897",
+"seg6_0002",
+"seg9_01db"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_25f3",
+"seg": 6,
+"off": 9715,
+"end": 9741,
+"insns": 12,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_01ba",
+"seg1_138c",
+"seg1_1dbd",
+"seg1_1f32",
+"seg1_2b60",
+"seg2_07d5",
+"seg2_1e7f",
+"seg2_28ee",
+"seg2_3b13",
+"seg3_0078",
+"seg3_0388",
+"seg3_13d1",
+"seg3_455d",
+"seg4_095f",
+"seg4_241a",
+"seg5_40a9",
+"seg5_4eeb",
+"seg5_56c3",
+"seg5_59e8",
+"seg5_6547",
+"seg5_6a6f",
+"seg6_2743",
+"seg6_27fb",
+"seg8_285e"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_260d",
+"seg": 6,
+"off": 9741,
+"end": 9762,
+"insns": 11,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg3_3eb3",
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_2622",
+"seg": 6,
+"off": 9762,
+"end": 9778,
+"insns": 8,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg5_02bc"
+],
+"imports": [],
+"globals": [],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_2632",
+"seg": 6,
+"off": 9778,
+"end": 9800,
+"insns": 12,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_01ba",
+"seg3_0388",
+"seg6_2204"
+],
+"imports": [],
+"globals": [],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_2648",
+"seg": 6,
+"off": 9800,
+"end": 9914,
+"insns": 48,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg3_0078"
+],
+"imports": [],
+"globals": [
+5494
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_26ba",
+"seg": 6,
+"off": 9914,
+"end": 9960,
+"insns": 23,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_2b60",
+"seg7_215f"
+],
+"imports": [],
+"globals": [
+22430
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_26e8",
+"seg": 6,
+"off": 9960,
+"end": 9989,
+"insns": 12,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_2b60"
+],
+"imports": [],
+"globals": [
+20378,
+20380
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_2705",
+"seg": 6,
+"off": 9989,
+"end": 10012,
+"insns": 12,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg2_07d5"
+],
+"imports": [],
+"globals": [],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_271c",
+"seg": 6,
+"off": 10012,
+"end": 10051,
+"insns": 20,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg6_053e",
+"seg6_0715"
+],
+"imports": [],
+"globals": [],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_2743",
+"seg": 6,
+"off": 10051,
+"end": 10235,
+"insns": 73,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [
+"seg10_0d46",
+"seg6_25f3",
+"seg9_3882"
+],
+"callers": [
+"seg2_4a71",
+"seg2_5a87",
+"seg2_63bd",
+"seg7_2132",
+"seg7_30e8"
+],
+"imports": [],
+"globals": [
+2432,
+2434,
+22430,
+54944
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_27fb",
+"seg": 6,
+"off": 10235,
+"end": 10446,
+"insns": 83,
+"rets": [
+"retf 6"
+],
+"far": true,
+"callees": [
+"seg10_0d46",
+"seg6_25f3",
+"seg9_3882"
+],
+"callers": [
+"seg2_4a71",
+"seg2_5a87",
+"seg7_215f"
+],
+"imports": [],
+"globals": [
+2432,
+2434,
+22430,
+54944
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_28ce",
+"seg": 6,
+"off": 10446,
+"end": 10564,
+"insns": 56,
+"rets": [
+"retf 6"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg2_58ea",
+"seg2_599c",
+"seg2_5a87"
+],
+"imports": [],
+"globals": [],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_2944",
+"seg": 6,
+"off": 10564,
+"end": 10639,
+"insns": 26,
+"rets": [
+"retf 10"
+],
+"far": true,
+"callees": [
+"seg6_232b"
+],
+"callers": [
+"seg1_2b60",
+"seg3_13d1",
+"seg3_455d",
+"seg5_2f4b",
+"seg5_2f80",
+"seg5_40a9",
+"seg5_56c3",
+"seg5_59e8",
+"seg5_6547",
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+22434,
+22436,
+22438,
+22440,
+23982,
+23984,
+23988,
+23990
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_298f",
+"seg": 6,
+"off": 10639,
+"end": 10861,
+"insns": 99,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_0d46"
+],
+"callers": [
+"seg3_455d",
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+22430,
+22434,
+22438,
+23982,
+23988,
+23990
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_2a6d",
+"seg": 6,
+"off": 10861,
+"end": 11023,
+"insns": 69,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_0d46"
+],
+"callers": [
+"seg3_455d",
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+22430,
+22434,
+22438,
+23982,
+23988,
+23990
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_2b0f",
+"seg": 6,
+"off": 11023,
+"end": 11059,
+"insns": 17,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg2_168c",
+"seg2_4a71",
+"seg4_095f"
+],
+"imports": [],
+"globals": [
+22430
+],
+"ports": [],
+"ints": [
+"10"
+],
+"indirect": 0
+},
+{
+"name": "seg6_2b33",
+"seg": 6,
+"off": 11059,
+"end": 11208,
+"insns": 63,
+"rets": [
+"retf 10"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg2_168c",
+"seg2_5a87",
+"seg7_227d"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_2bc8",
+"seg": 6,
+"off": 11208,
+"end": 11277,
+"insns": 32,
+"rets": [
+"retf 14"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg2_18a1",
+"seg7_227d"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_2c0d",
+"seg": 6,
+"off": 11277,
+"end": 11321,
+"insns": 15,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_0002"
+],
+"imports": [],
+"globals": [
+14112,
+14113,
+22430,
+22432,
+22442,
+22444,
+23982
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_2c39",
+"seg": 6,
+"off": 11321,
+"end": 11353,
+"insns": 10,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg7_38f0",
+"seg9_2838",
+"seg9_3982"
+],
+"callers": [
+"seg6_37ef"
+],
+"imports": [],
+"globals": [
+2430
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_2c59",
+"seg": 6,
+"off": 11353,
+"end": 11402,
+"insns": 16,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg9_35b8",
+"seg9_3896"
+],
+"callers": [
+"seg4_095f",
+"seg6_36e1"
+],
+"imports": [],
+"globals": [
+27706
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_2c8a",
+"seg": 6,
+"off": 11402,
+"end": 11451,
+"insns": 16,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg9_35b8",
+"seg9_3896"
+],
+"callers": [
+"seg6_36e1"
+],
+"imports": [],
+"globals": [
+27706
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_2cbb",
+"seg": 6,
+"off": 11451,
+"end": 11886,
+"insns": 159,
+"rets": [
+"ret 6"
+],
+"far": false,
+"callees": [
+"seg10_0c0e",
+"seg10_0c76"
+],
+"callers": [
+"seg6_2e8c"
+],
+"imports": [],
+"globals": [
+28026
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_2e8c",
+"seg": 6,
+"off": 11916,
+"end": 12582,
+"insns": 239,
+"rets": [
+"retf 16"
+],
+"far": true,
+"callees": [
+"seg10_05a8",
+"seg10_0ae8",
+"seg10_0b23",
+"seg10_0ba4",
+"seg10_0c0e",
+"seg10_0c76",
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0eee",
+"seg10_0f1a",
+"seg10_0f8b",
+"seg10_1ac6",
+"seg10_1b59",
+"seg10_1bce",
+"seg6_2cbb",
+"seg6_3bbf",
+"seg9_28a9"
+],
+"callers": [
+"seg6_360b",
+"seg6_3823",
+"seg7_0202"
+],
+"imports": [],
+"globals": [
+54906
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_3126",
+"seg": 6,
+"off": 12582,
+"end": 12791,
+"insns": 74,
+"rets": [
+"ret 8"
+],
+"far": false,
+"callees": [
+"seg10_0f60",
+"seg10_0f8b",
+"seg10_1bce"
+],
+"callers": [
+"seg6_360b"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_31f7",
+"seg": 6,
+"off": 12791,
+"end": 12936,
+"insns": 49,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg9_3c87"
+],
+"callers": [
+"seg6_32d2",
+"seg6_3341"
+],
+"imports": [],
+"globals": [
+27968,
+27970,
+27972,
+27974,
+27976,
+27978,
+27980
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_3288",
+"seg": 6,
+"off": 12936,
+"end": 13010,
+"insns": 23,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg9_3c87",
+"seg9_3cb4"
+],
+"callers": [
+"seg3_455d",
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+27970,
+27972,
+27974,
+27976,
+27978,
+27980
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_32d2",
+"seg": 6,
+"off": 13010,
+"end": 13121,
+"insns": 38,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [
+"seg6_31f7",
+"seg9_3794",
+"seg9_37d5"
+],
+"callers": [
+"seg3_13d1",
+"seg3_3f71",
+"seg3_455d",
+"seg4_095f",
+"seg4_165e",
+"seg4_1c10",
+"seg5_39ab",
+"seg5_4eeb",
+"seg5_56c3",
+"seg5_59e8",
+"seg5_6547",
+"seg5_6a6f",
+"seg7_0202",
+"seg7_0599",
+"seg9_1555"
+],
+"imports": [],
+"globals": [
+2432,
+2434,
+2438,
+27708
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_3341",
+"seg": 6,
+"off": 13121,
+"end": 13322,
+"insns": 69,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg6_31f7",
+"seg9_3794",
+"seg9_37d5",
+"seg9_380c"
+],
+"callers": [
+"seg5_2f80",
+"seg5_3495",
+"seg5_39ab",
+"seg5_5fb1",
+"seg5_6a6f",
+"seg8_2958",
+"seg9_0056",
+"seg9_0e2f",
+"seg9_1555"
+],
+"imports": [],
+"globals": [
+2432,
+2434,
+2438,
+27708
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_340a",
+"seg": 6,
+"off": 13322,
+"end": 13475,
+"insns": 51,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_1bf2",
+"seg9_33a9",
+"seg9_37d5"
+],
+"callers": [
+"seg1_2b60",
+"seg3_455d",
+"seg6_360b",
+"seg6_37ef",
+"seg7_0202",
+"seg7_227d"
+],
+"imports": [],
+"globals": [
+2434,
+2438,
+27706
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_34a3",
+"seg": 6,
+"off": 13475,
+"end": 13511,
+"insns": 14,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg9_3229",
+"seg9_373b"
+],
+"callers": [
+"seg1_2b60",
+"seg2_0d64",
+"seg2_1152",
+"seg3_455d",
+"seg6_34d3",
+"seg6_37ef",
+"seg7_01e2"
+],
+"imports": [],
+"globals": [
+2434,
+2436
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_34d3",
+"seg": 6,
+"off": 13523,
+"end": 13835,
+"insns": 119,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0eee",
+"seg10_0f1a",
+"seg10_1ac6",
+"seg10_1c06",
+"seg6_34a3",
+"seg6_39ff",
+"seg9_2a21"
+],
+"callers": [
+"seg1_2b60",
+"seg2_0ce8",
+"seg3_455d",
+"seg7_019d"
+],
+"imports": [],
+"globals": [
+2432,
+2434,
+2436,
+27448,
+27712
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_360b",
+"seg": 6,
+"off": 13835,
+"end": 14028,
+"insns": 64,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_1bf2",
+"seg6_2e8c",
+"seg6_3126",
+"seg6_340a"
+],
+"callers": [
+"seg1_2b60",
+"seg3_455d"
+],
+"imports": [],
+"globals": [
+2432,
+2434,
+2438,
+27448,
+27708
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_36e1",
+"seg": 6,
+"off": 14049,
+"end": 14212,
+"insns": 62,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_0e89",
+"seg10_0f60",
+"seg6_2c59",
+"seg6_2c8a",
+"seg9_3634",
+"seg9_394e",
+"seg9_3968"
+],
+"callers": [
+"seg2_0ce8",
+"seg2_1152",
+"seg3_455d",
+"seg4_3b86",
+"seg5_6a6f",
+"seg7_019d",
+"seg7_0202"
+],
+"imports": [],
+"globals": [
+2426,
+2428,
+2432,
+2434,
+2436,
+27708,
+55580,
+55582
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_3784",
+"seg": 6,
+"off": 14212,
+"end": 14319,
+"insns": 35,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg9_373b",
+"seg9_37d5",
+"seg9_3982",
+"seg9_3cb4"
+],
+"callers": [
+"seg1_2b60",
+"seg2_0d64",
+"seg2_1152",
+"seg3_455d",
+"seg4_3b86",
+"seg5_6a6f",
+"seg7_01e2"
+],
+"imports": [],
+"globals": [
+2432,
+2434,
+2436,
+2438,
+27706
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_37ef",
+"seg": 6,
+"off": 14319,
+"end": 14356,
+"insns": 11,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg6_2c39",
+"seg6_340a",
+"seg6_34a3",
+"seg6_3882"
+],
+"callers": [],
+"imports": [],
+"globals": [
+2434
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_3823",
+"seg": 6,
+"off": 14371,
+"end": 14466,
+"insns": 42,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_1bf2",
+"seg6_2e8c"
+],
+"callers": [
+"seg2_539b"
+],
+"imports": [],
+"globals": [
+2434,
+2440,
+27708
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_3882",
+"seg": 6,
+"off": 14466,
+"end": 14569,
+"insns": 37,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg9_33a9",
+"seg9_37d5",
+"seg9_3982"
+],
+"callers": [
+"seg2_0481",
+"seg6_37ef"
+],
+"imports": [],
+"globals": [
+2434,
+2440,
+27706
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_38e9",
+"seg": 6,
+"off": 14569,
+"end": 14707,
+"insns": 51,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [
+"seg9_3794",
+"seg9_37d5"
+],
+"callers": [
+"seg2_212e",
+"seg2_4a71",
+"seg2_5a87"
+],
+"imports": [],
+"globals": [
+2434,
+2440,
+27708
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_3973",
+"seg": 6,
+"off": 14707,
+"end": 14739,
+"insns": 13,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg5_02bc",
+"seg8_0138"
+],
+"imports": [],
+"globals": [
+4638
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_3993",
+"seg": 6,
+"off": 14739,
+"end": 14775,
+"insns": 14,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [],
+"callers": [],
+"imports": [],
+"globals": [
+4638
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_39ff",
+"seg": 6,
+"off": 14847,
+"end": 15037,
+"insns": 73,
+"rets": [
+"retf 6"
+],
+"far": true,
+"callees": [
+"seg10_028f",
+"seg10_0907",
+"seg10_0a2b",
+"seg10_0e6f",
+"seg10_0eee",
+"seg4_3e44"
+],
+"callers": [
+"seg1_01ba",
+"seg1_138c",
+"seg1_1982",
+"seg1_19f1",
+"seg1_1dbd",
+"seg1_3a65",
+"seg3_0388",
+"seg6_34d3",
+"seg6_3abe",
+"seg6_3b08",
+"seg6_3b72",
+"seg6_3bbf",
+"seg7_199f",
+"seg7_1ee5",
+"seg7_227d"
+],
+"imports": [],
+"globals": [
+5046,
+5476
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_3abe",
+"seg": 6,
+"off": 15038,
+"end": 15112,
+"insns": 33,
+"rets": [
+"retf 10"
+],
+"far": true,
+"callees": [
+"seg10_05a8",
+"seg10_0c15",
+"seg6_39ff"
+],
+"callers": [
+"seg1_3d21",
+"seg7_341a"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_3b08",
+"seg": 6,
+"off": 15112,
+"end": 15218,
+"insns": 45,
+"rets": [
+"retf 10"
+],
+"far": true,
+"callees": [
+"seg10_05a8",
+"seg10_0c0e",
+"seg10_0ead",
+"seg10_0f9d",
+"seg6_39ff"
+],
+"callers": [
+"seg1_01ba",
+"seg1_138c",
+"seg1_19f1",
+"seg2_0481",
+"seg2_07d5",
+"seg3_0078",
+"seg3_0388",
+"seg4_095f",
+"seg6_2172",
+"seg6_21ab",
+"seg7_0202",
+"seg7_0599",
+"seg7_1ee5",
+"seg7_227d",
+"seg7_30e8"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_3b72",
+"seg": 6,
+"off": 15218,
+"end": 15295,
+"insns": 29,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [
+"seg10_05a8",
+"seg10_0c76",
+"seg10_0ead",
+"seg10_0f9d",
+"seg6_39ff"
+],
+"callers": [
+"seg1_01ba",
+"seg1_138c",
+"seg2_07d5",
+"seg3_0078",
+"seg5_2e33",
+"seg6_2172",
+"seg7_0202",
+"seg7_0599",
+"seg7_091e",
+"seg7_227d",
+"seg7_30e8"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_3bbf",
+"seg": 6,
+"off": 15295,
+"end": 15409,
+"insns": 50,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [
+"seg10_05a8",
+"seg10_0ae8",
+"seg10_0b23",
+"seg10_1b59",
+"seg6_39ff"
+],
+"callers": [
+"seg1_01ba",
+"seg1_138c",
+"seg1_1982",
+"seg1_19f1",
+"seg2_0481",
+"seg2_07d5",
+"seg2_15f9",
+"seg2_5a87",
+"seg3_0078",
+"seg3_0388",
+"seg4_095f",
+"seg5_2e33",
+"seg6_2e8c",
+"seg7_1ee5"
+],
+"imports": [],
+"globals": [
+5502
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_3c31",
+"seg": 6,
+"off": 15409,
+"end": 15496,
+"insns": 34,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg10_05a8",
+"seg10_0ae8",
+"seg10_0b23",
+"seg10_0ba4"
+],
+"callers": [
+"seg1_238f",
+"seg2_57a5",
+"seg4_241a"
+],
+"imports": [],
+"globals": [
+5502
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg6_3c88",
+"seg": 6,
+"off": 15496,
+"end": 15584,
+"insns": 28,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_035c",
+"seg10_1bf2"
+],
+"callers": [
+"seg1_0002"
+],
+"imports": [],
+"globals": [
+28030,
+28032,
+28034,
+28036,
+33428,
+33430,
+33440,
+47588,
+54872,
+54874
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_0002",
+"seg": 7,
+"off": 2,
+"end": 126,
+"insns": 59,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg7_0202",
+"seg7_0599"
+],
+"imports": [],
+"globals": [
+11894
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_007e",
+"seg": 7,
+"off": 126,
+"end": 226,
+"insns": 48,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg7_0599"
+],
+"imports": [],
+"globals": [
+11894
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_00e2",
+"seg": 7,
+"off": 226,
+"end": 279,
+"insns": 27,
+"rets": [
+"ret 6"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg7_0202",
+"seg7_0599"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_0117",
+"seg": 7,
+"off": 279,
+"end": 413,
+"insns": 62,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg7_0202",
+"seg7_0599"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_019d",
+"seg": 7,
+"off": 413,
+"end": 482,
+"insns": 25,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [
+"seg6_34d3",
+"seg6_36e1"
+],
+"callers": [
+"seg7_0202",
+"seg7_227d",
+"seg7_30e8"
+],
+"imports": [],
+"globals": [
+27710,
+54944
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_01e2",
+"seg": 7,
+"off": 482,
+"end": 514,
+"insns": 10,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg6_34a3",
+"seg6_3784"
+],
+"callers": [
+"seg7_227d",
+"seg7_30e8"
+],
+"imports": [],
+"globals": [
+27710,
+54944
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_0202",
+"seg": 7,
+"off": 514,
+"end": 1433,
+"insns": 361,
+"rets": [
+"ret 8"
+],
+"far": false,
+"callees": [
+"seg10_0f60",
+"seg10_1b42",
+"seg6_2e8c",
+"seg6_32d2",
+"seg6_340a",
+"seg6_36e1",
+"seg6_3b08",
+"seg6_3b72",
+"seg7_0002",
+"seg7_00e2",
+"seg7_0117",
+"seg7_019d"
+],
+"callers": [
+"seg7_227d"
+],
+"imports": [],
+"globals": [
+2432,
+2434,
+2438,
+11894,
+27448,
+27450,
+27708
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_0599",
+"seg": 7,
+"off": 1433,
+"end": 2334,
+"insns": 384,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [
+"seg10_0f60",
+"seg10_1b42",
+"seg6_32d2",
+"seg6_3b08",
+"seg6_3b72",
+"seg7_0002",
+"seg7_007e",
+"seg7_00e2",
+"seg7_0117"
+],
+"callers": [
+"seg7_091e"
+],
+"imports": [],
+"globals": [
+2432,
+2434,
+5494,
+11894
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_091e",
+"seg": 7,
+"off": 2334,
+"end": 2530,
+"insns": 69,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg10_1b42",
+"seg6_3b72",
+"seg7_0599"
+],
+"callers": [
+"seg7_227d"
+],
+"imports": [],
+"globals": [
+12328,
+12330,
+13032,
+13034
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_09e2",
+"seg": 7,
+"off": 2530,
+"end": 2700,
+"insns": 68,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg7_227d"
+],
+"imports": [],
+"globals": [
+11894
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_0a8c",
+"seg": 7,
+"off": 2700,
+"end": 2774,
+"insns": 33,
+"rets": [
+"retf 10"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg7_168b",
+"seg7_199f"
+],
+"imports": [],
+"globals": [
+11894,
+11912
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_0ad6",
+"seg": 7,
+"off": 2774,
+"end": 2845,
+"insns": 32,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg7_168b",
+"seg7_18c5",
+"seg7_199f"
+],
+"imports": [],
+"globals": [
+11894,
+11912
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_0b1d",
+"seg": 7,
+"off": 2845,
+"end": 2921,
+"insns": 34,
+"rets": [
+"retf 10"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg7_168b",
+"seg7_199f"
+],
+"imports": [],
+"globals": [
+11894,
+11912
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_0ba1",
+"seg": 7,
+"off": 2977,
+"end": 4283,
+"insns": 500,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0ead",
+"seg10_0eee",
+"seg10_0f60",
+"seg10_0f8b",
+"seg10_1c06"
+],
+"callers": [
+"seg7_14c8"
+],
+"imports": [],
+"globals": [
+1584,
+12184
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_10bb",
+"seg": 7,
+"off": 4283,
+"end": 5133,
+"insns": 317,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0eee",
+"seg10_0f8b"
+],
+"callers": [
+"seg7_140d",
+"seg7_168b",
+"seg7_18c5"
+],
+"imports": [],
+"globals": [
+1584
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_140d",
+"seg": 7,
+"off": 5133,
+"end": 5317,
+"insns": 66,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg7_10bb"
+],
+"callers": [
+"seg2_07d5",
+"seg2_1e7f",
+"seg2_2489",
+"seg2_55a2",
+"seg2_5a87",
+"seg4_095f"
+],
+"imports": [],
+"globals": [
+11902
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_14c8",
+"seg": 7,
+"off": 5320,
+"end": 5771,
+"insns": 178,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0eee",
+"seg10_0f8b",
+"seg10_1ac6",
+"seg7_0ba1"
+],
+"callers": [
+"seg7_227d"
+],
+"imports": [],
+"globals": [
+12180,
+12182,
+54830,
+54832,
+55000,
+55002,
+55004,
+55006
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_168b",
+"seg": 7,
+"off": 5771,
+"end": 6341,
+"insns": 188,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [
+"seg7_0a8c",
+"seg7_0ad6",
+"seg7_0b1d",
+"seg7_10bb"
+],
+"callers": [
+"seg2_07d5",
+"seg2_19ae",
+"seg2_1bc5",
+"seg2_1dc9",
+"seg2_1e7f",
+"seg2_212e",
+"seg2_2489",
+"seg2_25f4",
+"seg2_389d",
+"seg2_4a71",
+"seg2_55a2",
+"seg2_5a87"
+],
+"imports": [],
+"globals": [
+11896,
+11898,
+11900,
+11902,
+11912,
+11914
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_18c5",
+"seg": 7,
+"off": 6341,
+"end": 6558,
+"insns": 74,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [
+"seg7_0ad6",
+"seg7_10bb"
+],
+"callers": [
+"seg4_095f"
+],
+"imports": [],
+"globals": [
+11902,
+11912,
+11914
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_199f",
+"seg": 7,
+"off": 6559,
+"end": 7505,
+"insns": 314,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg6_39ff",
+"seg7_0a8c",
+"seg7_0ad6",
+"seg7_0b1d"
+],
+"callers": [
+"seg7_1d51"
+],
+"imports": [],
+"globals": [
+11896,
+11898,
+11900,
+11902,
+11904,
+11908,
+11912,
+11914,
+12196
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_1d51",
+"seg": 7,
+"off": 7505,
+"end": 7578,
+"insns": 28,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg7_199f"
+],
+"callers": [
+"seg7_227d"
+],
+"imports": [],
+"globals": [
+11902,
+11904,
+11912,
+11914,
+12194
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_1d9a",
+"seg": 7,
+"off": 7578,
+"end": 7629,
+"insns": 17,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_01ba",
+"seg2_07d5",
+"seg2_168c",
+"seg4_095f"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_1dcd",
+"seg": 7,
+"off": 7629,
+"end": 7902,
+"insns": 99,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg10_1bce"
+],
+"callers": [
+"seg7_227d"
+],
+"imports": [],
+"globals": [
+11890
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_1ee5",
+"seg": 7,
+"off": 7909,
+"end": 8498,
+"insns": 212,
+"rets": [
+"retf 6"
+],
+"far": true,
+"callees": [
+"seg10_05a8",
+"seg10_0ba4",
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0eee",
+"seg10_0f1a",
+"seg10_0f60",
+"seg10_1017",
+"seg10_1b74",
+"seg6_21ab",
+"seg6_39ff",
+"seg6_3b08",
+"seg6_3bbf"
+],
+"callers": [
+"seg1_01ba",
+"seg2_07d5",
+"seg2_168c",
+"seg4_095f",
+"seg7_227d"
+],
+"imports": [],
+"globals": [
+11890,
+11892
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_2132",
+"seg": 7,
+"off": 8498,
+"end": 8543,
+"insns": 16,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg6_254a",
+"seg6_2743"
+],
+"callers": [
+"seg7_227d"
+],
+"imports": [],
+"globals": [
+12198
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_215f",
+"seg": 7,
+"off": 8543,
+"end": 8828,
+"insns": 109,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [
+"seg10_1bce",
+"seg4_3e97",
+"seg6_2361",
+"seg6_24f4",
+"seg6_26ba",
+"seg6_27fb"
+],
+"callers": [
+"seg7_227d"
+],
+"imports": [],
+"globals": [
+5494,
+11894,
+12198
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_227d",
+"seg": 7,
+"off": 8829,
+"end": 12513,
+"insns": 1403,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [
+"seg10_05af",
+"seg10_1b42",
+"seg4_3e44",
+"seg6_21ab",
+"seg6_2b33",
+"seg6_2bc8",
+"seg6_340a",
+"seg6_39ff",
+"seg6_3b08",
+"seg6_3b72",
+"seg7_019d",
+"seg7_01e2",
+"seg7_0202",
+"seg7_091e",
+"seg7_09e2",
+"seg7_14c8",
+"seg7_1d51",
+"seg7_1dcd",
+"seg7_1ee5",
+"seg7_2132",
+"seg7_215f",
+"seg7_34df",
+"seg7_3593",
+"seg9_3bd2"
+],
+"callers": [
+"seg7_30e8"
+],
+"imports": [],
+"globals": [
+1654,
+1655,
+1656,
+1657,
+1658,
+1659,
+1660,
+1661,
+1662,
+1663,
+1664,
+1665,
+1666,
+1667,
+1668,
+1669,
+1670,
+1671,
+1672,
+1673,
+1674,
+1675,
+1676,
+1677,
+1678,
+1679,
+1680,
+1681,
+1682,
+1683,
+1684,
+1732,
+2434,
+2438,
+5494,
+5498,
+11894,
+11902,
+11904,
+11906,
+11908,
+11910,
+11912,
+11914,
+11922,
+12180,
+12182,
+12186,
+12188,
+12190,
+12192,
+12328,
+12330,
+12933,
+12953,
+12960,
+12976,
+12981,
+12989,
+13004,
+13005,
+13007,
+13009,
+13012,
+13013,
+13032,
+13034,
+13036,
+13058,
+13064,
+13066
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_30e8",
+"seg": 7,
+"off": 12520,
+"end": 13084,
+"insns": 193,
+"rets": [
+"retf 10"
+],
+"far": true,
+"callees": [
+"seg10_05a8",
+"seg10_05af",
+"seg10_0ae8",
+"seg10_0b23",
+"seg10_0ba4",
+"seg10_0e6f",
+"seg10_0e89",
+"seg10_0eee",
+"seg10_0f1a",
+"seg10_1bf2",
+"seg6_2743",
+"seg6_3b08",
+"seg6_3b72",
+"seg7_019d",
+"seg7_01e2",
+"seg7_227d",
+"seg9_3cb4"
+],
+"callers": [
+"seg2_0dd5",
+"seg2_63bd"
+],
+"imports": [],
+"globals": [
+1584,
+1732,
+2432,
+2434,
+11890,
+11892,
+11896,
+11900,
+11902,
+11904,
+11906,
+11908,
+11910,
+11920,
+11922,
+12182,
+12192,
+12194,
+12196,
+12198,
+54944,
+54970,
+59666
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_3323",
+"seg": 7,
+"off": 13091,
+"end": 13331,
+"insns": 107,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg10_05a8",
+"seg10_0ae8",
+"seg10_0b23",
+"seg10_0ba4",
+"seg10_0c0e",
+"seg10_0e6f",
+"seg10_0eee",
+"seg10_0f8b",
+"seg10_1ac6"
+],
+"callers": [
+"seg2_63bd"
+],
+"imports": [],
+"globals": [
+14106,
+14110
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_341a",
+"seg": 7,
+"off": 13338,
+"end": 13535,
+"insns": 83,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [
+"seg10_0ae8",
+"seg10_0b2c",
+"seg10_0ba4",
+"seg10_0e6f",
+"seg10_0eee",
+"seg10_0f8b",
+"seg10_1ac6",
+"seg6_3abe",
+"seg9_3c87",
+"seg9_3cb4"
+],
+"callers": [
+"seg3_455d",
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_34df",
+"seg": 7,
+"off": 13535,
+"end": 13688,
+"insns": 54,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg2_037d",
+"seg2_1e7f",
+"seg2_212e",
+"seg2_28ee",
+"seg2_4a71",
+"seg2_5a87",
+"seg3_455d",
+"seg4_1293",
+"seg5_6a6f",
+"seg7_227d",
+"seg7_364c"
+],
+"imports": [],
+"globals": [
+13058,
+13060,
+13062,
+13064,
+13066,
+13068,
+13070,
+13072,
+13074,
+13076
+],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_3578",
+"seg": 7,
+"off": 13688,
+"end": 13715,
+"insns": 14,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg2_2ae3",
+"seg3_455d",
+"seg5_6a6f",
+"seg7_3593"
+],
+"imports": [],
+"globals": [],
+"ports": [
+"dx"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_3593",
+"seg": 7,
+"off": 13715,
+"end": 13900,
+"insns": 54,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg7_3578"
+],
+"callers": [
+"seg2_037d",
+"seg2_1e7f",
+"seg2_212e",
+"seg2_28ee",
+"seg2_4a71",
+"seg2_58ea",
+"seg2_5a87",
+"seg4_1293",
+"seg4_3a1d",
+"seg5_6547",
+"seg7_227d"
+],
+"imports": [],
+"globals": [
+13058,
+13078,
+13079,
+13080,
+13081
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_364c",
+"seg": 7,
+"off": 13900,
+"end": 13965,
+"insns": 23,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg7_34df"
+],
+"callers": [
+"seg2_28ee"
+],
+"imports": [],
+"globals": [
+13058,
+13060,
+13062
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_368d",
+"seg": 7,
+"off": 13965,
+"end": 14001,
+"insns": 11,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_0002"
+],
+"imports": [],
+"globals": [
+13078,
+13079,
+13080,
+13081,
+14106,
+14108
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_36be",
+"seg": 7,
+"off": 14014,
+"end": 14482,
+"insns": 176,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg10_05a8",
+"seg10_05af",
+"seg10_0ae8",
+"seg10_0b23",
+"seg10_0ba4",
+"seg10_0c0e",
+"seg10_0e6f",
+"seg10_0eee",
+"seg10_1bce",
+"seg9_25bf"
+],
+"callers": [
+"seg2_539b"
+],
+"imports": [],
+"globals": [
+27982,
+27992,
+27994
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_389f",
+"seg": 7,
+"off": 14495,
+"end": 14576,
+"insns": 32,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_0e6f",
+"seg10_0eee",
+"seg9_25bf"
+],
+"callers": [
+"seg2_539b"
+],
+"imports": [],
+"globals": [
+28000,
+28002
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_38f0",
+"seg": 7,
+"off": 14576,
+"end": 14607,
+"insns": 10,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg9_2899"
+],
+"callers": [
+"seg2_539b",
+"seg6_2c39"
+],
+"imports": [],
+"globals": [
+27996,
+27998,
+28004,
+28006
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_390f",
+"seg": 7,
+"off": 14607,
+"end": 14669,
+"insns": 33,
+"rets": [
+"retf 10"
+],
+"far": true,
+"callees": [
+"seg7_3967"
+],
+"callers": [
+"seg2_3ebc",
+"seg4_1c10"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [
+"21"
+],
+"indirect": 0
+},
+{
+"name": "seg7_394d",
+"seg": 7,
+"off": 14669,
+"end": 14695,
+"insns": 13,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg7_3967"
+],
+"callers": [
+"seg2_3ebc",
+"seg4_1c10"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [
+"21"
+],
+"indirect": 0
+},
+{
+"name": "seg7_3967",
+"seg": 7,
+"off": 14695,
+"end": 14731,
+"insns": 22,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg7_390f",
+"seg7_394d"
+],
+"imports": [],
+"globals": [
+59662
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_398b",
+"seg": 7,
+"off": 14731,
+"end": 14755,
+"insns": 14,
+"rets": [
+"retf 6"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg4_3b2c",
+"seg4_3d96"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [
+"21"
+],
+"indirect": 0
+},
+{
+"name": "seg7_39a3",
+"seg": 7,
+"off": 14755,
+"end": 14774,
+"insns": 10,
+"rets": [
+"retf 6"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg4_3af6",
+"seg4_3b0a",
+"seg4_3b2c",
+"seg4_3b66",
+"seg4_3d96",
+"seg4_3e16"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [
+"21"
+],
+"indirect": 0
+},
+{
+"name": "seg7_39b6",
+"seg": 7,
+"off": 14774,
+"end": 14856,
+"insns": 37,
+"rets": [
+"retf 16"
+],
+"far": true,
+"callees": [
+"seg7_3a08"
+],
+"callers": [
+"seg2_0481"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_3a08",
+"seg": 7,
+"off": 14856,
+"end": 14874,
+"insns": 10,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg7_39b6"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_3a1a",
+"seg": 7,
+"off": 14874,
+"end": 14883,
+"insns": 5,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg7_3a47"
+],
+"callers": [
+"seg1_238f",
+"seg2_0481"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_3a23",
+"seg": 7,
+"off": 14883,
+"end": 14919,
+"insns": 19,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [
+"seg7_3a47"
+],
+"callers": [
+"seg1_238f",
+"seg2_0481"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_3a47",
+"seg": 7,
+"off": 14919,
+"end": 14949,
+"insns": 13,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg7_3a1a",
+"seg7_3a23"
+],
+"imports": [],
+"globals": [
+5482
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg7_3a70",
+"seg": 7,
+"off": 14960,
+"end": 15072,
+"insns": 70,
+"rets": [
+"retf 6"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_1c55"
+],
+"imports": [],
+"globals": [
+5490,
+15026,
+15027
+],
+"ports": [],
+"ints": [
+"0"
+],
+"indirect": 0
+},
+{
+"name": "seg8_0002",
+"seg": 8,
+"off": 2,
+"end": 312,
+"insns": 103,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg10_0d83"
+],
+"callers": [
+"seg8_2958"
+],
+"imports": [],
+"globals": [
+2432,
+2434,
+13040,
+54810,
+54846,
+54848,
+54850,
+54852,
+54854,
+54856,
+54858,
+54862,
+54892,
+54894,
+54896,
+54898,
+54900,
+54944,
+54964,
+55486,
+55556,
+55558
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg8_0138",
+"seg": 8,
+"off": 312,
+"end": 653,
+"insns": 113,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [
+"seg6_3973"
+],
+"callers": [
+"seg5_4897"
+],
+"imports": [],
+"globals": [
+28034
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg8_028d",
+"seg": 8,
+"off": 653,
+"end": 679,
+"insns": 9,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg8_285e",
+"seg8_2958"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg8_285e",
+"seg": 8,
+"off": 10334,
+"end": 10584,
+"insns": 89,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg6_25f3",
+"seg8_028d"
+],
+"callers": [
+"seg5_40a9",
+"seg8_2958"
+],
+"imports": [],
+"globals": [
+28030,
+28038
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg8_2958",
+"seg": 8,
+"off": 10584,
+"end": 21426,
+"insns": 1821,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_1941",
+"seg4_34eb",
+"seg6_3341",
+"seg8_0002",
+"seg8_028d",
+"seg8_285e",
+"seg9_0002",
+"seg9_03b2",
+"seg9_040d",
+"seg9_08ea",
+"seg9_0e2f"
+],
+"callers": [
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+5042,
+12338,
+12339,
+12340,
+28030,
+28034,
+28038,
+47592,
+47594,
+54644,
+54653,
+54810,
+54828,
+54830,
+54832,
+54834,
+54836,
+54838,
+54842,
+54916,
+54918,
+54920,
+54922,
+54926,
+54931,
+54938,
+54940,
+54946,
+54964,
+55472,
+55492,
+55506,
+55562,
+55564,
+55632,
+55634
+],
+"ports": [],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg9_0002",
+"seg": 9,
+"off": 2,
+"end": 86,
+"insns": 33,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg5_5fb1",
+"seg5_6a6f",
+"seg8_2958",
+"seg9_1555"
+],
+"imports": [],
+"globals": [
+33428,
+33440
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_0056",
+"seg": 9,
+"off": 86,
+"end": 475,
+"insns": 136,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg6_3341"
+],
+"callers": [
+"seg5_39ab",
+"seg5_4cf1",
+"seg9_1555"
+],
+"imports": [],
+"globals": [
+20338,
+54890,
+54910,
+54926,
+54928,
+54930,
+54931,
+54932,
+54933,
+54934,
+54936,
+54942,
+54948,
+54950,
+54954,
+54958,
+55496,
+55519,
+55526,
+55544,
+55566,
+56072
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_01db",
+"seg": 9,
+"off": 475,
+"end": 779,
+"insns": 107,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [
+"seg6_25d7"
+],
+"callers": [
+"seg9_0e2f"
+],
+"imports": [],
+"globals": [
+28034,
+54916
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_030b",
+"seg": 9,
+"off": 779,
+"end": 858,
+"insns": 24,
+"rets": [
+"retf 6"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg5_39ab"
+],
+"imports": [],
+"globals": [
+28028
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_035a",
+"seg": 9,
+"off": 858,
+"end": 946,
+"insns": 27,
+"rets": [
+"retf 10"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg5_39ab"
+],
+"imports": [],
+"globals": [
+28028
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_03b2",
+"seg": 9,
+"off": 946,
+"end": 1037,
+"insns": 28,
+"rets": [
+"retf 10"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg8_2958"
+],
+"imports": [],
+"globals": [
+28028
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_040d",
+"seg": 9,
+"off": 1037,
+"end": 1128,
+"insns": 28,
+"rets": [
+"retf 10"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg5_2f80",
+"seg8_2958",
+"seg9_08ea",
+"seg9_1555"
+],
+"imports": [],
+"globals": [
+28028
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_0468",
+"seg": 9,
+"off": 1128,
+"end": 1219,
+"insns": 28,
+"rets": [
+"retf 10"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg5_6547"
+],
+"imports": [],
+"globals": [
+28028
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_04c3",
+"seg": 9,
+"off": 1219,
+"end": 2282,
+"insns": 359,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg4_34eb"
+],
+"callers": [
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+28034,
+47594,
+54924,
+54946,
+54974
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_08ea",
+"seg": 9,
+"off": 2282,
+"end": 2440,
+"insns": 56,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [
+"seg10_1941",
+"seg9_040d"
+],
+"callers": [
+"seg5_2f80",
+"seg5_39ab",
+"seg8_2958",
+"seg9_1555"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_0988",
+"seg": 9,
+"off": 2440,
+"end": 2696,
+"insns": 93,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg4_34eb"
+],
+"callers": [
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+28034,
+54946
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_0a88",
+"seg": 9,
+"off": 2696,
+"end": 2749,
+"insns": 17,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg9_0abd"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_0abd",
+"seg": 9,
+"off": 2749,
+"end": 3578,
+"insns": 314,
+"rets": [
+"retf 10"
+],
+"far": true,
+"callees": [
+"seg9_0a88"
+],
+"callers": [],
+"imports": [],
+"globals": [
+54824,
+54826
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_0dfa",
+"seg": 9,
+"off": 3578,
+"end": 3631,
+"insns": 17,
+"rets": [
+"ret 2"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg9_0e2f"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_0e2f",
+"seg": 9,
+"off": 3631,
+"end": 5461,
+"insns": 651,
+"rets": [
+"retf 10"
+],
+"far": true,
+"callees": [
+"seg10_1941",
+"seg6_3341",
+"seg9_01db",
+"seg9_0dfa"
+],
+"callers": [
+"seg5_6a6f",
+"seg8_2958"
+],
+"imports": [],
+"globals": [
+55566
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_1555",
+"seg": 9,
+"off": 5461,
+"end": 9198,
+"insns": 1351,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_1bce",
+"seg4_3652",
+"seg4_37de",
+"seg6_32d2",
+"seg6_3341",
+"seg9_0002",
+"seg9_0056",
+"seg9_040d",
+"seg9_08ea"
+],
+"callers": [
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+28030,
+28034,
+47578,
+47592,
+47594,
+54810,
+54824,
+54826,
+54828,
+54830,
+54832,
+54834,
+54842,
+54876,
+54946,
+54964,
+54974,
+55029
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_23ee",
+"seg": 9,
+"off": 9198,
+"end": 9243,
+"insns": 15,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg1_3efd"
+],
+"callers": [
+"seg9_2517",
+"seg9_29c5",
+"seg9_2a21"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_241b",
+"seg": 9,
+"off": 9243,
+"end": 9288,
+"insns": 16,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg1_3f18"
+],
+"callers": [
+"seg9_28a9",
+"seg9_3229",
+"seg9_33a9"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_2448",
+"seg": 9,
+"off": 9288,
+"end": 9326,
+"insns": 13,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg9_2517",
+"seg9_29c5",
+"seg9_2a21",
+"seg9_3229"
+],
+"imports": [],
+"globals": [
+5490
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_246e",
+"seg": 9,
+"off": 9326,
+"end": 9396,
+"insns": 30,
+"rets": [
+"ret 8"
+],
+"far": false,
+"callees": [
+"seg10_05a8",
+"seg10_0ae8",
+"seg10_0b23"
+],
+"callers": [
+"seg9_25bf",
+"seg9_2a21"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_24b4",
+"seg": 9,
+"off": 9396,
+"end": 9413,
+"insns": 8,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [
+"seg10_0ba4"
+],
+"callers": [
+"seg9_25bf",
+"seg9_2a21"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_24c5",
+"seg": 9,
+"off": 9413,
+"end": 9443,
+"insns": 11,
+"rets": [
+"ret 4"
+],
+"far": false,
+"callees": [
+"seg10_1b59"
+],
+"callers": [
+"seg9_25bf"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_24e3",
+"seg": 9,
+"off": 9443,
+"end": 9466,
+"insns": 10,
+"rets": [
+"ret 8"
+],
+"far": false,
+"callees": [
+"seg10_0c76"
+],
+"callers": [
+"seg9_25bf",
+"seg9_2a21"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_24fa",
+"seg": 9,
+"off": 9466,
+"end": 9495,
+"insns": 15,
+"rets": [
+"ret 10"
+],
+"far": false,
+"callees": [
+"seg10_0c0e"
+],
+"callers": [
+"seg9_2517",
+"seg9_25bf",
+"seg9_29c5",
+"seg9_2a21"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_2517",
+"seg": 9,
+"off": 9495,
+"end": 9663,
+"insns": 59,
+"rets": [
+"ret 8"
+],
+"far": false,
+"callees": [
+"seg9_23ee",
+"seg9_2448",
+"seg9_24fa"
+],
+"callers": [
+"seg9_28a9"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_25bf",
+"seg": 9,
+"off": 9663,
+"end": 9890,
+"insns": 84,
+"rets": [
+"retf 16"
+],
+"far": true,
+"callees": [
+"seg9_246e",
+"seg9_24b4",
+"seg9_24c5",
+"seg9_24e3",
+"seg9_24fa"
+],
+"callers": [
+"seg7_36be",
+"seg7_389f"
+],
+"imports": [
+"KERNEL.GlobalDOSAlloc"
+],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_26a2",
+"seg": 9,
+"off": 9890,
+"end": 10296,
+"insns": 127,
+"rets": [
+"retf 12"
+],
+"far": true,
+"callees": [
+"seg10_0e29",
+"seg10_0e4c",
+"seg9_34ad",
+"seg9_34f5",
+"seg9_35b8",
+"seg9_35cb",
+"seg9_38cd"
+],
+"callers": [
+"seg2_539b"
+],
+"imports": [
+"KERNEL.AllocDStoCSAlias",
+"KERNEL.AllocSelector",
+"KERNEL.GlobalDOSAlloc",
+"KERNEL.PrestoChangoSelector"
+],
+"globals": [
+28008,
+28010,
+28012,
+28014,
+28016,
+28018,
+28020,
+28022,
+28024
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_2838",
+"seg": 9,
+"off": 10296,
+"end": 10393,
+"insns": 28,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg9_35a8",
+"seg9_35cb"
+],
+"callers": [
+"seg6_2c39"
+],
+"imports": [
+"KERNEL.FreeSelector",
+"KERNEL.GlobalDOSFree"
+],
+"globals": [
+28010,
+28014,
+28018,
+28024
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_2899",
+"seg": 9,
+"off": 10393,
+"end": 10409,
+"insns": 7,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg7_38f0"
+],
+"imports": [
+"KERNEL.GlobalDOSFree"
+],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_28a9",
+"seg": 9,
+"off": 10409,
+"end": 10650,
+"insns": 77,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [
+"seg9_241b",
+"seg9_2517",
+"seg9_34c0",
+"seg9_3775",
+"seg9_38f5"
+],
+"callers": [
+"seg6_2e8c",
+"seg9_2a21"
+],
+"imports": [],
+"globals": [
+5490,
+28008
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_299a",
+"seg": 9,
+"off": 10650,
+"end": 10673,
+"insns": 12,
+"rets": [
+"ret 10"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg9_29c5",
+"seg9_2a21"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_29b1",
+"seg": 9,
+"off": 10673,
+"end": 10693,
+"insns": 12,
+"rets": [
+"ret 6"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg9_3229"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_29c5",
+"seg": 9,
+"off": 10693,
+"end": 10785,
+"insns": 36,
+"rets": [
+"ret 12"
+],
+"far": false,
+"callees": [
+"seg9_23ee",
+"seg9_2448",
+"seg9_24fa",
+"seg9_299a"
+],
+"callers": [
+"seg9_2a21"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_2a21",
+"seg": 9,
+"off": 10785,
+"end": 12841,
+"insns": 761,
+"rets": [
+"retf 12"
+],
+"far": true,
+"callees": [
+"seg10_0f60",
+"seg10_0f9d",
+"seg10_1bf2",
+"seg9_23ee",
+"seg9_2448",
+"seg9_246e",
+"seg9_24b4",
+"seg9_24e3",
+"seg9_24fa",
+"seg9_28a9",
+"seg9_299a",
+"seg9_29c5"
+],
+"callers": [
+"seg6_34d3"
+],
+"imports": [],
+"globals": [
+2524,
+2525,
+2526,
+2527,
+2528,
+2529,
+2530,
+2531
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_3229",
+"seg": 9,
+"off": 12841,
+"end": 13225,
+"insns": 138,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg9_241b",
+"seg9_2448",
+"seg9_29b1",
+"seg9_33a9"
+],
+"callers": [
+"seg6_34a3"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_33a9",
+"seg": 9,
+"off": 13225,
+"end": 13327,
+"insns": 31,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg9_241b",
+"seg9_3917"
+],
+"callers": [
+"seg6_340a",
+"seg6_3882",
+"seg9_3229"
+],
+"imports": [],
+"globals": [
+28008
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_340f",
+"seg": 9,
+"off": 13327,
+"end": 13345,
+"insns": 9,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_0002"
+],
+"imports": [],
+"globals": [
+28008,
+28010,
+28012
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_34ad",
+"seg": 9,
+"off": 13485,
+"end": 13504,
+"insns": 8,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg9_26a2"
+],
+"imports": [],
+"globals": [
+13483
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_34c0",
+"seg": 9,
+"off": 13504,
+"end": 13557,
+"insns": 24,
+"rets": [
+"retf 10"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg9_28a9"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_34f5",
+"seg": 9,
+"off": 13557,
+"end": 13736,
+"insns": 52,
+"rets": [
+"retf 12"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg9_26a2"
+],
+"imports": [],
+"globals": [
+13453,
+13457,
+13459,
+13461,
+13465,
+13469,
+13471,
+13475,
+13477,
+13481
+],
+"ports": [],
+"ints": [],
+"indirect": 2
+},
+{
+"name": "seg9_35a8",
+"seg": 9,
+"off": 13736,
+"end": 13752,
+"insns": 7,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg9_2838"
+],
+"imports": [],
+"globals": [
+13457
+],
+"ports": [],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg9_35b8",
+"seg": 9,
+"off": 13752,
+"end": 13757,
+"insns": 2,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_2b60",
+"seg6_2c59",
+"seg6_2c8a",
+"seg9_26a2"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_35cb",
+"seg": 9,
+"off": 13771,
+"end": 13781,
+"insns": 3,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg2_539b",
+"seg9_26a2",
+"seg9_2838"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_3600",
+"seg": 9,
+"off": 13824,
+"end": 13876,
+"insns": 17,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg9_3634"
+],
+"imports": [],
+"globals": [
+13820,
+13822
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_3634",
+"seg": 9,
+"off": 13876,
+"end": 14130,
+"insns": 60,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [
+"seg9_3600"
+],
+"callers": [
+"seg6_36e1"
+],
+"imports": [],
+"globals": [
+13457,
+13461
+],
+"ports": [],
+"ints": [],
+"indirect": 4
+},
+{
+"name": "seg9_373b",
+"seg": 9,
+"off": 14139,
+"end": 14155,
+"insns": 7,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg3_455d",
+"seg6_34a3",
+"seg6_3784"
+],
+"imports": [],
+"globals": [
+13457
+],
+"ports": [],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg9_3775",
+"seg": 9,
+"off": 14197,
+"end": 14228,
+"insns": 11,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg9_28a9"
+],
+"imports": [],
+"globals": [
+13457
+],
+"ports": [],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg9_3794",
+"seg": 9,
+"off": 14228,
+"end": 14263,
+"insns": 13,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg6_32d2",
+"seg6_3341",
+"seg6_38e9"
+],
+"imports": [],
+"globals": [
+13457
+],
+"ports": [],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg9_37d5",
+"seg": 9,
+"off": 14293,
+"end": 14319,
+"insns": 10,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg2_0ce8",
+"seg3_455d",
+"seg6_32d2",
+"seg6_3341",
+"seg6_340a",
+"seg6_3784",
+"seg6_3882",
+"seg6_38e9"
+],
+"imports": [],
+"globals": [
+13457
+],
+"ports": [],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg9_380c",
+"seg": 9,
+"off": 14348,
+"end": 14377,
+"insns": 11,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg6_3341"
+],
+"imports": [],
+"globals": [
+13457
+],
+"ports": [],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg9_3882",
+"seg": 9,
+"off": 14466,
+"end": 14486,
+"insns": 9,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg2_0481",
+"seg3_455d",
+"seg5_6a6f",
+"seg6_2743",
+"seg6_27fb"
+],
+"imports": [],
+"globals": [
+13457
+],
+"ports": [],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg9_3896",
+"seg": 9,
+"off": 14486,
+"end": 14515,
+"insns": 11,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg6_2c59",
+"seg6_2c8a"
+],
+"imports": [],
+"globals": [
+13457
+],
+"ports": [],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg9_38b3",
+"seg": 9,
+"off": 14515,
+"end": 14541,
+"insns": 10,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg5_40a9",
+"seg5_6547",
+"seg5_6a6f"
+],
+"imports": [],
+"globals": [
+13457
+],
+"ports": [],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg9_38cd",
+"seg": 9,
+"off": 14541,
+"end": 14557,
+"insns": 7,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg9_26a2"
+],
+"imports": [],
+"globals": [
+13457
+],
+"ports": [],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg9_38f5",
+"seg": 9,
+"off": 14581,
+"end": 14615,
+"insns": 12,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg9_28a9"
+],
+"imports": [],
+"globals": [
+13457
+],
+"ports": [],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg9_3917",
+"seg": 9,
+"off": 14615,
+"end": 14646,
+"insns": 11,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg9_33a9"
+],
+"imports": [],
+"globals": [
+13457
+],
+"ports": [],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg9_394e",
+"seg": 9,
+"off": 14670,
+"end": 14696,
+"insns": 10,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg2_0481",
+"seg2_0dd5",
+"seg2_50fe",
+"seg3_455d",
+"seg4_3b86",
+"seg5_6a6f",
+"seg6_36e1"
+],
+"imports": [],
+"globals": [
+13457
+],
+"ports": [],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg9_3968",
+"seg": 9,
+"off": 14696,
+"end": 14722,
+"insns": 10,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg2_0481",
+"seg2_50fe",
+"seg4_095f",
+"seg4_3b86",
+"seg5_6a6f",
+"seg6_36e1"
+],
+"imports": [],
+"globals": [
+13457
+],
+"ports": [],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg9_3982",
+"seg": 9,
+"off": 14722,
+"end": 14738,
+"insns": 7,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg2_0481",
+"seg2_0d64",
+"seg3_455d",
+"seg5_6a6f",
+"seg6_2c39",
+"seg6_3784",
+"seg6_3882"
+],
+"imports": [],
+"globals": [
+13457
+],
+"ports": [],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg9_39a4",
+"seg": 9,
+"off": 14756,
+"end": 14804,
+"insns": 21,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_068e",
+"seg10_0693",
+"seg9_39d4",
+"seg9_3cef"
+],
+"callers": [
+"seg1_0002"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_39d4",
+"seg": 9,
+"off": 14804,
+"end": 14920,
+"insns": 50,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg9_3a48",
+"seg9_3a95",
+"seg9_3c79",
+"seg9_3fc7"
+],
+"callers": [
+"seg9_39a4"
+],
+"imports": [],
+"globals": [
+5492,
+59664,
+59665,
+59670,
+59676,
+59680,
+59681,
+59682
+],
+"ports": [],
+"ints": [
+"31"
+],
+"indirect": 0
+},
+{
+"name": "seg9_3a48",
+"seg": 9,
+"off": 14920,
+"end": 14997,
+"insns": 30,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg9_3fc7"
+],
+"callers": [
+"seg9_39d4"
+],
+"imports": [],
+"globals": [
+5492
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_3a95",
+"seg": 9,
+"off": 14997,
+"end": 15069,
+"insns": 30,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg9_3fc7"
+],
+"callers": [
+"seg9_39d4"
+],
+"imports": [],
+"globals": [
+59666,
+59667,
+59668,
+59672,
+59674,
+59678
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_3b01",
+"seg": 9,
+"off": 15105,
+"end": 15146,
+"insns": 22,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_028f",
+"seg9_3e35",
+"seg9_3e3c"
+],
+"callers": [
+"seg9_3ccd"
+],
+"imports": [],
+"globals": [
+59682
+],
+"ports": [],
+"ints": [
+"16"
+],
+"indirect": 0
+},
+{
+"name": "seg9_3bd2",
+"seg": 9,
+"off": 15314,
+"end": 15358,
+"insns": 15,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg9_3ebd"
+],
+"callers": [
+"seg2_0481",
+"seg7_227d"
+],
+"imports": [],
+"globals": [
+59672,
+59673,
+59674,
+59675
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_3c0a",
+"seg": 9,
+"off": 15370,
+"end": 15382,
+"insns": 5,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg9_3eb6"
+],
+"callers": [
+"seg2_0481"
+],
+"imports": [],
+"globals": [
+59673
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_3c79",
+"seg": 9,
+"off": 15481,
+"end": 15495,
+"insns": 6,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg9_39d4"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_3c87",
+"seg": 9,
+"off": 15495,
+"end": 15540,
+"insns": 20,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg3_455d",
+"seg4_2e6c",
+"seg5_6a6f",
+"seg6_2339",
+"seg6_31f7",
+"seg6_3288",
+"seg7_341a"
+],
+"imports": [],
+"globals": [],
+"ports": [
+"42",
+"43",
+"61"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_3cb4",
+"seg": 9,
+"off": 15540,
+"end": 15547,
+"insns": 4,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg2_0481",
+"seg3_455d",
+"seg4_095f",
+"seg4_165e",
+"seg4_1c10",
+"seg5_6a6f",
+"seg6_2339",
+"seg6_3288",
+"seg6_3784",
+"seg7_30e8",
+"seg7_341a"
+],
+"imports": [],
+"globals": [],
+"ports": [
+"61"
+],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_3cbb",
+"seg": 9,
+"off": 15547,
+"end": 15565,
+"insns": 8,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg4_1c10"
+],
+"imports": [],
+"globals": [
+59681
+],
+"ports": [],
+"ints": [
+"16"
+],
+"indirect": 0
+},
+{
+"name": "seg9_3ccd",
+"seg": 9,
+"off": 15565,
+"end": 15599,
+"insns": 14,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg9_3b01"
+],
+"callers": [
+"seg1_238f",
+"seg4_1c10"
+],
+"imports": [],
+"globals": [
+59681
+],
+"ports": [],
+"ints": [
+"16"
+],
+"indirect": 0
+},
+{
+"name": "seg9_3cef",
+"seg": 9,
+"off": 15599,
+"end": 15642,
+"insns": 13,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg9_39a4"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_3e35",
+"seg": 9,
+"off": 15925,
+"end": 16021,
+"insns": 46,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg9_3e3c",
+"seg9_3e95",
+"seg9_3eb6",
+"seg9_3ebd",
+"seg9_3fc7"
+],
+"callers": [
+"seg9_3b01"
+],
+"imports": [],
+"globals": [
+59670,
+59672,
+59674
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_3e3c",
+"seg": 9,
+"off": 15932,
+"end": 16021,
+"insns": 43,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg9_3e95",
+"seg9_3eb6",
+"seg9_3ebd",
+"seg9_3fc7"
+],
+"callers": [
+"seg9_3b01",
+"seg9_3e35"
+],
+"imports": [],
+"globals": [
+59670,
+59672,
+59674
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_3e95",
+"seg": 9,
+"off": 16021,
+"end": 16054,
+"insns": 14,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg9_3fc7"
+],
+"callers": [
+"seg9_3e35",
+"seg9_3e3c"
+],
+"imports": [],
+"globals": [
+59670,
+59672,
+59674,
+59675
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg9_3eb6",
+"seg": 9,
+"off": 16054,
+"end": 16338,
+"insns": 13,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg9_3c0a",
+"seg9_3e35",
+"seg9_3e3c"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [
+"10"
+],
+"indirect": 0
+},
+{
+"name": "seg9_3ebd",
+"seg": 9,
+"off": 16061,
+"end": 16338,
+"insns": 13,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg9_3bd2",
+"seg9_3e35",
+"seg9_3e3c"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [
+"10"
+],
+"indirect": 0
+},
+{
+"name": "seg9_3fc7",
+"seg": 9,
+"off": 16327,
+"end": 16338,
+"insns": 10,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg9_39d4",
+"seg9_3a48",
+"seg9_3a95",
+"seg9_3e35",
+"seg9_3e3c",
+"seg9_3e95"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [
+"10"
+],
+"indirect": 0
+},
+{
+"name": "seg10_0007",
+"seg": 10,
+"off": 7,
+"end": 279,
+"insns": 104,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_0117",
+"seg10_0610",
+"seg10_068e",
+"seg10_0693"
+],
+"callers": [
+"seg1_0002"
+],
+"imports": [],
+"globals": [
+5458,
+5472,
+5474,
+5482,
+5490,
+5492,
+5494,
+5496,
+5498,
+5500,
+60216,
+60218,
+60330,
+60332
+],
+"ports": [],
+"ints": [
+"2f",
+"31"
+],
+"indirect": 0
+},
+{
+"name": "seg10_0117",
+"seg": 10,
+"off": 279,
+"end": 299,
+"insns": 12,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg10_0007"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [
+"31"
+],
+"indirect": 0
+},
+{
+"name": "seg10_028f",
+"seg": 10,
+"off": 655,
+"end": 799,
+"insns": 57,
+"rets": [
+"ret 0",
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_0301",
+"seg10_031f"
+],
+"callers": [
+"seg1_0002",
+"seg1_238f",
+"seg2_0481",
+"seg2_0dd5",
+"seg2_5361",
+"seg4_337c",
+"seg5_6547",
+"seg6_39ff",
+"seg9_3b01"
+],
+"imports": [],
+"globals": [
+5472,
+5474,
+5476,
+5478,
+5480,
+5482,
+5484
+],
+"ports": [],
+"ints": [
+"21"
+],
+"indirect": 0
+},
+{
+"name": "seg10_0301",
+"seg": 10,
+"off": 769,
+"end": 799,
+"insns": 15,
+"rets": [
+"ret 0",
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg10_028f",
+"seg10_035c",
+"seg10_05af",
+"seg10_0d83",
+"seg10_1482",
+"seg10_1488",
+"seg10_1494",
+"seg10_149a",
+"seg10_14b4"
+],
+"imports": [],
+"globals": [
+5472,
+5474,
+5484
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_031f",
+"seg": 10,
+"off": 799,
+"end": 822,
+"insns": 11,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg10_028f",
+"seg10_035c",
+"seg10_05af",
+"seg10_0d83",
+"seg10_1482",
+"seg10_1488",
+"seg10_1494",
+"seg10_149a",
+"seg10_14b4"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_035c",
+"seg": 10,
+"off": 860,
+"end": 886,
+"insns": 71,
+"rets": [
+"ret 0",
+"retf 0",
+"retf 2"
+],
+"far": true,
+"callees": [
+"seg10_0301",
+"seg10_031f",
+"seg10_03f9"
+],
+"callers": [
+"seg4_0e07",
+"seg6_3c88"
+],
+"imports": [],
+"globals": [
+5472,
+5474,
+5476,
+5478,
+5480,
+5482,
+5484
+],
+"ports": [],
+"ints": [
+"21"
+],
+"indirect": 0
+},
+{
+"name": "seg10_03c4",
+"seg": 10,
+"off": 964,
+"end": 1017,
+"insns": 22,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_238f",
+"seg5_6547"
+],
+"imports": [
+"RTM.21"
+],
+"globals": [
+5460
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_03f9",
+"seg": 10,
+"off": 1017,
+"end": 1105,
+"insns": 33,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_0451",
+"seg10_046c"
+],
+"callers": [
+"seg10_035c"
+],
+"imports": [],
+"globals": [
+5462,
+5464,
+5468,
+5470,
+60334
+],
+"ports": [],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg10_0451",
+"seg": 10,
+"off": 1105,
+"end": 1132,
+"insns": 15,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg10_03f9",
+"seg10_049a"
+],
+"imports": [
+"RTM.5"
+],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_046c",
+"seg": 10,
+"off": 1132,
+"end": 1178,
+"insns": 17,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_049a",
+"seg10_04d6"
+],
+"callers": [
+"seg10_03f9"
+],
+"imports": [],
+"globals": [
+5460
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_049a",
+"seg": 10,
+"off": 1178,
+"end": 1238,
+"insns": 33,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_0451"
+],
+"callers": [
+"seg10_046c"
+],
+"imports": [],
+"globals": [
+10,
+5460,
+5464
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_04d6",
+"seg": 10,
+"off": 1238,
+"end": 1287,
+"insns": 19,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg10_046c"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_05a8",
+"seg": 10,
+"off": 1448,
+"end": 1455,
+"insns": 3,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_01ba",
+"seg1_138c",
+"seg1_1982",
+"seg1_19f1",
+"seg2_2ae3",
+"seg2_2f2b",
+"seg2_3ebc",
+"seg4_1c10",
+"seg4_2097",
+"seg4_241a",
+"seg6_2e8c",
+"seg6_3abe",
+"seg6_3b08",
+"seg6_3b72",
+"seg6_3bbf",
+"seg6_3c31",
+"seg7_1ee5",
+"seg7_30e8",
+"seg7_3323",
+"seg7_36be",
+"seg9_246e"
+],
+"imports": [],
+"globals": [
+5484
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_05af",
+"seg": 10,
+"off": 1455,
+"end": 1469,
+"insns": 63,
+"rets": [
+"ret 0",
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_0301",
+"seg10_031f"
+],
+"callers": [
+"seg1_01ba",
+"seg1_138c",
+"seg1_238f",
+"seg7_227d",
+"seg7_30e8",
+"seg7_36be"
+],
+"imports": [],
+"globals": [
+5472,
+5474,
+5476,
+5478,
+5480,
+5482,
+5484
+],
+"ports": [],
+"ints": [
+"21"
+],
+"indirect": 0
+},
+{
+"name": "seg10_0610",
+"seg": 10,
+"off": 1552,
+"end": 1635,
+"insns": 44,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg10_0007"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_068e",
+"seg": 10,
+"off": 1678,
+"end": 1764,
+"insns": 30,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg10_06e8",
+"seg10_0724"
+],
+"callers": [
+"seg10_0007",
+"seg9_39a4"
+],
+"imports": [],
+"globals": [
+5484
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0693",
+"seg": 10,
+"off": 1683,
+"end": 1764,
+"insns": 30,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg10_06e8",
+"seg10_0724"
+],
+"callers": [
+"seg10_0007",
+"seg9_39a4"
+],
+"imports": [],
+"globals": [
+5484
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_06e8",
+"seg": 10,
+"off": 1768,
+"end": 1828,
+"insns": 21,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg10_0724"
+],
+"callers": [
+"seg10_068e",
+"seg10_0693"
+],
+"imports": [],
+"globals": [
+5484
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0724",
+"seg": 10,
+"off": 1828,
+"end": 1845,
+"insns": 11,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg10_068e",
+"seg10_0693",
+"seg10_06e8"
+],
+"imports": [],
+"globals": [
+5484
+],
+"ports": [],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg10_0821",
+"seg": 10,
+"off": 2081,
+"end": 2160,
+"insns": 34,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_0943"
+],
+"callers": [
+"seg10_09a5",
+"seg10_0a2b",
+"seg10_0ab3"
+],
+"imports": [],
+"globals": [
+5484
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0870",
+"seg": 10,
+"off": 2160,
+"end": 2247,
+"insns": 42,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_0943"
+],
+"callers": [
+"seg10_0907",
+"seg10_0a2b",
+"seg10_0ab3"
+],
+"imports": [],
+"globals": [
+5484
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0907",
+"seg": 10,
+"off": 2311,
+"end": 2344,
+"insns": 13,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg10_0870",
+"seg10_0951"
+],
+"callers": [
+"seg1_238f",
+"seg4_337c",
+"seg6_39ff"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0928",
+"seg": 10,
+"off": 2344,
+"end": 2371,
+"insns": 10,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg10_0951"
+],
+"callers": [
+"seg2_0481",
+"seg2_5a87"
+],
+"imports": [],
+"globals": [
+5484
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0943",
+"seg": 10,
+"off": 2371,
+"end": 2385,
+"insns": 7,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg10_0821",
+"seg10_0870",
+"seg10_09a5"
+],
+"imports": [],
+"globals": [
+5484
+],
+"ports": [],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg10_0951",
+"seg": 10,
+"off": 2385,
+"end": 2399,
+"insns": 7,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg10_0907",
+"seg10_0928"
+],
+"imports": [],
+"globals": [
+5484
+],
+"ports": [],
+"ints": [],
+"indirect": 1
+},
+{
+"name": "seg10_09a5",
+"seg": 10,
+"off": 2469,
+"end": 2544,
+"insns": 25,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg10_0821",
+"seg10_0943"
+],
+"callers": [
+"seg2_5a87"
+],
+"imports": [],
+"globals": [
+5484
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0a2b",
+"seg": 10,
+"off": 2603,
+"end": 2647,
+"insns": 20,
+"rets": [
+"retf 6"
+],
+"far": true,
+"callees": [
+"seg10_0821",
+"seg10_0870"
+],
+"callers": [
+"seg1_238f",
+"seg2_0481",
+"seg4_337c",
+"seg6_39ff"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0ab3",
+"seg": 10,
+"off": 2739,
+"end": 2791,
+"insns": 25,
+"rets": [
+"retf 6"
+],
+"far": true,
+"callees": [
+"seg10_0821",
+"seg10_0870",
+"seg10_19e3"
+],
+"callers": [
+"seg1_238f"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0ae8",
+"seg": 10,
+"off": 2792,
+"end": 2851,
+"insns": 30,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_3d21",
+"seg2_2ae3",
+"seg2_2f2b",
+"seg2_3ebc",
+"seg4_1c10",
+"seg4_2097",
+"seg4_241a",
+"seg6_2e8c",
+"seg6_3bbf",
+"seg6_3c31",
+"seg7_30e8",
+"seg7_3323",
+"seg7_341a",
+"seg7_36be",
+"seg9_246e"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0b23",
+"seg": 10,
+"off": 2851,
+"end": 2952,
+"insns": 40,
+"rets": [
+"retf 6"
+],
+"far": true,
+"callees": [
+"seg10_0ba4"
+],
+"callers": [
+"seg2_2ae3",
+"seg2_3ebc",
+"seg4_1c10",
+"seg4_241a",
+"seg6_2e8c",
+"seg6_3bbf",
+"seg6_3c31",
+"seg7_30e8",
+"seg7_3323",
+"seg7_36be",
+"seg9_246e"
+],
+"imports": [],
+"globals": [
+5484,
+5502
+],
+"ports": [],
+"ints": [
+"21"
+],
+"indirect": 0
+},
+{
+"name": "seg10_0b2c",
+"seg": 10,
+"off": 2860,
+"end": 2952,
+"insns": 38,
+"rets": [
+"retf 6"
+],
+"far": true,
+"callees": [
+"seg10_0ba4"
+],
+"callers": [
+"seg1_3d21",
+"seg2_2f2b",
+"seg4_2097",
+"seg7_341a"
+],
+"imports": [],
+"globals": [
+5484
+],
+"ports": [],
+"ints": [
+"21"
+],
+"indirect": 0
+},
+{
+"name": "seg10_0ba4",
+"seg": 10,
+"off": 2980,
+"end": 3017,
+"insns": 13,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg10_0bc9"
+],
+"callers": [
+"seg10_0b23",
+"seg10_0b2c",
+"seg1_01ba",
+"seg1_138c",
+"seg1_1982",
+"seg1_19f1",
+"seg1_3d21",
+"seg2_0481",
+"seg2_07d5",
+"seg2_15f9",
+"seg2_2ae3",
+"seg2_2f2b",
+"seg2_3ebc",
+"seg2_5a87",
+"seg3_0078",
+"seg3_0388",
+"seg4_095f",
+"seg4_1c10",
+"seg4_2097",
+"seg4_241a",
+"seg5_2e33",
+"seg6_2e8c",
+"seg6_3c31",
+"seg7_1ee5",
+"seg7_30e8",
+"seg7_3323",
+"seg7_341a",
+"seg7_36be",
+"seg9_24b4"
+],
+"imports": [],
+"globals": [
+5484
+],
+"ports": [],
+"ints": [
+"21"
+],
+"indirect": 0
+},
+{
+"name": "seg10_0bc9",
+"seg": 10,
+"off": 3017,
+"end": 3032,
+"insns": 4,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg10_0ba4",
+"seg10_0c0e",
+"seg10_0c15",
+"seg10_0c76"
+],
+"imports": [],
+"globals": [
+5484
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0c0e",
+"seg": 10,
+"off": 3086,
+"end": 3190,
+"insns": 43,
+"rets": [
+"retf 14"
+],
+"far": true,
+"callees": [
+"seg10_0bc9"
+],
+"callers": [
+"seg2_2ae3",
+"seg2_3ebc",
+"seg4_1c10",
+"seg4_241a",
+"seg6_2cbb",
+"seg6_2e8c",
+"seg6_3b08",
+"seg7_3323",
+"seg7_36be",
+"seg9_24fa"
+],
+"imports": [],
+"globals": [
+5484
+],
+"ports": [],
+"ints": [
+"21"
+],
+"indirect": 0
+},
+{
+"name": "seg10_0c15",
+"seg": 10,
+"off": 3093,
+"end": 3190,
+"insns": 42,
+"rets": [
+"retf 14"
+],
+"far": true,
+"callees": [
+"seg10_0bc9"
+],
+"callers": [
+"seg2_2f2b",
+"seg4_2097",
+"seg6_3abe"
+],
+"imports": [],
+"globals": [
+5484
+],
+"ports": [],
+"ints": [
+"21"
+],
+"indirect": 0
+},
+{
+"name": "seg10_0c76",
+"seg": 10,
+"off": 3190,
+"end": 3238,
+"insns": 19,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [
+"seg10_0bc9"
+],
+"callers": [
+"seg2_2ae3",
+"seg4_241a",
+"seg6_2cbb",
+"seg6_2e8c",
+"seg6_3b72",
+"seg9_24e3"
+],
+"imports": [],
+"globals": [
+5484
+],
+"ports": [],
+"ints": [
+"21"
+],
+"indirect": 0
+},
+{
+"name": "seg10_0ca6",
+"seg": 10,
+"off": 3238,
+"end": 3317,
+"insns": 38,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [
+"seg10_0cfc"
+],
+"callers": [
+"seg1_238f",
+"seg2_0481",
+"seg2_2ae3"
+],
+"imports": [],
+"globals": [
+5482
+],
+"ports": [],
+"ints": [
+"21"
+],
+"indirect": 0
+},
+{
+"name": "seg10_0cf5",
+"seg": 10,
+"off": 3317,
+"end": 3324,
+"insns": 4,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_0cfc"
+],
+"callers": [
+"seg1_238f",
+"seg2_2ae3"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0cfc",
+"seg": 10,
+"off": 3324,
+"end": 3374,
+"insns": 24,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg10_0ca6",
+"seg10_0cf5"
+],
+"imports": [],
+"globals": [
+5482
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0d2e",
+"seg": 10,
+"off": 3374,
+"end": 3398,
+"insns": 9,
+"rets": [
+"retf 10"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_2b60"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0d46",
+"seg": 10,
+"off": 3398,
+"end": 3459,
+"insns": 25,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_37e3",
+"seg2_0111",
+"seg3_0f70",
+"seg3_455d",
+"seg4_00d9",
+"seg6_0002",
+"seg6_2743",
+"seg6_27fb",
+"seg6_298f",
+"seg6_2a6d"
+],
+"imports": [],
+"globals": [
+5500
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0d83",
+"seg": 10,
+"off": 3459,
+"end": 3625,
+"insns": 136,
+"rets": [
+"ret 0",
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_0301",
+"seg10_031f"
+],
+"callers": [
+"seg10_1b42",
+"seg10_1b59",
+"seg1_238f",
+"seg1_37e3",
+"seg3_0f70",
+"seg4_0002",
+"seg4_00d9",
+"seg4_3d96",
+"seg5_6547",
+"seg8_0002"
+],
+"imports": [],
+"globals": [
+5472,
+5474,
+5476,
+5478,
+5480,
+5482,
+5484,
+5500
+],
+"ports": [],
+"ints": [
+"21"
+],
+"indirect": 0
+},
+{
+"name": "seg10_0e29",
+"seg": 10,
+"off": 3625,
+"end": 3660,
+"insns": 14,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg3_3a8c",
+"seg3_3dad",
+"seg3_3f71",
+"seg5_297b",
+"seg5_2b8a",
+"seg5_2cb1",
+"seg6_053e",
+"seg6_0715",
+"seg9_26a2"
+],
+"imports": [],
+"globals": [
+5500
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0e4c",
+"seg": 10,
+"off": 3660,
+"end": 3695,
+"insns": 14,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg3_455d",
+"seg6_053e",
+"seg6_0715",
+"seg9_26a2"
+],
+"imports": [],
+"globals": [
+5500
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0e6f",
+"seg": 10,
+"off": 3695,
+"end": 3721,
+"insns": 12,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_01ba",
+"seg1_138c",
+"seg1_19f1",
+"seg1_238f",
+"seg2_07d5",
+"seg2_1288",
+"seg2_2ae3",
+"seg2_2f2b",
+"seg2_57a5",
+"seg2_63bd",
+"seg3_0078",
+"seg3_455d",
+"seg4_095f",
+"seg4_1c10",
+"seg4_2097",
+"seg4_241a",
+"seg5_2e33",
+"seg5_40a9",
+"seg5_56c3",
+"seg5_5ab5",
+"seg5_6547",
+"seg6_2e8c",
+"seg6_34d3",
+"seg6_39ff",
+"seg7_0ba1",
+"seg7_10bb",
+"seg7_14c8",
+"seg7_1ee5",
+"seg7_30e8",
+"seg7_3323",
+"seg7_341a",
+"seg7_36be",
+"seg7_389f"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0e89",
+"seg": 10,
+"off": 3721,
+"end": 3757,
+"insns": 16,
+"rets": [
+"retf 10"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg10_1017",
+"seg1_01ba",
+"seg1_138c",
+"seg1_19f1",
+"seg1_238f",
+"seg1_3d21",
+"seg2_0481",
+"seg2_07d5",
+"seg2_11e1",
+"seg2_1288",
+"seg2_1365",
+"seg2_1400",
+"seg2_28ee",
+"seg2_2ae3",
+"seg2_328c",
+"seg2_3cb2",
+"seg2_3ebc",
+"seg2_4a71",
+"seg2_57a5",
+"seg3_0078",
+"seg3_455d",
+"seg4_095f",
+"seg4_1c10",
+"seg4_2097",
+"seg4_241a",
+"seg5_2e33",
+"seg5_40a9",
+"seg5_6547",
+"seg5_6a6f",
+"seg6_2e8c",
+"seg6_34d3",
+"seg6_36e1",
+"seg7_0ba1",
+"seg7_10bb",
+"seg7_14c8",
+"seg7_1ee5",
+"seg7_30e8"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0ead",
+"seg": 10,
+"off": 3757,
+"end": 3822,
+"insns": 29,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg10_1017",
+"seg1_238f",
+"seg2_0481",
+"seg2_07d5",
+"seg6_3b08",
+"seg6_3b72",
+"seg7_0ba1"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0eee",
+"seg": 10,
+"off": 3822,
+"end": 3866,
+"insns": 19,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg10_1017",
+"seg1_01ba",
+"seg1_138c",
+"seg1_19f1",
+"seg1_238f",
+"seg2_0481",
+"seg2_07d5",
+"seg2_1288",
+"seg2_2ae3",
+"seg2_2f2b",
+"seg2_57a5",
+"seg2_63bd",
+"seg3_0078",
+"seg3_455d",
+"seg4_095f",
+"seg4_1c10",
+"seg4_2097",
+"seg4_241a",
+"seg5_2e33",
+"seg5_40a9",
+"seg5_56c3",
+"seg5_5ab5",
+"seg5_6547",
+"seg6_2e8c",
+"seg6_34d3",
+"seg6_39ff",
+"seg7_0ba1",
+"seg7_10bb",
+"seg7_14c8",
+"seg7_1ee5",
+"seg7_30e8",
+"seg7_3323",
+"seg7_341a",
+"seg7_36be",
+"seg7_389f"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0f1a",
+"seg": 10,
+"off": 3866,
+"end": 3936,
+"insns": 38,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg6_2e8c",
+"seg6_34d3",
+"seg7_1ee5",
+"seg7_30e8"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0f60",
+"seg": 10,
+"off": 3936,
+"end": 3979,
+"insns": 20,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_138c",
+"seg1_19f1",
+"seg1_238f",
+"seg2_0481",
+"seg2_07d5",
+"seg2_2ae3",
+"seg2_3ebc",
+"seg2_539b",
+"seg4_1c10",
+"seg5_6547",
+"seg6_3126",
+"seg6_36e1",
+"seg7_0202",
+"seg7_0599",
+"seg7_0ba1",
+"seg7_1ee5",
+"seg9_2a21"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0f8b",
+"seg": 10,
+"off": 3979,
+"end": 3997,
+"insns": 8,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg2_5a87",
+"seg3_455d",
+"seg4_1c10",
+"seg5_6547",
+"seg6_2e8c",
+"seg6_3126",
+"seg7_0ba1",
+"seg7_10bb",
+"seg7_14c8",
+"seg7_3323",
+"seg7_341a"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_0f9d",
+"seg": 10,
+"off": 3997,
+"end": 4024,
+"insns": 11,
+"rets": [
+"retf 6"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg6_3b08",
+"seg6_3b72",
+"seg9_2a21"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_1017",
+"seg": 10,
+"off": 4119,
+"end": 4230,
+"insns": 50,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [
+"seg10_0e89",
+"seg10_0ead",
+"seg10_0eee"
+],
+"callers": [
+"seg2_0481",
+"seg2_2ae3",
+"seg2_3ebc",
+"seg4_1c10",
+"seg7_1ee5"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_116d",
+"seg": 10,
+"off": 4461,
+"end": 4919,
+"insns": 102,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg10_1488",
+"seg10_14d8",
+"seg10_1547"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_1171",
+"seg": 10,
+"off": 4465,
+"end": 4919,
+"insns": 101,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg10_1482",
+"seg10_14ce",
+"seg10_15ba",
+"seg10_15cd",
+"seg10_18f2"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_1234",
+"seg": 10,
+"off": 4660,
+"end": 4919,
+"insns": 122,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg10_1494",
+"seg10_14e2",
+"seg10_18d9",
+"seg10_18f2"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_1337",
+"seg": 10,
+"off": 4919,
+"end": 5038,
+"insns": 75,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg10_149a",
+"seg10_14ec"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_13ae",
+"seg": 10,
+"off": 5038,
+"end": 5080,
+"insns": 24,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_13c5"
+],
+"callers": [
+"seg10_15ba",
+"seg10_15cd"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_13c5",
+"seg": 10,
+"off": 5061,
+"end": 5080,
+"insns": 10,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg10_13ae"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_13d8",
+"seg": 10,
+"off": 5080,
+"end": 5140,
+"insns": 29,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg10_14a8"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_1414",
+"seg": 10,
+"off": 5140,
+"end": 5250,
+"insns": 51,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg10_14b4"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_1482",
+"seg": 10,
+"off": 5250,
+"end": 5320,
+"insns": 63,
+"rets": [
+"ret 0",
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_0301",
+"seg10_031f",
+"seg10_1171"
+],
+"callers": [
+"seg2_0111"
+],
+"imports": [],
+"globals": [
+5472,
+5474,
+5476,
+5478,
+5480,
+5482,
+5484
+],
+"ports": [],
+"ints": [
+"21"
+],
+"indirect": 0
+},
+{
+"name": "seg10_1488",
+"seg": 10,
+"off": 5256,
+"end": 5320,
+"insns": 63,
+"rets": [
+"ret 0",
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_0301",
+"seg10_031f",
+"seg10_116d"
+],
+"callers": [
+"seg2_0111"
+],
+"imports": [],
+"globals": [
+5472,
+5474,
+5476,
+5478,
+5480,
+5482,
+5484
+],
+"ports": [],
+"ints": [
+"21"
+],
+"indirect": 0
+},
+{
+"name": "seg10_1494",
+"seg": 10,
+"off": 5268,
+"end": 5320,
+"insns": 63,
+"rets": [
+"ret 0",
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_0301",
+"seg10_031f",
+"seg10_1234"
+],
+"callers": [
+"seg2_0111"
+],
+"imports": [],
+"globals": [
+5472,
+5474,
+5476,
+5478,
+5480,
+5482,
+5484
+],
+"ports": [],
+"ints": [
+"21"
+],
+"indirect": 0
+},
+{
+"name": "seg10_149a",
+"seg": 10,
+"off": 5274,
+"end": 5326,
+"insns": 67,
+"rets": [
+"ret 0",
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_0301",
+"seg10_031f",
+"seg10_1337"
+],
+"callers": [
+"seg2_0111"
+],
+"imports": [],
+"globals": [
+5472,
+5474,
+5476,
+5478,
+5480,
+5482,
+5484
+],
+"ports": [],
+"ints": [
+"21"
+],
+"indirect": 0
+},
+{
+"name": "seg10_14a8",
+"seg": 10,
+"off": 5288,
+"end": 5292,
+"insns": 2,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_13d8"
+],
+"callers": [
+"seg2_0111"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_14b4",
+"seg": 10,
+"off": 5300,
+"end": 5314,
+"insns": 64,
+"rets": [
+"ret 0",
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_0301",
+"seg10_031f",
+"seg10_1414"
+],
+"callers": [
+"seg2_0111"
+],
+"imports": [],
+"globals": [
+5472,
+5474,
+5476,
+5478,
+5480,
+5482,
+5484
+],
+"ports": [],
+"ints": [
+"21"
+],
+"indirect": 0
+},
+{
+"name": "seg10_14ce",
+"seg": 10,
+"off": 5326,
+"end": 5336,
+"insns": 8,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_1171"
+],
+"callers": [
+"seg10_15ba",
+"seg10_15cd"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_14d8",
+"seg": 10,
+"off": 5336,
+"end": 5346,
+"insns": 8,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_116d"
+],
+"callers": [
+"seg10_15ba",
+"seg10_15cd"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_14e2",
+"seg": 10,
+"off": 5346,
+"end": 5356,
+"insns": 8,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_1234"
+],
+"callers": [
+"seg10_15ba",
+"seg10_15cd"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_14ec",
+"seg": 10,
+"off": 5356,
+"end": 5366,
+"insns": 8,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_1337"
+],
+"callers": [
+"seg10_15ba",
+"seg10_15cd"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_14f6",
+"seg": 10,
+"off": 5366,
+"end": 5447,
+"insns": 39,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg10_1547"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_1547",
+"seg": 10,
+"off": 5447,
+"end": 5467,
+"insns": 13,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_116d",
+"seg10_14f6"
+],
+"callers": [
+"seg10_15ba",
+"seg10_15cd"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_15ba",
+"seg": 10,
+"off": 5562,
+"end": 5678,
+"insns": 52,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_1171",
+"seg10_13ae",
+"seg10_14ce",
+"seg10_14d8",
+"seg10_14e2",
+"seg10_14ec",
+"seg10_1547",
+"seg10_18d9"
+],
+"callers": [
+"seg2_0111"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_15cd",
+"seg": 10,
+"off": 5581,
+"end": 5678,
+"insns": 45,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [
+"seg10_1171",
+"seg10_13ae",
+"seg10_14ce",
+"seg10_14d8",
+"seg10_14e2",
+"seg10_14ec",
+"seg10_1547",
+"seg10_18d9"
+],
+"callers": [
+"seg2_0111"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_18d9",
+"seg": 10,
+"off": 6361,
+"end": 6386,
+"insns": 138,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_1234",
+"seg10_18f2"
+],
+"callers": [
+"seg10_15ba",
+"seg10_15cd"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_18f2",
+"seg": 10,
+"off": 6386,
+"end": 6465,
+"insns": 33,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_1171",
+"seg10_1234"
+],
+"callers": [
+"seg10_18d9"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_1941",
+"seg": 10,
+"off": 6465,
+"end": 6494,
+"insns": 11,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [
+"seg10_199e"
+],
+"callers": [
+"seg2_0030",
+"seg2_472a",
+"seg2_4a71",
+"seg4_01e4",
+"seg4_2097",
+"seg4_241a",
+"seg4_2e6c",
+"seg5_4897",
+"seg5_6547",
+"seg5_6a6f",
+"seg8_2958",
+"seg9_08ea",
+"seg9_0e2f"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_199e",
+"seg": 10,
+"off": 6558,
+"end": 6612,
+"insns": 22,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg10_1941"
+],
+"imports": [],
+"globals": [
+5486,
+5488
+],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_19d6",
+"seg": 10,
+"off": 6614,
+"end": 6627,
+"insns": 5,
+"rets": [
+"retf 0"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg4_2097"
+],
+"imports": [],
+"globals": [
+5486,
+5488
+],
+"ports": [],
+"ints": [
+"21"
+],
+"indirect": 0
+},
+{
+"name": "seg10_19e3",
+"seg": 10,
+"off": 6627,
+"end": 6687,
+"insns": 29,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [
+"seg10_19ff"
+],
+"callers": [
+"seg10_0ab3",
+"seg10_1ac6"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_19ff",
+"seg": 10,
+"off": 6655,
+"end": 6687,
+"insns": 16,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg10_19e3"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_1a1f",
+"seg": 10,
+"off": 6687,
+"end": 6854,
+"insns": 82,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg10_1b11"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_1ac6",
+"seg": 10,
+"off": 6854,
+"end": 6929,
+"insns": 39,
+"rets": [
+"retf 12"
+],
+"far": true,
+"callees": [
+"seg10_19e3"
+],
+"callers": [
+"seg1_01ba",
+"seg1_138c",
+"seg1_19f1",
+"seg2_07d5",
+"seg2_57a5",
+"seg2_63bd",
+"seg3_0078",
+"seg3_455d",
+"seg4_095f",
+"seg4_2097",
+"seg4_241a",
+"seg4_2810",
+"seg4_287a",
+"seg5_2e33",
+"seg5_40a9",
+"seg5_56c3",
+"seg5_5ab5",
+"seg6_2e8c",
+"seg6_34d3",
+"seg7_14c8",
+"seg7_3323",
+"seg7_341a"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_1b11",
+"seg": 10,
+"off": 6929,
+"end": 6978,
+"insns": 22,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [
+"seg10_1a1f"
+],
+"callers": [
+"seg1_238f"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_1b42",
+"seg": 10,
+"off": 6978,
+"end": 7001,
+"insns": 9,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg10_0d83",
+"seg10_1b89"
+],
+"callers": [
+"seg1_01ba",
+"seg1_138c",
+"seg2_2f2b",
+"seg3_0078",
+"seg4_241a",
+"seg6_2172",
+"seg7_0202",
+"seg7_0599",
+"seg7_091e",
+"seg7_227d"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_1b59",
+"seg": 10,
+"off": 7001,
+"end": 7028,
+"insns": 11,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg10_0d83",
+"seg10_1b89"
+],
+"callers": [
+"seg2_2ae3",
+"seg6_2e8c",
+"seg6_3bbf",
+"seg9_24c5"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_1b74",
+"seg": 10,
+"off": 7028,
+"end": 7049,
+"insns": 9,
+"rets": [
+"retf 4"
+],
+"far": true,
+"callees": [
+"seg10_1b89"
+],
+"callers": [
+"seg7_1ee5"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_1b89",
+"seg": 10,
+"off": 7049,
+"end": 7118,
+"insns": 32,
+"rets": [
+"ret 0"
+],
+"far": false,
+"callees": [],
+"callers": [
+"seg10_1b42",
+"seg10_1b59",
+"seg10_1b74"
+],
+"imports": [],
+"globals": [
+5484
+],
+"ports": [],
+"ints": [
+"21"
+],
+"indirect": 0
+},
+{
+"name": "seg10_1bce",
+"seg": 10,
+"off": 7118,
+"end": 7154,
+"insns": 17,
+"rets": [
+"retf 10"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_01ba",
+"seg2_168c",
+"seg2_4a71",
+"seg2_58ea",
+"seg2_5a87",
+"seg3_0388",
+"seg3_455d",
+"seg4_0e39",
+"seg5_2f80",
+"seg6_0002",
+"seg6_2e8c",
+"seg6_3126",
+"seg7_1dcd",
+"seg7_215f",
+"seg7_36be",
+"seg9_1555"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_1bf2",
+"seg": 10,
+"off": 7154,
+"end": 7174,
+"insns": 7,
+"rets": [
+"retf 8"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_3d21",
+"seg2_037d",
+"seg2_168c",
+"seg2_5a87",
+"seg4_095f",
+"seg4_241a",
+"seg4_3a1d",
+"seg4_3b0a",
+"seg4_3b2c",
+"seg5_40a9",
+"seg5_6547",
+"seg5_6a6f",
+"seg6_340a",
+"seg6_360b",
+"seg6_3823",
+"seg6_3c88",
+"seg7_30e8",
+"seg9_2a21"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+},
+{
+"name": "seg10_1c06",
+"seg": 10,
+"off": 7174,
+"end": 7193,
+"insns": 8,
+"rets": [
+"retf 2"
+],
+"far": true,
+"callees": [],
+"callers": [
+"seg1_238f",
+"seg2_0481",
+"seg2_2ae3",
+"seg4_1c10",
+"seg6_34d3",
+"seg7_0ba1"
+],
+"imports": [],
+"globals": [],
+"ports": [],
+"ints": [],
+"indirect": 0
+}
+]

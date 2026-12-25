@@ -5,19 +5,45 @@ verified 386 core, being replaced routine by routine with decompiled Rust.
 It keeps the original 320x200 view, uses modern displays and controllers,
 and needs only SDL (it can run with no GPU, and even with no window system).
 
-## Needs this exact JAZZ.EXE
+## Which JAZZ.EXE
 
-The program runs the code of one file, and only that file:
+The decompile is the code of one file:
 
-    Jazz Jackrabbit version 1.3, Holiday Hare build
+    Jazz Jackrabbit version 1.3, full game with the Holiday Hare '94 levels
     JAZZ.EXE   239,616 bytes   dated 1995-09-28
     SHA-256    0e6a51b590d99d3063d850b83dc114eb0bacf0382fdc65bbe33c1d39ad56e0d4
 
-Put the program in that game folder, or point `--game DIR` at it. No game
-data comes with this project; you need your own copy. Other versions (the
-shareware release, the CD and "Jazz 95" builds, other v1.3 builds of the
-same size) do not work: their routines are elsewhere. The program checks
-the file at start and says so when it is not the one above.
+Put the program in your game folder, or point `--game DIR` at it. No game
+data comes with this project; you need your own copy. These builds work
+too:
+
+    Build                               File           Bytes    CRC-32
+    Holiday Hare 1995 (also GOG "HH95") JAZZ.EXE      239,616   ac6ea9b5
+    CD-ROM (GOG main game) and          FILE0001.EXE  239,872   6c91a6ec
+    Christmas Edition 1994, 1994-12-03  JAZZ.EXE
+    shareware 1.0, 1994-08-10           JAZZ.EXE      227,328   9ca953e4
+
+- Holiday Hare 1995 differs from v1.3 only in a timing loop the port leaves as
+  original code.
+- The CD build has the same routines at other offsets. At load time they
+  are moved into the Holiday Hare layout (src/baseline/relayout.rs, table
+  src/baseline/layout/cd.txt, made and checked by tools/relayout.py); the
+  ten routines the CD build changed stay its own code. In the GOG release
+  JAZZ.EXE is a small launcher; the program then loads FILE0001.EXE.
+- The added features work the same on Holiday Hare 1995 and the CD build: with all of
+  them on, levels give the same frames as on Holiday Hare.
+- The shareware build runs on the v1.3 engine too, with the added
+  features. Its levels, tiles, sprites and sounds are the full game's
+  files; its JAZZ.EXE is rebuilt in the Holiday Hare layout at load time
+  (table src/baseline/layout/sw.txt, made by tools/swlayout.py; the few
+  strings it lacks are ours, analysis/sw/standins.txt) and its MENU.000 is
+  served in v1.3's layout (src/shared/swdata.rs). It looks like the
+  shareware: six episodes in the menu, and one it does not have shows the
+  ordering screen (ORDER.0SC). `JAZZ_RELAYOUT=0` runs the original 1.0
+  code instead.
+
+The program checks the file at start and lists these when it is none of
+them.
 
 ## Quick start
 
@@ -34,7 +60,7 @@ ALSA, PulseAudio, ...); SDL loads those system libraries at run time.
 To link the system SDL2 instead, change the dependency back to
 `sdl2 = "0.39.0"`.
 
-The game data is read from `jazz/JazzHH` (change it with `--game DIR`) and
+The game data is read from `jazz/hhp94` (change it with `--game DIR`) and
 is never modified. Settings, saves, high scores and sound-card files go
 to `save/` (`--save DIR`).
 
@@ -42,8 +68,9 @@ to `save/` (`--save DIR`).
 
 - **Select Sound Card**:
   - Sound Blaster / Pro / 16 / Clone, Gravis Ultrasound and PC Speaker
-    are emulated as hardware, and the game's own 1994 MASI drivers drive
-    them.
+    are emulated as hardware. The 1994 MASI drivers that drive them are
+    ported to Rust too, so the game's `MDRV*.MUS` files are not needed
+    (only the emulator oracle, `JAZZ_PORT=none`, still loads them).
   - Pro Audio Spectrum currently falls back to SB16.
   - AdLib is not offered because Jazz has no AdLib driver (all its music is
     digital PSM).
@@ -92,7 +119,7 @@ to `save/` (`--save DIR`).
   the original game exactly.
 - **Gameplay** (all optional, all off by default; off is the original
   game exactly): fix original bugs (TNT-killed bosses, the Dreempipes 2
-  drain softlock), keep ammo when a life is lost, unlimited lives or ammo,
+  drain softlock, the Orbitus spring pit), keep ammo when a life is lost, unlimited lives or ammo,
   energy regeneration, energy back from kills, jump height, flying
   (airboard everywhere) or underwater (swim everywhere) levels, shooting
   enemy bullets down with a dodge key, and the New Game start level.

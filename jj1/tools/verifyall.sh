@@ -18,7 +18,7 @@ one() {  # tag args seed probe
   rm -rf "$D"
 }
 running=0
-for f in $(ls jazz/JazzHH | grep -E '^LEVEL[0-2]\.0[0-9][0-9]$' | sort); do
+for f in $(ls jazz/hhp94 | grep -E '^LEVEL[0-2]\.0[0-9][0-9]$' | sort); do
   L=$(echo $f | sed 's/LEVEL\([0-9]\).*/\1/'); W=$(echo $f | sed 's/.*\.0*\([0-9]*\)$/\1/'); [ -z "$W" ] && W=0
   echo "$W $L" | grep -Eq "$FILTER" || continue
   if [ $running -ge $JOBS ]; then wait -n; running=$((running - 1)); fi

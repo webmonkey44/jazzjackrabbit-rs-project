@@ -43,6 +43,10 @@ pub enum ScriptEvent {
 
 /// A level's script
 pub trait LevelScript {
+    /// which engine runs it, for the log
+    fn engine(&self) -> &'static str {
+        "AngelScript"
+    }
     /// `onLevelLoad()`
     fn on_level_load(&mut self, level: &mut Level);
     /// `onPlayer(p)` for player `index`; `ticks` is `jjGameTicks`
@@ -118,6 +122,19 @@ pub fn is_jj1_conversion(level_file: &std::path::Path) -> bool {
 }
 
 pub fn open(level_file: &std::path::Path, source: &std::path::Path, files: &crate::content::ContentFiles, draws: bool) -> Result<Option<Box<dyn LevelScript>>, String> {
+    let r = open_inner(level_file, source, files, draws);
+    // the log says which script runs, on which engine, or why none does
+    let script = level_file.with_extension("j2as");
+    match &r {
+        Ok(Some(s)) => eprintln!("level script: {} on the {} engine", script.display(), s.engine()),
+        Ok(None) if script.is_file() => eprintln!("level script: {} not run", script.display()),
+        Ok(None) => eprintln!("level script: none ({} not found)", script.display()),
+        Err(e) => eprintln!("level script: {}: {e}", script.display()),
+    }
+    r
+}
+
+fn open_inner(level_file: &std::path::Path, source: &std::path::Path, files: &crate::content::ContentFiles, draws: bool) -> Result<Option<Box<dyn LevelScript>>, String> {
     let forced = std::env::var("JAZZ2_ANGEL").is_ok_and(|v| v == "1");
     if draws && !forced {
         // the translation leaves the drawing out: a game that is seen runs the script itself (they play the same)

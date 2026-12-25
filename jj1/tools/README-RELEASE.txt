@@ -6,18 +6,31 @@ rewritten in Rust and checked against the original.
 
 The game's data files are NOT included. You need your own copy of the
 game: the folder with JAZZ.EXE, the LEVEL*, BLOCKS*, SPRITES*, SOUNDS*
-and *.PSM files.
+and *.PSM files. The sound drivers (MDRV*.MUS) are not needed: they are
+part of the Rust code too.
 
-IT NEEDS THIS EXACT JAZZ.EXE
-----------------------------
+WHICH JAZZ.EXE
+--------------
+
+The program is the code of this file, rewritten:
 
   Jazz Jackrabbit version 1.3, Holiday Hare build
   JAZZ.EXE   239,616 bytes   dated 1995-09-28
   SHA-256    0e6a51b590d99d3063d850b83dc114eb0bacf0382fdc65bbe33c1d39ad56e0d4
 
-The program is that file's code, rewritten. Other versions (the shareware
-release, CD and "Jazz 95" builds, other v1.3 builds of the same size) do
-not work; the program checks the file at start and says so.
+These work too:
+
+  Holiday Hare 1995 (GOG "HH95")   JAZZ.EXE       239,616 bytes
+  CD-ROM build (GOG main game)     FILE0001.EXE   239,872 bytes
+  shareware 1.0                    JAZZ.EXE       227,328 bytes
+
+The added features work on all of them. The shareware runs on the v1.3
+engine and looks like the shareware: its six episodes, and an episode it
+does not have shows the ordering screen.
+
+With the GOG release start the program in the main game folder: its
+JAZZ.EXE is a launcher, and the program loads FILE0001.EXE itself. Other
+files are refused at start with a list of the ones above.
 
 
 Running
