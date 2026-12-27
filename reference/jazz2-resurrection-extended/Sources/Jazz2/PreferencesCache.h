@@ -318,6 +318,8 @@ namespace Jazz2
 		/** @brief JJ2's spawn protection: blinking invulnerability for 210 ticks (3 s) at the level's start and 350
 		           (5 s) after a respawn; always on in JJ2+ mode (a level with a JJ2+ script) */
 		static bool SpawnProtectionMode;
+		/** @brief A death never takes a life and never ends the game (single player only, never online) */
+		static bool UnlimitedLivesMode;
 		/** @} */
 
 		static constexpr std::uint64_t GameModeUnderwater = 0x8000000000000000ull;
@@ -325,6 +327,7 @@ namespace Jazz2
 		static constexpr std::uint64_t GameModeAmmoRetention = 0x2000000000000000ull;
 		static constexpr std::uint64_t GameModeDeflectProjectiles = 0x1000000000000000ull;
 		static constexpr std::uint64_t GameModeSpawnProtection = 0x0800000000000000ull;
+		static constexpr std::uint64_t GameModeUnlimitedLives = 0x0400000000000000ull;
 
 		/** @brief The enabled gameplay modes as `GameMode*` bits */
 		static std::uint64_t GetGameModes();
@@ -529,6 +532,7 @@ namespace Jazz2
 			ExtendedAmmoLimit = 0x200000000,
 
 			// Extended: the gameplay modes take the top bits, clear of any upstream option
+			UnlimitedLivesMode = 0x0400000000000000,
 			SpawnProtectionMode = 0x0800000000000000,
 			DeflectProjectilesMode = 0x1000000000000000,
 			AmmoRetentionMode = 0x2000000000000000,

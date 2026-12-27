@@ -92,7 +92,9 @@ pub mod game_mode {
     /// JJ2's spawn protection: blinking invulnerability for 210 ticks (3 s) at the level's start and 350 (5 s) after
     /// a respawn; always on in JJ2+ mode (a level with a JJ2+ script)
     pub const SPAWN_PROTECTION: u64 = 0x0800_0000_0000_0000;
-    pub const ALL: u64 = UNDERWATER | FLY_EVERYWHERE | AMMO_RETENTION | DEFLECT_PROJECTILES | SPAWN_PROTECTION;
+    /// A death never takes a life and never ends the game (single player only, never online)
+    pub const UNLIMITED_LIVES: u64 = 0x0400_0000_0000_0000;
+    pub const ALL: u64 = UNDERWATER | FLY_EVERYWHERE | AMMO_RETENTION | DEFLECT_PROJECTILES | SPAWN_PROTECTION | UNLIMITED_LIVES;
 }
 
 /// Extended: a shot the local player fired, for online play to send (recorded only online)
@@ -129,9 +131,19 @@ pub fn set_default_game_modes(modes: u64) {
     DEFAULT_GAME_MODES.store(modes & game_mode::ALL, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// `GameModesForLevel()`: `JAZZ2_MODES=BITS` (decimal, `0x` hex or `0` octal, as `strtoull(.., 0)`) overrides
+static ONLINE_SESSION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The next level is an online one (`!IsLocalSession()`): it gets none of the optional modes
+pub fn set_online_session(online: bool) {
+    ONLINE_SESSION.store(online, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// `GameModesForLevel()`: never online, not even through the test switch; `JAZZ2_MODES=BITS` (decimal, `0x` hex or `0` octal, as `strtoull(.., 0)`) overrides
 /// the config for a test run, as it does in the oracle
 pub fn game_modes_for_level() -> u64 {
+    if ONLINE_SESSION.load(std::sync::atomic::Ordering::Relaxed) {
+        return 0;
+    }
     if let Ok(s) = std::env::var("JAZZ2_MODES") {
         return parse_strtoull(&s);
     }
@@ -207,6 +219,8 @@ pub struct Level {
     pub generator_actors: Vec<Option<ActorId>>,
     /// `_elapsedFrames`
     pub elapsed_frames: f32,
+    /// what the last death's rollback put back: event tiles, of them spawned at once (for the debug log)
+    pub rollback_counts: (usize, usize),
     /// `_checkpointCreated`
     pub checkpoint_created: bool,
     /// `_checkpointFrames`
@@ -577,6 +591,7 @@ impl Level {
             default_ambient_light: 1.0,
             elapsed_ms_begin: 0,
             elapsed_frames: 0.0,
+            rollback_counts: (0, 0),
             checkpoint_created: false,
             checkpoint_frames: 0.0,
             weather: (0, 0),
@@ -925,7 +940,14 @@ impl Level {
                 unimplemented!("WarpToCheckpoint() for the other players");
             }
         }
+        let (frames, actors) = (self.elapsed_frames, self.actors.len());
         self.rollback_to_checkpoint(id, index, pos);
+        let ids = self.actors.clone();
+        let gone = ids.into_iter().filter(|&a| self.actor(a).is_some_and(|a| a.base().has(state::IS_DESTROYED))).count();
+        eprintln!(
+            "player died at ({:.0}, {:.0}): frame {:.0} back to the checkpoint's {:.0}, {gone} of {actors} actors despawned, {} event tiles put back, {} respawned at once",
+            pos.x, pos.y, frames, self.checkpoint_frames, self.rollback_counts.0, self.rollback_counts.1
+        );
         true
     }
 
@@ -972,7 +994,7 @@ impl Level {
             }
             self.put(a_id, a);
         }
-        self.rollback_events();
+        self.rollback_counts = self.rollback_events();
         self.elapsed_frames = self.checkpoint_frames;
         // (the music; the caller tells the script)
     }
@@ -982,7 +1004,7 @@ impl Level {
     pub fn rollback_level_state_mp(&mut self) {
         // the rollback brings every taken pickup back at once
         self.pickup_respawns.clear();
-        self.rollback_events();
+        let _ = self.rollback_events();
         self.tile_map.rollback_to_checkpoint();
         for k in 0..self.actors.len() {
             let a_id = self.actors[k];
@@ -1006,10 +1028,12 @@ impl Level {
     }
 
     /// `EventMap::RollbackToCheckpoint()`
-    fn rollback_events(&mut self) {
-        let Some(mut r) = self.events.rollback.take() else { return };
+    /// (the port's: how many tiles were put back and how many of those spawned at once, for the debug log)
+    fn rollback_events(&mut self) -> (usize, usize) {
+        let Some(mut r) = self.events.rollback.take() else { return (0, 0) };
         // the walk spawns actors, whose StoreTileEvent() calls go to a fresh list
         let saved = std::mem::take(&mut r.saved);
+        let (restored, mut respawned) = (saved.len(), 0);
         self.events.rollback = Some(EventRollback { active: r.active.clone(), saved: Vec::new(), original: Vec::new() });
         let mut next = 0;
         let (w, h) = (self.events.width, self.events.height);
@@ -1029,6 +1053,7 @@ impl Level {
                 self.events.layout[i].is_event_active = was_active;
                 let tile = self.events.layout[i];
                 if respawn && tile.event != EventType::EMPTY {
+                    respawned += 1;
                     self.events.layout[i].is_event_active = true;
                     if tile.event == EventType::AREA_WEATHER {
                         self.set_weather(tile.event_params[0], tile.event_params[1]);
@@ -1052,6 +1077,7 @@ impl Level {
         for g in &mut self.events.generators {
             g.time_left = 0.0;
         }
+        (restored, respawned)
     }
 
     /// `EventMap::Deactivate()`

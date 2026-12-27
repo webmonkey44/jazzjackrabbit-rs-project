@@ -27,6 +27,8 @@ pub struct Out {
     pub j2a: Option<Vec<u8>>,
     /// the JJ2+ level script (the JJ1 actor engine's data and hooks)
     pub j2as: Option<String>,
+    /// the level j2l was written from (the boss rush writes copies with another next level)
+    pub level: j2::Level,
 }
 
 /// The shared JJ1 actor engine (written once per output as <prefix>engine.asc)
@@ -131,6 +133,7 @@ fn script(
     slots: &[i32; 256],
     base: &[u8],
     masks: &[i32],
+    secret_name: Option<&str>,
 ) -> String {
     let slot_list = slots
         .iter()
@@ -176,6 +179,18 @@ fn script(
         .map(|(x, y)| (x << 6 | y).to_string())
         .collect::<Vec<_>>()
         .join(",");
+    // cells under a difficulty rule (template +0, seg5:4682), in key order:
+    // (x << 6 | y) << 3 | rule
+    let rules = (0..MAP_W)
+        .flat_map(|x| (0..MAP_H).map(move |y| (x, y)))
+        .filter_map(|(x, y)| {
+            let e = ((l.cell(x, y) >> 8) & 0x7F) as usize;
+            let r = if e != 0 && e < 0x7A { l.templates[e].rule() } else { 0 };
+            (r != 0).then(|| ((x << 6 | y) << 3 | r as usize).to_string())
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let secret_name = secret_name.map(|n| format!("\"{n}\"")).unwrap_or_default();
     let rp_cells = rcells
         .iter()
         .map(|(k, t)| format!("{k},{t}"))
@@ -210,6 +225,11 @@ const array<int> JJ1_CELLS = {{{cl}}};\n\n\
 const array<int> JJ1_START = {{{sx},{sy}}};\n\n\
 // cells that hurt (7Eh, seg5:4AF6), tested by the script: x << 6 | y\n\
 const array<int> JJ1_HURT = {{{hurt}}};\n\n\
+// cells whose template has a difficulty rule (+0: shown when rule <= E41Ch,\n\
+// 3 easy, 4 medium, 5 easy or medium only; seg5:4682): (x << 6 | y) << 3 | rule\n\
+const array<int> JJ1_RULES = {{{rules}}};\n\n\
+// the level the level-warp sign (class 41) leads to\n\
+const array<string> JJ1_SECRET = {{{secret_name}}};\n\n\
 // water-level pickups (class 1Fh), drawn by the script: x << 6 | y, template\n\
 const array<int> JJ1_WPICK = {{{wl_cells}}};\n\n\
 // ripple overlays (behaviours 42 / 43), drawn by the script: x << 6 | y, template\n\
@@ -227,7 +247,7 @@ const array<uint8> JJ1_STANDINS = {{{si}}};\n\n\
 // cycled or not used) and the JJ1 base palette (517Ch, 8-bit RGB)\n\
 const array<int> JJ1_SLOT = {{{slot_list}}};\n\
 const array<uint8> JJ1_PAL = {{\n    {pal}}};\n\n\
-void onLevelLoad() {{\n    jj1WaterInit(JJ1_TYPE, JJ1_WATER);\n    jj1Load(\"{name}.j2a\", JJ1_STANDINS);\n    jj1PickupsInit(JJ1_WPICK);\n    jj1RippleInit(JJ1_RIPPLE);\n    jj1SoundsInit(JJ1_SND);\n    jj1MasksInit(JJ1_MASKS);\n    jj1PaletteInit(JJ1_TYPE, JJ1_SLOT, JJ1_PAL);\n}}\nvoid onPlayer(jjPLAYER@ p) {{\n    jj1Player(p);\n}}\n",
+void onLevelLoad() {{\n    jj1WaterInit(JJ1_TYPE, JJ1_WATER);\n    jj1Load(\"{name}.j2a\", JJ1_STANDINS);\n    jj1RulesInit(JJ1_RULES);\n    jj1PickupsInit(JJ1_WPICK);\n    jj1RippleInit(JJ1_RIPPLE);\n    jj1SoundsInit(JJ1_SND);\n    jj1MasksInit(JJ1_MASKS);\n    jj1PaletteInit(JJ1_TYPE, JJ1_SLOT, JJ1_PAL);\n}}\nvoid onPlayer(jjPLAYER@ p) {{\n    jj1Player(p);\n}}\n",
         lv = l.level,
         w = l.world,
         lt = l.level_type,
@@ -322,6 +342,14 @@ pub fn convert(
             sm[i] = solid(t, i % 32, i / 32);
         }
         smooth_slope(&l.masks[t * 8..t * 8 + 8], &mut sm);
+        if checker_mask(&l.masks[t * 8..t * 8 + 8]) {
+            // a checkerboard band (a rope): its rows made whole, the cell one way (below)
+            for (r, &bits) in l.masks[t * 8..t * 8 + 8].iter().enumerate() {
+                if bits != 0 {
+                    sm[r * 128..r * 128 + 128].fill(true);
+                }
+            }
+        }
         tiles.push((px, sm));
     }
     // cells flagged 8000h show 7Fh pixels as colour 1Fh (not on type 0)
@@ -1128,9 +1156,19 @@ pub fn convert(
     let mut anim_index: HashMap<(u16, u16), u16> = HashMap::new();
     // one-way cells made JJ2 one-way, and those left solid (x, y, free above)
     let mut one_way_cells: (usize, Vec<(usize, usize, usize)>) = (0, Vec::new());
+    let mut checker_cells = 0usize;
     for x in 0..MAP_W {
         for y in 0..MAP_H {
             let e = ((l.cell(x, y) >> 8) & 0x7F) as usize;
+            if e == 0 && checker_mask(&l.masks[(l.cell(x, y) & 0xFF) as usize * 8..][..8]) {
+                // Extended: a checkerboard mask (ropes: Raneforus 2 (24,7), (25,7)) never blocks JJ1's player: its
+                // head and foot probes (x+3, x+6 columns, seg5:8144) are 3 columns apart, so one is always free.
+                // JJ2 has no such probes; the rope would be a wall from below. Made one way: through from below,
+                // standing on it from above
+                events[y * MAP_W + x] = j2::event(0x01, 0);
+                checker_cells += 1;
+                continue;
+            }
             if e == 0x7A {
                 // the player rises through it (seg5: 3618h / 3642h): JJ2's one way,
                 // unless a wall is right above (less than 30 pixels of room): there a JJ2 player stops inside the
@@ -1178,10 +1216,12 @@ pub fn convert(
                 continue;
             }
             let t = l.templates[e];
+            // JJ2 has easy-only and hard-only: the rest by the script
+            // (jj1RulesInit), which takes out what JJ1 would not show
             let diff: u32 = match t.rule() {
-                0 | 1 => 0,
-                3 | 4 | 5 => 1,
-                _ => 2,
+                3 => 1,
+                2 => 2,
+                _ => 0,
             };
             let open = |dx: i32, dy: i32| {
                 let (cx, cy) = (x as i32 + dx, y as i32 + dy);
@@ -1257,6 +1297,12 @@ pub fn convert(
                     enemy_cells.push(((x << 6 | y) as u32, e as u8));
                     Some(spring_event(t.raw[8] as i8))
                 }
+                // with hit points not collected but shot (seg5:369D skips it, seg9:1442 hits it): the script
+                // runs it (Raneforus' spinning owls, class 28 with 50)
+                (28, true) | (32, true) => {
+                    enemy_cells.push(((x << 6 | y) as u32, e as u8));
+                    Some(j2::event(0x75, 0))
+                }
                 (28, _) | (32, _) => Some(j2::event(FOOD[e % FOOD.len()], 0)), // score items: food
                 // class 0 without hit points is collected (seg5:369D's
                 // default: ApplyPickup's score and sound only): food too
@@ -1273,7 +1319,14 @@ pub fn convert(
                 (35, _) => Some(j2::event(0x3B, 0)), // airboard (E20Ah = 457h)
                 (34, _) => Some(j2::event(0x44, 0)), // bird cage: the helper bird
                 (37, _) => Some(j2::event(0x43, 0)), // bonus stage token
-                (41, _) => Some(j2::event(0x1A, 0)), // warp to another level
+                (41, _) => {
+                    // the level-warp sign: shot, it ends the level into its
+                    // own (seg5:31B8, +16h/+17h; the script, JJ1_SECRET).
+                    // JJ2's secret warp is an area to walk into, and the
+                    // sign stands in a solid cell
+                    enemy_cells.push(((x << 6 | y) as u32, e as u8));
+                    Some(j2::event(0x80, 0))
+                }
                 (c, _) if c != 0 && matches!(t.kind(), 42 | 43) => {
                     // behaviours 42 / 43 draw only a ripple overlay: the script
                     ripple_cells.push(((x << 6 | y) as u32, e as u8));
@@ -1356,6 +1409,9 @@ pub fn convert(
                 .join(" ")
         ));
     }
+    if checker_cells > 0 {
+        notes.push(format!("checkerboard (rope) cells made one way: {checker_cells}"));
+    }
     if one_way_cells.0 + one_way_cells.1.len() > 0 {
         let show: Vec<String> = one_way_cells.1.iter().map(|(x, y, f)| format!("({x},{y}):{f}")).collect();
         notes.push(format!(
@@ -1389,7 +1445,8 @@ pub fn convert(
     let lvl = j2::Level {
         title: title.to_string(),
         tileset: format!("{name}.j2t"),
-        next: next.map(|(w, lv)| names(prefix, w, lv)).unwrap_or_default(),
+        // no next level (the boss levels, an episode's last): JJ2's episode end, not the menu
+        next: next.map(|(w, lv)| names(prefix, w, lv)).unwrap_or_else(|| "endepis".into()),
         bonus: String::new(),
         secret: secret
             .map(|(w, lv)| names(prefix, w, lv))
@@ -1415,6 +1472,7 @@ pub fn convert(
             &slots,
             &base_rgb,
             &jj1_masks,
+            (!lvl.secret.is_empty()).then_some(lvl.secret.as_str()),
         )
     });
     Out {
@@ -1423,6 +1481,7 @@ pub fn convert(
         notes,
         j2a,
         j2as,
+        level: lvl,
     }
 }
 
@@ -1592,4 +1651,13 @@ fn smooth_slope(m: &[u8], sm: &mut [bool; 1024]) {
             sm[y as usize * 32 + x] = y >= surface;
         }
     }
+}
+
+/// A JJ1 mask that is only a checkerboard band: each used row has at least 3 bits and no two side by side, the
+/// rows next to each other (a rope or a net; JJ1's probes never find both solid)
+fn checker_mask(m: &[u8]) -> bool {
+    let rows: Vec<usize> = (0..8).filter(|&r| m[r] != 0).collect();
+    !rows.is_empty()
+        && rows.windows(2).all(|w| w[1] == w[0] + 1)
+        && rows.iter().all(|&r| m[r] & (m[r] << 1) == 0 && m[r].count_ones() >= 3)
 }

@@ -35,6 +35,7 @@
 #include <float.h>
 #include <cstdio>
 #include <cstdlib>
+#include <cctype>
 #include <cstring>
 
 #include <Containers/StaticArray.h>
@@ -46,6 +47,30 @@ using namespace Jazz2::Tiles;
 
 namespace Jazz2
 {
+	// A JJ1 conversion's script includes "jj1<letters, digits, _>engine.asc" (the converter's prefix
+	// names it: jj1engine.asc, jj1xengine.asc, ...)
+	static bool JJ1EngineInclude(StringView text)
+	{
+		static constexpr char Head[] = "#include \"";
+		std::size_t n = text.size(), h = sizeof(Head) - 1;
+		const char* t = text.data();
+		for (std::size_t i = 0; i + h <= n; i++) {
+			if (std::memcmp(t + i, Head, h) != 0) {
+				continue;
+			}
+			std::size_t start = i + h, j = start;
+			while (j < n && (std::isalnum((unsigned char)t[j]) || t[j] == '_')) {
+				j++;
+			}
+			std::size_t len = j - start;
+			if (len >= 9 && std::memcmp(t + start, "jj1", 3) == 0 && std::memcmp(t + j - 6, "engine", 6) == 0 &&
+				n - j >= 5 && std::memcmp(t + j, ".asc\"", 5) == 0) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	namespace Resources
 	{
 		static constexpr AnimState Snow = (AnimState)0;
@@ -1357,7 +1382,7 @@ namespace Jazz2
 #	if defined(WITH_ANGELSCRIPT)
 					_scripts = std::make_unique<Scripting::LevelScriptLoader>(this, scriptPathCaseInsensitive);
 					// Extended: JJ2+ mode (a JJ2+ script) plays with JJ2's spawn protection, whatever the options say; the
-					// JJ1 conversions' scripts (jj1to2's, which require jj1engine.asc or jj1xengine.asc) are not JJ2+ levels
+					// JJ1 conversions' scripts (jj1to2's, which include <prefix>engine.asc) are not JJ2+ levels
 					if (_scripts->GetContextType() == Scripting::ScriptContextType::Legacy) {
 						bool jj1Conversion = false;
 						if (auto s = fs::Open(scriptPathCaseInsensitive, FileAccess::Read)) {
@@ -1365,7 +1390,7 @@ namespace Jazz2
 							if (size > 0) {
 								String content(NoInit, (std::size_t)size);
 								s->Read(content.data(), size);
-								jj1Conversion = (content.contains("jj1engine.asc"_s) || content.contains("jj1xengine.asc"_s));
+								jj1Conversion = JJ1EngineInclude(content);
 							}
 						}
 						if (!jj1Conversion) {

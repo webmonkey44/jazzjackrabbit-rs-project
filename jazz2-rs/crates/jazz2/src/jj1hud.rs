@@ -127,14 +127,16 @@ impl Jj1Panel {
         })
     }
 
-    /// A new level: the panel is drawn afresh; a JJ1 conversion (`…/jj1wWWlL`) shows its planet and level
+    /// A new level: the panel is drawn afresh; a JJ1 conversion (`…/<prefix>wWWlL`: jj1, jj1x, jj1boss...) shows
+    /// its planet and level
     pub fn start_level(&mut self, name: &str) {
         self.panel.copy_from_slice(&self.data[..W * H]);
         let stem = name.rsplit('/').next().unwrap_or(name);
         let num = |s: &str| s.parse::<u32>().ok();
         let jj1 = stem
-            .strip_prefix("jj1w")
-            .and_then(|r| r.split_once('l'))
+            .strip_prefix("jj1")
+            .and_then(|r| r.rsplit_once('w'))
+            .and_then(|(_, r)| r.split_once('l'))
             .and_then(|(w, l)| Some((num(w)?, num(l)?)));
         (self.planet, self.level) = jj1.map_or((0, 0), |(w, l)| (w, l + 1));
         self.first = true;

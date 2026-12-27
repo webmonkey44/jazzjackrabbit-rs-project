@@ -55,6 +55,7 @@ pub mod opt {
     pub const SHOW_MINIMAP: u64 = 0x100000000;
     pub const EXTENDED_AMMO_LIMIT: u64 = 0x200000000;
     // Extended: the optional game modes take the top bits, clear of any upstream option (`jazz2_core::level::game_mode`)
+    pub const UNLIMITED_LIVES_MODE: u64 = 0x0400000000000000;
     pub const SPAWN_PROTECTION_MODE: u64 = 0x0800000000000000;
     pub const DEFLECT_PROJECTILES_MODE: u64 = 0x1000000000000000;
     pub const AMMO_RETENTION_MODE: u64 = 0x2000000000000000;

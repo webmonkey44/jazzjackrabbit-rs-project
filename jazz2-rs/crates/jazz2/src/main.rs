@@ -1420,9 +1420,31 @@ fn start_or_report(
     rng: jazz2_core::random::RandomGenerator,
     frame: i32,
 ) -> Result<Level, String> {
-    loader
-        .start(init, rng, frame)
-        .map_err(|e| format!("cannot load \"{}\": {e}", init.level_name))
+    // the optional modes never online (`GameModesForLevel(IsLocalSession())`)
+    jazz2_core::level::set_online_session(online::active() || host::active() || res_server::active());
+    // Extended: what changed in Source/ since the start is imported first (levels copied in while the game runs)
+    let game = loader.source_dir.parent();
+    let import = |prefix: Option<&str>| {
+        let Some(game) = game else { return };
+        match converter::import(game, prefix, &mut |_| {}) {
+            Ok(Some(s)) if s.levels + s.episodes + s.tilesets > 0 => {
+                eprintln!("imported {} levels, {} episodes, {} tile sets from Source/ (changed since the start)", s.levels, s.episodes, s.tilesets)
+            }
+            Err(e) => eprintln!("importing Source/ failed: {e}"),
+            _ => {}
+        }
+    };
+    import(None);
+    match loader.start(init, rng.clone(), frame) {
+        Ok(l) => Ok(l),
+        Err(e) => {
+            // a part of it went from Cache/ (its tile set): the level is converted again, once
+            let stem = init.level_name.rsplit('/').next().unwrap_or(&init.level_name);
+            eprintln!("cannot load \"{}\": {e}; converting it again from Source/", init.level_name);
+            import(Some(stem));
+            loader.start(init, rng, frame).map_err(|e| format!("cannot load \"{}\": {e}", init.level_name))
+        }
+    }
 }
 
 /// The level's help pages (`LevelScriptLoader::GetHelpPages()`), their images in the level's palette (the C++ gives

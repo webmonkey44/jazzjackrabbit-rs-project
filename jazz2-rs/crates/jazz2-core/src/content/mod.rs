@@ -74,10 +74,25 @@ impl ContentPaths {
     }
 
     /// `TryLoadLevel()`'s search: `Content/Episodes/<path>.j2l`, then `Cache/Episodes/<path>.j2l`
-    pub fn level_file(&self, path: &str) -> PathBuf {
+    pub fn level_file_exact(&self, path: &str) -> PathBuf {
         let rel = format!("{path}.j2l");
         let c = self.content.join("Episodes").join(&rel);
         if c.is_file() { c } else { self.cache.join("Episodes").join(rel) }
+    }
+
+    /// The level file as `LevelHandler::Initialize()` finds it: in its episode's folder, else in "unknown" (an
+    /// episode whose levels lie there keeps its name, so its end and continue are saved)
+    pub fn level_file(&self, path: &str) -> PathBuf {
+        let exact = self.level_file_exact(path);
+        if !exact.is_file() {
+            if let Some((_, level)) = path.split_once('/').filter(|(ep, _)| *ep != "unknown") {
+                let u = self.level_file_exact(&format!("unknown/{level}"));
+                if u.is_file() {
+                    return u;
+                }
+            }
+        }
+        exact
     }
 
     /// `RequestTileSet()`'s search

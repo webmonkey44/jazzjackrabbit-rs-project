@@ -274,16 +274,18 @@ mod en {
     pub const AMMO_RETENTION: u32 = 7;
     pub const DEFLECT_PROJECTILES: u32 = 8;
     pub const SPAWN_PROTECTION: u32 = 9;
+    pub const UNLIMITED_LIVES: u32 = 10;
 }
 
 /// Extended: the optional game modes - item, label and config bit
-const GAME_MODES: [(u32, &str, u64); 5] = [
+const GAME_MODES: [(u32, &str, u64); 6] = [
     (en::UNDERWATER, "Underwater Mode", opt::UNDERWATER_MODE),
     (en::FLY_EVERYWHERE, "Fly Everywhere", opt::FLY_EVERYWHERE_MODE),
     (en::AMMO_RETENTION, "Keep Ammo On Death", opt::AMMO_RETENTION_MODE),
     (en::DEFLECT_PROJECTILES, "Deflect Projectiles", opt::DEFLECT_PROJECTILES_MODE),
     // (always on in JJ2+ levels)
     (en::SPAWN_PROTECTION, "Spawn Protection", opt::SPAWN_PROTECTION_MODE),
+    (en::UNLIMITED_LIVES, "Unlimited Lives", opt::UNLIMITED_LIVES_MODE),
 ];
 
 /// The intro panel slides the frame down by this much and reveals the header text

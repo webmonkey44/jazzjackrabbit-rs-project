@@ -72,12 +72,13 @@ namespace Jazz2
 	bool PreferencesCache::AmmoRetentionMode = false;
 	bool PreferencesCache::DeflectProjectilesMode = false;
 	bool PreferencesCache::SpawnProtectionMode = false;
+	bool PreferencesCache::UnlimitedLivesMode = false;
 
 	std::uint64_t PreferencesCache::GetGameModes()
 	{
 		return (UnderwaterMode ? GameModeUnderwater : 0) | (FlyEverywhereMode ? GameModeFlyEverywhere : 0) |
 			(AmmoRetentionMode ? GameModeAmmoRetention : 0) | (DeflectProjectilesMode ? GameModeDeflectProjectiles : 0) |
-			(SpawnProtectionMode ? GameModeSpawnProtection : 0);
+			(SpawnProtectionMode ? GameModeSpawnProtection : 0) | (UnlimitedLivesMode ? GameModeUnlimitedLives : 0);
 	}
 	bool PreferencesCache::LowWaterQuality = false;
 	bool PreferencesCache::UnalignedViewport = false;
@@ -1480,6 +1481,7 @@ namespace
 						AmmoRetentionMode = ((boolOptions & BoolOptions::AmmoRetentionMode) == BoolOptions::AmmoRetentionMode);
 						DeflectProjectilesMode = ((boolOptions & BoolOptions::DeflectProjectilesMode) == BoolOptions::DeflectProjectilesMode);
 						SpawnProtectionMode = ((boolOptions & BoolOptions::SpawnProtectionMode) == BoolOptions::SpawnProtectionMode);
+						UnlimitedLivesMode = ((boolOptions & BoolOptions::UnlimitedLivesMode) == BoolOptions::UnlimitedLivesMode);
 						PlayerFurColor = uc.ReadValueAsLE<std::uint32_t>();
 						PlayerColors = (PlayerColorMode)uc.ReadValue<std::uint8_t>();
 					}
@@ -1680,6 +1682,7 @@ namespace
 		if (AmmoRetentionMode) boolOptions |= BoolOptions::AmmoRetentionMode;
 		if (DeflectProjectilesMode) boolOptions |= BoolOptions::DeflectProjectilesMode;
 		if (SpawnProtectionMode) boolOptions |= BoolOptions::SpawnProtectionMode;
+		if (UnlimitedLivesMode) boolOptions |= BoolOptions::UnlimitedLivesMode;
 		co.WriteValueAsLE<std::uint64_t>(std::uint64_t(boolOptions));
 
 		if (Language[0] != '\0') {

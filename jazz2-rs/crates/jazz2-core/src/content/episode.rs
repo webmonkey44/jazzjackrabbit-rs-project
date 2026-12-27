@@ -96,7 +96,7 @@ pub fn list_episodes(paths: &ContentPaths, with_images: bool) -> Vec<Episode> {
 impl ContentPaths {
     /// `LevelExists()`
     pub fn level_exists(&self, path: &str) -> bool {
-        self.level_file(path).is_file()
+        self.level_file_exact(path).is_file()
     }
 }
 

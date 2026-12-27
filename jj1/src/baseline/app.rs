@@ -769,6 +769,14 @@ pub fn run(integ: Integration) {
         let mut out = o.logic_hashes.as_ref().map(|p| std::io::BufWriter::new(std::fs::File::create(p).unwrap()));
         let mut dump = o.logic_dump.as_ref().map(|p| std::io::BufWriter::new(std::fs::File::create(p).unwrap()));
         let mut n = 0u64;
+        // JAZZ_DUMP_SPANS="a-b,c-d" (hex DGROUP offsets, end exclusive):
+        // dump only these bytes per frame instead of all 64K.
+        let spans: Vec<(usize, usize)> = std::env::var("JAZZ_DUMP_SPANS")
+            .unwrap_or_default()
+            .split(',')
+            .filter_map(|r| r.split_once('-'))
+            .map(|(a, b)| (usize::from_str_radix(a, 16).unwrap(), usize::from_str_radix(b, 16).unwrap()))
+            .collect();
         m.on_probe = Some(Box::new(move |m: &mut machine::Machine| {
             use std::io::Write;
             let base = m.hle.seg_bases[10] as usize;
@@ -777,7 +785,13 @@ pub fn run(integ: Integration) {
                 let _ = writeln!(w, "{} {:016x}", n, logic::hash_masked(dg, &mask));
             }
             if let Some(w) = dump.as_mut() {
-                let _ = w.write_all(dg);
+                if spans.is_empty() {
+                    let _ = w.write_all(dg);
+                } else {
+                    for &(a, b) in &spans {
+                        let _ = w.write_all(&dg[a..b]);
+                    }
+                }
             }
             n += 1;
         }));
@@ -819,6 +833,34 @@ pub fn run(integ: Integration) {
                     if wide {
                         m.hw.ram[a + 1] = (v >> 8) as u8;
                     }
+                }
+            }
+        }));
+    }
+    // Study patches: JAZZ_CODE_PATCH="seg:off=hexbytes[,...]" writes code
+    // bytes at the first logic frame (original code runs only; e.g.
+    // 5:4682=c20400 makes SpawnFromCell return: no map actors).
+    if let Some(spec) = std::env::var("JAZZ_CODE_PATCH").ok().filter(|s| !s.is_empty()) {
+        let patches: Vec<(usize, u16, Vec<u8>)> = spec
+            .split(',')
+            .map(|p| {
+                let (a, b) = p.split_once('=').expect("JAZZ_CODE_PATCH: seg:off=bytes");
+                let (s, o) = a.split_once(':').expect("JAZZ_CODE_PATCH: seg:off=bytes");
+                let bytes = (0..b.len() / 2).map(|i| u8::from_str_radix(&b[2 * i..2 * i + 2], 16).unwrap()).collect();
+                (s.parse().unwrap(), u16::from_str_radix(o, 16).unwrap(), bytes)
+            })
+            .collect();
+        let mut prev = m.on_probe.take();
+        let mut done = false;
+        m.on_probe = Some(Box::new(move |m: &mut machine::Machine| {
+            if let Some(cb) = prev.as_mut() {
+                cb(m);
+            }
+            if !done {
+                done = true;
+                for (s, o, b) in &patches {
+                    let a = (m.hle.seg_bases[s - 1] + *o as u32) as usize;
+                    m.hw.ram[a..a + b.len()].copy_from_slice(b);
                 }
             }
         }));

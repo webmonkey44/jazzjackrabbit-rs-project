@@ -110,6 +110,11 @@ namespace Jazz2::UI::Menu
 			[]() -> StringView { return (PreferencesCache::SpawnProtectionMode ? _("Enabled") : _("Disabled")); },
 			[this](std::int32_t) { PreferencesCache::SpawnProtectionMode = !PreferencesCache::SpawnProtectionMode; _isDirty = true; },
 			reforgedGameplayReadOnly)->ArrowSpacing = WideArrowSpacing;
+		// TRANSLATORS: Menu item in Options > Gameplay > Enhancements section (Extended game mode)
+		list->Add<ChoiceItem>(_("Unlimited Lives"),
+			[]() -> StringView { return (PreferencesCache::UnlimitedLivesMode ? _("Enabled") : _("Disabled")); },
+			[this](std::int32_t) { PreferencesCache::UnlimitedLivesMode = !PreferencesCache::UnlimitedLivesMode; _isDirty = true; },
+			reforgedGameplayReadOnly)->ArrowSpacing = WideArrowSpacing;
 
 		SetContent(std::move(list));
 	}

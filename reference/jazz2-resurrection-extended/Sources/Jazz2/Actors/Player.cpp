@@ -3850,8 +3850,10 @@ namespace Jazz2::Actors
 			_keepRunningTime = 0.0f;
 			_carryingObject = nullptr;
 
-			if (_lives > 1 || !_levelHandler->IsLocalSession()) {
-				if (_lives > 1 && _lives < UINT8_MAX) {
+			// Extended: the unlimited lives mode (never online: the modes are off there) takes no life
+			bool unlimitedLives = ((_levelHandler->GetGameModes() & PreferencesCache::GameModeUnlimitedLives) != 0);
+			if (_lives > 1 || !_levelHandler->IsLocalSession() || unlimitedLives) {
+				if (_lives > 1 && _lives < UINT8_MAX && !unlimitedLives) {
 					_lives--;
 				}
 

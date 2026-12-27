@@ -46,6 +46,7 @@ pub fn route(prefs: &mut Prefs, paths: &ContentPaths, mut init: LevelInit, last_
         Some((e, l)) => (e.to_string(), l.to_string()),
         None => (String::new(), init.level_name.clone()),
     };
+    eprintln!("level change: to \"{}\" (last episode \"{last_episode}\")", init.level_name);
     if level == ":gameover" {
         return Target::EndOfGame { init, last_episode: last_episode.to_string(), player_died: true };
     }

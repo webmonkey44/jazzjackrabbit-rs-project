@@ -202,6 +202,7 @@ pub fn convert_dir(o: &Options, log: &mut dyn FnMut(&str)) -> Result<Summary, St
     }
     let have: HashSet<(u16, u16)> = ls.iter().map(|l| (l.world, l.level)).collect();
     let mut nexts: HashMap<(u16, u16), (u16, u16)> = HashMap::new();
+    let mut bosses: Vec<((u16, u16), String, j2::Level, Option<String>)> = Vec::new();
     // each level's episode (E1D8h, which picks SOUNDS.00e): the
     // episodes start at these worlds (seg2:67F5) and keep their
     // number along the next-level and secret-level links
@@ -368,6 +369,14 @@ pub fn convert_dir(o: &Options, log: &mut dyn FnMut(&str)) -> Result<Summary, St
             sounds[s] = f;
         }
         let title = level_title(l);
+        // a boss level: a class 8 actor with 10 or more hit points on the map
+        // (the boss rush; HARP has one with 1)
+        let boss = (0..jj1::MAP_W).any(|x| {
+            (0..jj1::MAP_H).any(|y| {
+                let e = ((l.cell(x, y) >> 8) & 0x7F) as usize;
+                e != 0 && e < 0x7A && l.templates[e].class() == 8 && l.templates[e].hp() >= 10
+            })
+        });
         let o = convert::convert(
             l,
             &b,
@@ -420,9 +429,40 @@ pub fn convert_dir(o: &Options, log: &mut dyn FnMut(&str)) -> Result<Summary, St
                 .collect::<String>()
         ));
         summary.levels += 1;
+        if boss {
+            bosses.push(((l.world, l.level), title.clone(), o.level, o.j2as.clone()));
+        }
         if let Some(nx) = next {
             nexts.insert((l.world, l.level), nx);
         }
+    }
+    // the boss rush: every boss level in world order, each one's next the
+    // following boss (copies <prefix>bossWWlL of the .j2l and .j2as; the
+    // tile set, sprites and music stay the level's own)
+    bosses.sort_by_key(|b| b.0);
+    let rush = |k: (u16, u16)| convert::names(&format!("{prefix}boss"), k.0, k.1);
+    for i in 0..bosses.len() {
+        let next = bosses.get(i + 1).map_or("endepis".to_string(), |b| rush(b.0));
+        let (k, title, lv, sc) = &mut bosses[i];
+        let n = rush(*k);
+        lv.next = next;
+        lv.secret = String::new();
+        lv.title = format!("Boss Rush {}: {title}", i + 1);
+        check(&format!("{n}.j2l"))?;
+        write(&out.join(format!("{n}.j2l")), &j2::level(lv))?;
+        if let Some(sc) = sc {
+            check(&format!("{n}.j2as"))?;
+            write(&out.join(format!("{n}.j2as")), sc.as_bytes())?;
+        }
+    }
+    if let Some(b) = bosses.first() {
+        let en = format!("{prefix}bossrush");
+        log(&format!(
+            "{en} \"Jazz 1: Boss Rush\": {}",
+            bosses.iter().map(|b| rush(b.0)).collect::<Vec<_>>().join(" > ")
+        ));
+        check(&format!("{en}.j2e"))?;
+        write(&out.join(format!("{en}.j2e")), j2::episode("Jazz 1: Boss Rush", 199, &rush(b.0), None))?;
     }
     // episodes: chains from levels no other level leads to
     let targets: HashSet<(u16, u16)> = nexts.values().copied().collect();

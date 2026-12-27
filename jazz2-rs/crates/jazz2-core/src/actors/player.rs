@@ -779,6 +779,15 @@ impl Player {
         self.notify_server(crate::level::server::PlayerEvent::Warped(warp_flags::FAST));
     }
 
+    /// Test harness `@0` warps only (studies): stop, full health, no hurt protection
+    pub fn study_reset(&mut self) {
+        self.base.speed = Vec2::default();
+        self.base.external_force = Vec2::default();
+        self.base.health = self.base.max_health;
+        self.set_invulnerability_player(0.0, InvulnerableType::Transient);
+        self.script_blink = 0.0;
+    }
+
     /// `WarpToPosition(pos, flags)`
     pub fn warp_to_position(&mut self, level: &mut Level, pos: Vec2, flags: u8) {
         if flags & warp_flags::FAST != 0 {
@@ -2138,13 +2147,15 @@ impl Player {
         self.carrying_object = None;
         // an online player (`!IsLocalSession()`) has no last life: lives 0 is no game over there
         let local = !(self.online.is_some() && level.server.is_some());
-        if self.lives <= 1 && local {
+        // Extended: the unlimited lives mode (never online: the modes are off there) takes no life
+        let unlimited = level.has_mode(crate::level::game_mode::UNLIMITED_LIVES);
+        if self.lives <= 1 && local && !unlimited {
             // the last life: game over (the sprite hidden: drawing only)
             self.lives = 0;
             level.handle_game_over();
             return;
         }
-        if self.lives > 1 && self.lives < u8::MAX as i32 {
+        if self.lives > 1 && self.lives < u8::MAX as i32 && !unlimited {
             self.lives -= 1;
         }
         // coins, gems, ammo and upgrades go back; food eaten only when Reforged

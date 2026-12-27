@@ -43,6 +43,8 @@ pub struct Actor {
     self_drawn: bool,
     parent: Option<ARef>,
     spawned: bool,
+    /// its object went through STATE::START
+    started: bool,
     flash: i32,
     dying: bool,
     die_timer: i32,
@@ -77,6 +79,7 @@ impl Actor {
             self_drawn: false,
             parent: None,
             spawned: false,
+            started: false,
             flash: 0,
             dying: false,
             die_timer: 0,
@@ -133,6 +136,10 @@ pub struct Tables {
     pub kind: i32,
     pub water: i32,
     pub wpick: Vec<i32>,
+    /// `JJ1_RULES`: (x << 6 | y) << 3 | rule
+    pub rules: Vec<i32>,
+    /// `JJ1_SECRET`: the level-warp sign's level
+    pub secret: Vec<String>,
     pub ripple: Vec<i32>,
     /// `JJ1_HURT`: the hazard cells (7Eh), x << 6 | y in key order (none in a level converted before them)
     pub hurt: Vec<i32>,
@@ -165,6 +172,8 @@ impl Tables {
             wpick: need("JJ1_WPICK")?,
             ripple: need("JJ1_RIPPLE")?,
             hurt: tables::int_array(level, "JJ1_HURT").unwrap_or_default(),
+            rules: tables::int_array(level, "JJ1_RULES").unwrap_or_default(),
+            secret: tables::string_array(level, "JJ1_SECRET").unwrap_or_default(),
             start: tables::int_array(level, "JJ1_START").unwrap_or_default(),
             masks: tables::int_array(level, "JJ1_MASKS").unwrap_or_default(),
             snd: tables::string_array(level, "JJ1_SND").ok_or("no JJ1_SND")?,
@@ -231,6 +240,9 @@ pub struct Jj1Script {
     /// `jj1BlinkSnd` / `jj1BlinkPrev`: class 1's warning sound (E206h), the blink seen last tick
     pub blink_snd: i32,
     pub blink_prev: i32,
+    /// `jj1WallPen` / `jj1WallSpeed`: overlap taken at a wall (-1 off it), the last speed off it
+    pub wall_pen: i32,
+    pub wall_speed: f32,
     /// `jj1Placed`: the player was put at JJ1's start
     pub placed: bool,
     /// `jj1Actors`, by object number
@@ -457,6 +469,8 @@ impl Jj1Script {
             shield4: 0,
             blink_snd: 0,
             blink_prev: 0,
+            wall_pen: -1,
+            wall_speed: 0.0,
             placed: false,
             actors: Vec::new(),
             bullets: [None; 16],
@@ -2953,14 +2967,20 @@ impl Jj1Script {
                 self.sound(level, n, obj.x_pos, obj.y_pos);
                 // a shot box gives its pickup at once (obj[9] = 9Dh counts as touching)
                 // (a shot checkpoint or exit sign too)
-                if matches!(k.borrow().g8(0x0A), 33 | 36 | 10 | 27 | 15..=17) {
+                if matches!(k.borrow().g8(0x0A), 33 | 36 | 10 | 27 | 41 | 15..=17) {
                     self.apply_pickup(level, &k.borrow());
                 }
+            }
+            if let Some(k) = cur.as_ref() {
+                consumed(level, obj, &k.borrow());
             }
             *self.actors.get_mut(oid)? = None;
             obj.remove = true;
             return Some(());
         }
+        // a death's rollback destroys objects without telling the script: an actor whose object already
+        // started belongs to a destroyed one
+        let cur = cur.filter(|a| obj.state != st::START || !a.borrow().started);
         let me = match cur {
             Some(a) if obj.state != st::START => a,
             cur => {
@@ -2979,6 +2999,7 @@ impl Jj1Script {
                 {
                     let mut b = a.borrow_mut();
                     b.id = obj.object_id as i32;
+                    b.started = true;
                     obj.energy = s8v(b.g8(9)) as i8;
                     obj.points = (b.g8(0x0B) * 10) as u16;
                 }
@@ -2987,17 +3008,21 @@ impl Jj1Script {
                 obj.player_handling = if alive { handling::ENEMY } else { handling::PARTICLE };
                 obj.bullet_handling = if alive { handling::HURT_BY_BULLET } else { handling::IGNORE_BULLET };
                 obj.is_target = alive;
+                if !matches!(a.borrow().g8(0x0A), 0 | 8) && obj.energy > 0 {
+                    // only classes 0 and 8 hurt (seg5:369D); the others with hit points wait to be shot (seg9:1442)
+                    obj.player_handling = handling::SPECIAL;
+                }
                 if a.borrow().g8(0x0A) == 7 {
-                    // class 7 neither hurts nor can be shot (seg5:369D)
-                    obj.player_handling = handling::PARTICLE;
-                    obj.bullet_handling = handling::IGNORE_BULLET;
-                    obj.is_target = false;
+                    // class 7 never hurts (seg5:369D) and gives no score; with hit points shots still take them
+                    // (seg9:1442)
+                    obj.player_handling = if obj.energy > 0 { handling::SPECIAL } else { handling::PARTICLE };
+                    obj.points = 0;
                 }
                 if matches!(a.borrow().g8(0x0A), 6 | 33 | 36) {
                     // platforms and boxes never hurt; with hit points they can be shot (SPECIAL)
                     obj.player_handling = if obj.energy > 0 { handling::SPECIAL } else { handling::PARTICLE };
                 }
-                if matches!(a.borrow().g8(0x0A), 10 | 27 | 15..=17) {
+                if matches!(a.borrow().g8(0x0A), 10 | 27 | 41 | 15..=17) {
                     // the checkpoint and exit signs and the ammo crates never hurt; with hit points
                     // they wait to be shot
                     obj.player_handling = if obj.energy > 0 { handling::SPECIAL } else { handling::PARTICLE };
@@ -3034,11 +3059,13 @@ impl Jj1Script {
             self.ride_dy = a.gs16(0x28) - oy;
         }
         if a.gone {
-            // (jjEventSet() does nothing in this engine; the record stays in jj1Actors)
+            // (the record stays in jj1Actors)
+            consumed(level, obj, &a);
             obj.remove = true;
             return Some(());
         }
         if a.kill {
+            consumed(level, obj, &a);
             drop(a);
             *self.actors.get_mut(oid)? = None;
             obj.remove = true;
@@ -3063,13 +3090,15 @@ impl Jj1Script {
             Self::bridge_platform(&mut a, obj, py, vy);
         }
         if (a.g8(0x0A) == 0x1D || a.g8(0x0A) == 0x2B) && self.spring_touch(level, &mut a)? {
+            consumed(level, obj, &a);
             drop(a);
             *self.actors.get_mut(oid)? = None;
             obj.remove = true;
             return Some(());
         }
         let cls = a.g8(0x0A);
-        if (matches!(cls, 1 | 5 | 38) || (matches!(cls, 10 | 27) && obj.energy <= 0)) && self.pickup_touch(level, &a)? {
+        if (matches!(cls, 1 | 5 | 38) || (matches!(cls, 10 | 27 | 41) && obj.energy <= 0)) && self.pickup_touch(level, &a)? {
+            consumed(level, obj, &a);
             drop(a);
             *self.actors.get_mut(oid)? = None;
             obj.remove = true;
@@ -3171,6 +3200,11 @@ impl Jj1Script {
             }
             // jjNxt(): the exit
             27 => level.begin_level_change(None, crate::level::exit_type::NORMAL, ""),
+            // the level-warp sign: into JJ1_SECRET
+            41 => {
+                let n = self.tables.secret.first().cloned().unwrap_or_default();
+                level.begin_level_change(None, crate::level::exit_type::NORMAL, &n.to_ascii_lowercase());
+            }
             // ammo: 15 from a crate, else 2; the first ammo selects its weapon
             c @ 15..=20 => {
                 if let Some(p) = jjp(level) {
@@ -3263,18 +3297,61 @@ impl Jj1Script {
         }
     }
 
+    /// `jj1RulesInit(JJ1_RULES)`: take out the events JJ1 would not spawn at this difficulty (seg5:4682)
+    fn rules_init(&mut self, level: &mut Level) {
+        let d = level.difficulty;
+        for &c in &self.tables.rules.clone() {
+            let (r, k) = (c & 7, c >> 3);
+            let ok = (r == 3 && d == 0) || (r == 4 && d == 1) || (d < 2 && r == 5) || r <= d;
+            if !ok {
+                clear_event(level, k >> 6, k & 0x3F);
+            }
+        }
+    }
+
     /// `jj1HurtAt(x, y)`: a hazard cell at pixel (x, y)
     fn hurt_at(&self, x: i32, y: i32) -> bool {
         x >= 0 && y >= 0 && self.tables.hurt.binary_search(&((x >> 5) << 6 | (y >> 5))).is_ok()
     }
 
     /// `jj1HazardStep(p)`: not blinking and below the top, a hazard cell under one of four points hurts
+    /// `jj1WallX(p, x, y)`: at a wall, JJ1's stop (seg5:7D09) instead of JJ2's
+    fn wall_x(&mut self, level: &mut Level, x: i32, y: i32) -> i32 {
+        let col = |c: i32| !map_free(level, c, y + 6) && !map_free(level, c, y + 0x12);
+        let (c, left) = if col(x >> 2) {
+            (x >> 2, true)
+        } else if col((x - 2) >> 2) {
+            ((x - 2) >> 2, true)
+        } else if col((x + 24) >> 2) {
+            ((x + 24) >> 2, false)
+        } else if col((x + 26) >> 2) {
+            ((x + 26) >> 2, false)
+        } else {
+            self.wall_pen = -1;
+            let v = player_speed(level).0;
+            if v != 0.0 {
+                self.wall_speed = if v < 0.0 { -v } else { v };
+            }
+            return x;
+        };
+        if self.wall_pen < 0 {
+            let s = ((self.wall_speed + 0.5) as i32).min(6);
+            self.wall_pen = if s > 1 { (s - 1) / 2 } else { 0 };
+        }
+        if left { c * 4 + 3 - self.wall_pen } else { (c - 8) * 4 + self.wall_pen }
+    }
+
     fn hazard_step(&mut self, level: &mut Level, health: i32) {
-        if self.tables.hurt.is_empty() || health <= 0 || invincibility(level) < 0 {
+        if self.tables.hurt.is_empty() {
             return;
         }
-        let x = player_xpx(level);
         let y = player_xy(level).1;
+        let x = player_xpx(level);
+        let x = self.wall_x(level, x, y);
+        let y = rest_y(level, x, y);
+        if health <= 0 || invincibility(level) < 0 {
+            return;
+        }
         if y <= 0 {
             return;
         }
@@ -3482,6 +3559,7 @@ impl LevelScript for Jj1Script {
         let _ = (|| {
             self.water_init(level);
             self.load();
+            self.rules_init(level);
             self.pickups_init(level)?;
             self.ripple_init(level)?;
             self.sounds_init(level);
@@ -3527,13 +3605,66 @@ pub fn open(level_file: &std::path::Path, source: &std::path::Path, files: &crat
     // (no script is no script; one that is not UTF-8, as many JJ2+ scripts are not, is still one: not the JJ1's)
     let Ok(bytes) = std::fs::read(level_file.with_extension("j2as")) else { return Ok(None) };
     let text = String::from_utf8_lossy(&bytes).into_owned();
-    // the converter's prefix names the engine copy (jj1engine.asc, jj1xengine.asc: the same file)
-    let Some(name) = ["jj1engine.asc", "jj1xengine.asc"].into_iter().find(|n| text.contains(&format!("#include \"{n}\""))) else {
+    // the converter's prefix names the engine copy (jj1engine.asc, jj1xengine.asc, ...: the same file)
+    let Some(name) = super::jj1_engine_include(&bytes) else {
         return Err(format!("{}: only the JJ1 conversions' scripts are ported", level_file.display()));
     };
-    let engine = std::fs::read_to_string(source.join(name)).map_err(|e| format!("{name}: {e}"))?;
+    let engine = std::fs::read_to_string(source.join(&name)).map_err(|e| format!("{name}: {e}"))?;
     let tables = Tables::parse(&text, &engine)?;
     let data = files.read(&tables.j2a).or_else(|| std::fs::read(source.join(&tables.j2a)).ok());
     let anims = data.and_then(|d| j2a::load_set(&d, 0));
     Ok(Some(Jj1Script::new(tables, anims)))
+}
+
+/// `jj1RestY(p, x, y)`: near the ground and not rising, where JJ1 comes to rest (seg5:8144, seg5:5D30)
+fn rest_y(level: &mut Level, x: i32, y: i32) -> i32 {
+    if player_speed(level).1 < 0.0 {
+        return y;
+    }
+    let (c3, c5, c6) = ((x >> 2) + 3, (x >> 2) + 5, (x >> 2) + 6);
+    let (mut r, mut n) = (y - 6, 0);
+    loop {
+        r += 1;
+        n += 1;
+        if !(n < 24 && (map_free(level, c3, r + 0x20) || map_free(level, c6, r + 0x20))) {
+            break;
+        }
+    }
+    // no landing: JJ1 falls on through a ledge JJ2 stands on
+    if n >= 24 {
+        return if player_speed(level).1 == 0.0 { y + 12 } else { y };
+    }
+    let mut k = 0;
+    while k < 8 && map_free(level, c3, r + 0x1F) && map_free(level, c5, r + 0x1F) {
+        r += 1;
+        k += 1;
+    }
+    if r < y - 3 || r > y + 12 { y } else { r }
+}
+
+/// `jj1Consumed()`: a map cell's actor that is killed, taken or gone clears its event, `jjEventSet(x, y, 0)`
+/// (`ChangeOriginalEvent()` to no event). Extended, as `ActorBase::OnPerish()`: a death rolls it back.
+fn consumed(level: &mut Level, obj: &JjObj, a: &Actor) {
+    if a.spawned {
+        return;
+    }
+    clear_event(level, (obj.x_org / 32.0) as u16 as i32, (obj.y_org / 32.0) as u16 as i32);
+}
+
+/// `jjEventSet(x, y, 0)`
+fn clear_event(level: &mut Level, x: i32, y: i32) {
+    let e = &level.events;
+    if level.original.is_none() || x >= e.width || y >= e.height || e.original.is_empty() {
+        return;
+    }
+    let old = e.original(x, y);
+    if old & 0xff == 0 {
+        return;
+    }
+    let p = [0u8; 16];
+    level.events.remove_targets(x, y);
+    level.tile_map.change_tile_event(x, y, EventType::EMPTY, &p);
+    level.events.store_tile_event(x, y, EventType::EMPTY, old >> 8 & 4, Some(&p));
+    let w = level.events.width;
+    level.events.original[(x + y * w) as usize] = old & !0xff;
 }

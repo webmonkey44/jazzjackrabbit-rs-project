@@ -295,6 +295,20 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        // rplayer DIR LEVEL FRAMES INPUT: the Rust player trace only, to stdout (for studies)
+        Some("rplayer") if args.len() == 5 => {
+            let text = std::fs::read_to_string(&args[4]).unwrap_or_default();
+            match rust_player(Path::new(&args[1]), &args[2], args[3].parse().unwrap_or(300), &text, 1) {
+                Ok(t) => {
+                    print!("{t}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("{e}");
+                    ExitCode::from(2)
+                }
+            }
+        }
         Some("player") if args.len() == 5 || args.len() == 6 => {
             let dir = Path::new(&args[1]);
             let frames: u32 = args[3].parse().unwrap_or(300);

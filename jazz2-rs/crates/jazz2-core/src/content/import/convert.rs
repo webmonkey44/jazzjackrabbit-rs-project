@@ -17,7 +17,19 @@ fn ext_lower(p: &Path) -> String {
     p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default()
 }
 
-/// Converts what is missing from `cache` (or everything, `recreate_all`); `log` gets a line per file
+/// `target` is there and not older than `source` (Extended: a changed Source file is converted again, so
+/// levels copied in while the game runs are picked up without clearing `Cache/`)
+fn fresh(source: &Path, target: &Path) -> bool {
+    let time = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    match (time(source), time(target)) {
+        (Some(s), Some(t)) => t >= s,
+        (None, Some(_)) => true,
+        _ => false,
+    }
+}
+
+/// Converts what is missing from `cache` or older than its Source file (or everything, `recreate_all`); `log`
+/// gets a line per file
 pub fn convert_levels(source: &Path, cache: &Path, recreate_all: bool, log: &mut dyn FnMut(&str)) -> Result<Summary, String> {
     let mut items: Vec<_> = std::fs::read_dir(source)
         .map_err(|e| format!("{}: {e}", source.display()))?
@@ -39,7 +51,7 @@ pub fn convert_levels(source: &Path, cache: &Path, recreate_all: bool, log: &mut
         let ext = ext_lower(item);
         let stem = item.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         if ext == "j2e" || ext == "j2pe" {
-            if !recreate_all && episodes_dir.join(episode::target_name(&stem.to_ascii_lowercase())).exists() {
+            if !recreate_all && fresh(item, &episodes_dir.join(episode::target_name(&stem.to_ascii_lowercase()))) {
                 continue;
             }
             let Some(mut ep) = episode::Episode::open(item) else { continue };
@@ -55,7 +67,7 @@ pub fn convert_levels(source: &Path, cache: &Path, recreate_all: bool, log: &mut
             if stem.contains("-MLLE-Data-") {
                 continue;
             }
-            if !recreate_all && episodes_dir.join(level_target(&stem.to_ascii_lowercase())).exists() {
+            if !recreate_all && fresh(item, &episodes_dir.join(level_target(&stem.to_ascii_lowercase()))) {
                 continue;
             }
             let Some(mut l) = level::Level::open(item) else {

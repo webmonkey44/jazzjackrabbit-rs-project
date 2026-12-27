@@ -114,11 +114,32 @@ pub trait LevelScript {
 /// scripts the AngelScript engine ([`angel`]); `JAZZ2_ANGEL=1` runs every script on the AngelScript engine
 /// (to check it against the translation and the C++)
 /// Extended: whether the level is played in JJ2+ mode: it has a script that is not one of the JJ1 conversions'
-/// (jj1to2's, which require `jj1engine.asc` or `jj1xengine.asc`); with whether its script compiled (`open()`), as
-/// the C++ decides it
+/// (jj1to2's, which include `<prefix>engine.asc`: [`jj1_engine_include`]); with whether its script compiled
+/// (`open()`), as the C++ decides it
 pub fn is_jj1_conversion(level_file: &std::path::Path) -> bool {
-    std::fs::read(level_file.with_extension("j2as"))
-        .is_ok_and(|b| b.windows(13).any(|w| w == b"jj1engine.asc") || b.windows(14).any(|w| w == b"jj1xengine.asc"))
+    std::fs::read(level_file.with_extension("j2as")).is_ok_and(|b| jj1_engine_include(&b).is_some())
+}
+
+/// The engine a JJ1 conversion's script includes: `#include "jj1<letters, digits, _>engine.asc"` (the converter's
+/// prefix names it: jj1engine.asc, jj1xengine.asc, ...); as the C++ `JJ1EngineInclude()`
+pub fn jj1_engine_include(text: &[u8]) -> Option<String> {
+    const HEAD: &[u8] = b"#include \"";
+    let mut i = 0;
+    while i + HEAD.len() <= text.len() {
+        if text[i..].starts_with(HEAD) {
+            let start = i + HEAD.len();
+            let mut j = start;
+            while j < text.len() && (text[j].is_ascii_alphanumeric() || text[j] == b'_') {
+                j += 1;
+            }
+            let name = &text[start..j];
+            if name.starts_with(b"jj1") && name.ends_with(b"engine") && text[j..].starts_with(b".asc\"") {
+                return Some(format!("{}.asc", String::from_utf8_lossy(name)));
+            }
+        }
+        i += 1;
+    }
+    None
 }
 
 pub fn open(level_file: &std::path::Path, source: &std::path::Path, files: &crate::content::ContentFiles, draws: bool) -> Result<Option<Box<dyn LevelScript>>, String> {

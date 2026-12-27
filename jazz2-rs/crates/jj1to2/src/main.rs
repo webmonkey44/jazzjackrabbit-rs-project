@@ -7,7 +7,8 @@ const USAGE: &str = "jj1to2 (work in progress: the converted levels do not yet p
 usage:
   jj1to2 convert JJ1_DIR OUT_DIR [--jj2 JJ2_DIR] [--prefix jj1] [--overwrite]
       every LEVELn.www and its BLOCKS set -> <prefix>wWWlN.j2l / .j2t, and one
-      <prefix>epNN.j2e per episode (the next-level chains). With --jj2, JJ2's
+      <prefix>epNN.j2e per episode (the next-level chains), <prefix>bossrush.j2e
+      (every boss level in a row). With --jj2, JJ2's
       own sprite colours are kept (palette 0-95, 246-255 from a JJ2 tileset),
       and no output may share a name with a file in that folder. Level titles
       come from PLANET.www, episode names from JAZZ.EXE and their pictures

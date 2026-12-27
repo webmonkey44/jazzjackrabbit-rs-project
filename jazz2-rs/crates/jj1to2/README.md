@@ -20,6 +20,9 @@ the RLE reader.
     jj1to2 info JJ1_DIR       level headers
 
 - Output names are `<prefix>wWWlN.j2l/.j2t` and `<prefix>epNN.j2e`.
+- `<prefix>bossrush.j2e` ("Jazz 1: Boss Rush") chains every level with a
+  boss (class 8, 10+ hit points) as copies `<prefix>bossWWlN.j2l/.j2as`;
+  they use the level's own tile set, sprites and music.
 - With `--jj2`, the converter refuses to write a name that the JJ2 folder
   already uses.
 - Each JJ1 release needs its own prefix so the sets can be installed side by
@@ -236,6 +239,9 @@ the RLE reader.
   inside it and is stuck (LEVEL0.003). The log lists per level how many
   are one way and which stay solid. The actors test JJ1's mask on them
   (JJ2's mask test takes one-way tiles as empty).
+  Cells with a checkerboard mask (Raneforus' ropes) are one way too:
+  JJ1 blocks only where both probes are solid, which a checkerboard never
+  is going up.
 - The player starts where JJ1 puts him (E184h = x * 32, E188h = y * 32 +
   2 of the start cell; JJ2 places him 12 pixels left and 20 higher), so a
   start under a hazard does not hurt. JJ1's E188h is JJ2's yPos less 10
@@ -272,6 +278,14 @@ the RLE reader.
 - Areas the playbot cannot reach yet in some levels (w07l0, w07l1, w07l2,
   w31l0); the falling boards (class 38h) look wrong; shields against
   non-hazard hurts; where the player is put back after a death.
+- Deaths roll back as in Jazz2 Resurrection, not as in JJ1: what was
+  killed or taken since the level start comes back (the checkpoint sign
+  only moves the restart point). JJ1 brings nothing back.
+- Side contact with spikes: JJ1's overlap with a wall depends on the
+  speed it hit at; the script takes half the last speed (seg5:7D09).
+- JJ2 events have easy-only and hard-only; JJ1's other difficulty rules
+  (medium and up, medium only, easy or medium) are applied by the
+  script at level load (JJ1_RULES).
 
 `tools/ascheck/`: a compile-only checker for the level scripts. `gen.py`
 turns Jazz2 Resurrection's LevelScriptLoader.cpp into `api.cpp` (the

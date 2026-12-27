@@ -10,6 +10,8 @@ use std::fmt::Write;
 pub struct TestInput {
     pub spans: Vec<(i32, i32, u64)>,
     pub warps: Vec<(i32, f32, f32)>,
+    /// `@0 FRAME X Y` (port only, for studies): a warp that also stops the player and clears hurt state
+    pub still_warps: Vec<(i32, f32, f32)>,
     /// `+ FRAME WEAPON COUNT [UPGRADE]`: player 1 gets ammo (and an upgrade) at that frame
     pub gives: Vec<(i32, i32, i32, i32)>,
     /// `JAZZ2_GOD`: player 1 cannot be hurt
@@ -23,6 +25,13 @@ impl TestInput {
     pub fn parse(text: &str) -> Self {
         let mut input = TestInput::default();
         for line in text.lines() {
+            if let Some(rest) = line.strip_prefix("@0 ") {
+                let w: Vec<f32> = rest.split_whitespace().filter_map(|t| t.parse().ok()).collect();
+                if w.len() == 3 {
+                    input.still_warps.push((w[0] as i32, w[1], w[2]));
+                }
+                continue;
+            }
             if let Some(rest) = line.strip_prefix('@') {
                 let w: Vec<&str> = rest.split_whitespace().collect();
                 if let (Some(f), Some(x), Some(y)) = (w.first(), w.get(1), w.get(2)) {
@@ -105,12 +114,16 @@ impl Level {
             inp.movement = Vec2::default();
         }
         // "@ FRAME X Y": player 1 warps (WarpToPosition(pos, WarpFlags::Fast))
-        let warps: Vec<(f32, f32)> = input.warps.iter().filter(|w| w.0 == self.test_frame).map(|w| (w.1, w.2)).collect();
-        for (x, y) in warps {
+        let warps: Vec<(f32, f32, bool)> = input.warps.iter().filter(|w| w.0 == self.test_frame).map(|w| (w.1, w.2, false))
+            .chain(input.still_warps.iter().filter(|w| w.0 == self.test_frame).map(|w| (w.1, w.2, true))).collect();
+        for (x, y, still) in warps {
             if let Some(&id) = self.players.first() {
                 if let Some(mut p) = self.take_actor(id) {
                     if let Some(pl) = p.as_any().downcast_mut::<crate::actors::player::Player>() {
                         pl.warp_to_position_fast(self, Vec2::new(x, y));
+                        if still {
+                            pl.study_reset();
+                        }
                     }
                     self.put_actor(id, p);
                 }

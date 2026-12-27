@@ -64,6 +64,14 @@ pub struct EpisodeSelectSection {
 impl EpisodeSelectSection {
     pub fn new(ctx: &Ctx) -> EpisodeSelectSection {
         let paths = &ctx.loader.files.paths;
+        // Extended: what changed in Source/ since the start is imported first
+        if let Some(game) = paths.cache.parent() {
+            if let Ok(Some(s)) = crate::converter::import(game, None, &mut |_| {}) {
+                if s.levels + s.episodes + s.tilesets > 0 {
+                    eprintln!("imported {} levels, {} episodes, {} tile sets from Source/ (changed since the start)", s.levels, s.episodes, s.tilesets);
+                }
+            }
+        }
         let mut episodes: Vec<EpisodeData> = Vec::new();
         for mut desc in list_episodes(paths, true) {
             let mut flags = 0;
@@ -136,12 +144,9 @@ impl EpisodeSelectSection {
         self.list.selected
     }
 
+    /// (as the C++: the episode's name stays, the level is also looked for in "unknown", `level_file()`)
     fn level_path(e: &EpisodeData, level: &str) -> String {
-        if e.flags & flag::LEVELS_IN_UNKNOWN_DIRECTORY != 0 {
-            format!("unknown/{level}")
-        } else {
-            format!("{}/{}", e.desc.name, level)
-        }
+        format!("{}/{}", e.desc.name, level)
     }
 
     fn execute(&mut self, ctx: &mut Ctx) {
