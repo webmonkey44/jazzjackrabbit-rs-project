@@ -7099,6 +7099,15 @@ namespace Jazz2::Scripting
 			return true;
 		}
 		if (handling != HandlingSpecial || !obj->_scriptedCollisions) {
+			// Extended: ice freezes a freezable object for 200 ticks (powered up 254) as jjOBJ::objectHit() does,
+			// the engine's own path left it out; the shot ends as on any enemy
+			if (shot->GetWeaponType() == WeaponType::Freezer && obj->_freezable && obj->_bulletHandling == BulletHurt) {
+				if (obj->state != Legacy::sFREEZE) {
+					obj->oldState = obj->state;
+				}
+				obj->state = Legacy::sFREEZE;
+				obj->freeze = (shot->IsPoweredUp() ? 254 : 200);
+			}
 			return false;
 		}
 		if (shot->GetHealth() <= 0) {

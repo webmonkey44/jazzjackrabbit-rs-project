@@ -120,6 +120,9 @@ pub struct Level {
     /// at load); mode +12h, sound +13h (seg9:0D72); effect animation +10h
     /// and sound slot +11h (seg9:1442)
     pub weapons: Vec<u8>,
+    /// the player's animations (E2ACh, 4 sets of 58h bytes: the plain one, then the ones level kinds 22..25
+    /// copy to E254h): logical pose n (seg5's PlayLevel) shows animation set[2n]
+    pub players: Vec<u8>,
     /// 128 animations, 64 bytes each (far 78DCh): +2 linked part (next
     /// animation, 0 none), +3/+4 its signed x/y offset, +5 base height,
     /// +6 frame count (at most 13h), +7.. sprite per frame, +1Ah.. and
@@ -186,7 +189,7 @@ impl Level {
         r.p += 0x27;
         let p = r.bytes(0x0F)?.to_vec();
         let w16 = |o: usize| u16::from_le_bytes([p[o], p[o + 1]]);
-        let _weapons = r.rle()?;
+        let players = fit(r.rle()?, 0x160);
         let _sky = r.bytes(4)?;
         let mut weapons = fit(r.rle()?, 0x280);
         // seg1:1370: the sprite-flag bytes +0Ch..+0Fh of each record become
@@ -261,6 +264,7 @@ impl Level {
             masks,
             templates,
             weapons,
+            players,
             anims,
             paths,
             texts,

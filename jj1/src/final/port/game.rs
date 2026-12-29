@@ -8485,7 +8485,7 @@ fn palette_effects(m: &mut Machine) -> Result<(), String> {
             }
             Ok(())
         };
-        if fx == 0x0B {
+        if fx == 0x0B && !LAGUNICUS_LIGHT.load(std::sync::atomic::Ordering::Relaxed) {
             let mut v = g16(m, 0xC548).wrapping_sub(g16(m, 0xE180));
             fw16(m, bp, -0x0E, v);
             if (v as i16) >= 0 {
@@ -21795,6 +21795,8 @@ pub static JUMP_PCT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32
 /// setup "Level Mode": 0 as the level says, 1 everything flying (the
 /// airboard), 2 everything underwater
 pub static LEVEL_MODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+/// setup "Lagunicus Light": no fade by depth (palette effect 0Bh, Lagunicus)
+pub static LAGUNICUS_LIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// setup "Projectile Combat": player bullets shoot enemy bullets down
 pub static SHOOT_DOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// enemy bullets shot down so far (shoot_down_bullets), for Kill Heal
@@ -21944,6 +21946,11 @@ fn redraw_foreground(m: &mut Machine) -> Result<(), String> {
     let ds = m.cpu.sreg[crate::cpu::DS];
     let d = (n << 3).wrapping_add(0xE66A);
     'out: {
+        // test hook: JAZZ_NO_FOREGROUND=1 leaves the sprites uncovered (what the foreground hides shows)
+        static NO_FG: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *NO_FG.get_or_init(|| std::env::var_os("JAZZ_NO_FOREGROUND").is_some_and(|v| v == "1")) {
+            break 'out;
+        }
         if g8(m, d + 6) >= 0xFD {
             break 'out;
         }

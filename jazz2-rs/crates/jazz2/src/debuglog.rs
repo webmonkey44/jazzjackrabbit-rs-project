@@ -12,6 +12,11 @@ use std::time::Instant;
 
 const CHILD: &str = "JAZZ2_DEBUG_CHILD";
 
+/// This is the logged child of a -debug copy (the debugging switches are on)
+pub fn is_debug() -> bool {
+    std::env::var_os(CHILD).is_some()
+}
+
 /// Runs the logged child when this is a -debug copy and returns its exit
 /// code; None: carry on normally (not a -debug copy, or already the child)
 pub fn run() -> Option<i32> {

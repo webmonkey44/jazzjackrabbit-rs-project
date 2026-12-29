@@ -29,7 +29,7 @@ const CARD_X: usize = 248;
 const CARD_Y: usize = 3;
 
 /// One length-prefixed RLE block (seg6:225B)
-fn rle_block(d: &[u8], p: &mut usize) -> Option<Vec<u8>> {
+pub(crate) fn rle_block(d: &[u8], p: &mut usize) -> Option<Vec<u8>> {
     let n = u16::from_le_bytes([*d.get(*p)?, *d.get(*p + 1)?]) as usize;
     let src = d.get(*p + 2..*p + 2 + n)?;
     *p += 2 + n;

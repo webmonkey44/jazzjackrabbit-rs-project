@@ -109,6 +109,8 @@ pub struct Config {
     pub health_regen: String,
     /// kills and shot-down bullets may give energy back (off by default)
     pub kill_heal: bool,
+    /// Lagunicus without its fade to dark below the water (off by default)
+    pub lagunicus_light: bool,
     // --- mods ---
     pub mods_enabled: Vec<String>,
 }
@@ -157,6 +159,7 @@ impl Default for Config {
             cheat_entry: "menu".into(),
             health_regen: "off".into(),
             kill_heal: false,
+            lagunicus_light: false,
             mods_enabled: Vec::new(),
         }
     }
@@ -352,6 +355,7 @@ impl Config {
                 "cheat_entry" => c.cheat_entry = Config::norm_cheat(v),
                 "health_regen" => c.health_regen = Config::norm_regen(v),
                 "kill_heal" => c.kill_heal = b(v),
+                "lagunicus_light" => c.lagunicus_light = b(v),
                 "mods" => c.mods_enabled = v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect(),
                 _ => {}
             }
@@ -365,7 +369,7 @@ impl Config {
              [video]\noutput = {}\nrenderer = {}\nscale = {}\nscale_type = {}\naspect = {}\nwide_view = {}\nzoom = {}\nsee_through = {}\nvsync = {}\nscanlines = {}\nterm_colors = {}\nframe_rate = {}\ncolor_filter = {}\npreload = {}\nshow_coords = {}\n\n\
              [sound]\ncard = {}\nout_rate = {}\nvolume = {}\nfx_lowpass = {}\nfx_hiss = {}\nfx_hum = {}\nfx_speaker = {}\nfx_crush = {}\nfx_resample = {}\n\n\
              [input]\ninput_device = {}\npad_mode = {}\ndeadzone = {}\npad_map = {}\ngame_key4 = {}\n\n\
-             [gameplay]\nspecial_moves = {}\nkeep_ammo = {}\nfix_bugs = {}\nunlimited_lives = {}\nunlimited_ammo = {}\njump_height = {}\nlevel_mode = {}\nprojectile_combat = {}\nstart_at = {}\ncheat_entry = {}\nhealth_regen = {}\nkill_heal = {}\n\n\
+             [gameplay]\nspecial_moves = {}\nkeep_ammo = {}\nfix_bugs = {}\nunlimited_lives = {}\nunlimited_ammo = {}\njump_height = {}\nlevel_mode = {}\nprojectile_combat = {}\nstart_at = {}\ncheat_entry = {}\nhealth_regen = {}\nkill_heal = {}\nlagunicus_light = {}\n\n\
              [mods]\nmods = {}\n",
             self.output,
             self.renderer,
@@ -408,6 +412,7 @@ impl Config {
             self.cheat_entry,
             self.health_regen,
             if self.kill_heal { "on" } else { "off" },
+            if self.lagunicus_light { "on" } else { "off" },
             self.mods_enabled.join(","),
         );
         std::fs::create_dir_all(dir)?;

@@ -413,7 +413,7 @@ const array<uint8> JJ1_W = {{\n    {wp}}};\n\n\
 // movement paths, 200h bytes each (A536h; trailing zeros dropped)\n\
 const array<uint8> JJ1_P = {{\n    {p}}};\n\n\
 // level type (E428h) and water level (E180h, from the level header)\n\
-const int JJ1_TYPE = {lt};\nconst int JJ1_WATER = {wl};\n\n\
+const int JJ1_TYPE = {lt};\nconst int JJ1_WATER = {wl};\n// the dark version of a type 0Bh level (jj1Dark(); the light one is JJ1's\n// look without the fade)\nconst bool JJ1_DARK = false;\n\n\
 // the header's 19h bytes read to E428h .. E20Eh (seg1 level init)\n\
 const array<uint8> JJ1_MISC = {{{misc}}};\n\n\
 // enemy cells: x << 6 | y, template\n\
@@ -1267,7 +1267,8 @@ pub fn convert(
     }
     // foreground cells: seg5:1499 redraws these tiles over the sprites
     // through a colour key: events 7Dh and kind 25h skip colour 7Fh
-    // (seg5:1403), 7Ch and kind 26h skip FFh (seg5:12B7). JJ2 layer 3, in
+    // (seg5:1403; in a flagged cell too, so its 1Fh backdrop stays behind
+    // the sprites), 7Ch and kind 26h skip FFh (seg5:12B7). JJ2 layer 3, in
     // front of the sprites at the main layer's speed, gets a copy of the
     // tile with that colour clear (no mask: layer 3 never collides). Kinds
     // 28h/2Dh only darken or tint what is behind (seg5:1252/134E), the
@@ -1290,8 +1291,17 @@ pub fn convert(
             if t == 0 {
                 continue;
             }
+            // a flagged cell's tile shows 7Fh as 1Fh (above); the key
+            // still skips the pixels that are 7Fh in the JJ1 tile
+            let raw = (l.cell(x, y) & 0xFF) as usize;
+            let flagged = key == 0x7F && l.cell(x, y) & 0x8000 != 0 && raw < ntiles;
             let v = *keyed.entry((t, key)).or_insert_with(|| {
-                let px: Vec<u16> = tiles[t as usize].0.iter().map(|&c| if c == key { CLEAR } else { c }).collect();
+                let px: Vec<u16> = tiles[t as usize]
+                    .0
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &c)| if c == key || (flagged && b.tiles[raw][i] == 0x7F) { CLEAR } else { c })
+                    .collect();
                 if px.iter().all(|&c| c == CLEAR) {
                     0
                 } else {

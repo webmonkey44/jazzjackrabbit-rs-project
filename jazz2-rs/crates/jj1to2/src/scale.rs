@@ -186,7 +186,7 @@ fn group(cx: usize, cy: usize, ways: usize) -> usize {
 /// pixel), or nothing where that is clear. Their collision goes with the
 /// art: the cell's mask at the sprite's place, open in the rest (JJ1 tests
 /// the cell's mask, which the sign covers; a scaled one stood out of it).
-fn scale_layer(b: &mut Builder, ly: &Layer, num: usize, den: usize, mode: Mode, keep: &[(usize, usize)]) -> Layer {
+fn scale_layer(b: &mut Builder, ly: &Layer, num: usize, den: usize, mode: Mode, keep: &[(usize, usize)], erase: &[Rect]) -> Layer {
     if !ly.used {
         return Layer::unused();
     }
@@ -199,8 +199,12 @@ fn scale_layer(b: &mut Builder, ly: &Layer, num: usize, den: usize, mode: Mode, 
     for ty in 0..h {
         for tx in 0..w {
             let pick = |x: usize, y: usize| {
-                let sx = ((tx * 32 + x) * den / num).min(sw * 32 - 1);
+                let mut sx = ((tx * 32 + x) * den / num).min(sw * 32 - 1);
                 let sy = ((ty * 32 + y) * den / num).min(sh * 32 - 1);
+                // under a button's sprite: the background beside it, mirrored
+                if let Some(r) = erase.iter().find(|r| r.contains(sx as i64, sy as i64)) {
+                    sx = r.mirror(sx as i64).clamp(0, (sw * 32 - 1) as i64) as usize;
+                }
                 let (cx, cy) = ((sx / 32) % ly.width, (sy / 32) % ly.height);
                 (ly.tiles[cy * ly.width + cx], (sy % 32) * 32 + sx % 32, sx / 32, sy / 32)
             };
@@ -265,10 +269,13 @@ fn scale_layer(b: &mut Builder, ly: &Layer, num: usize, den: usize, mode: Mode, 
 /// `level` and its tile set `src` (tile 0 empty) made num/den times bigger
 /// `edits`: source cells a boss may change (x, y, new tile) on the sprite layer
 /// `keep`: sprite-layer cells whose art keeps its size (see `scale_layer`)
-pub fn scale(level: &Level, src: &[Tile], num: usize, den: usize, edits: &[(usize, usize, u16)], keep: &[(usize, usize)]) -> Result<Scaled, String> {
-    match scale_with(level, src, num, den, false, edits, keep) {
+/// `erase`: the places of sprites drawn over their tile (the water-level
+/// buttons): JJ1 hides the tile's own copy of it there; scaled it would show
+/// beside the sprite, so the background beside it is put in its place
+pub fn scale(level: &Level, src: &[Tile], num: usize, den: usize, edits: &[(usize, usize, u16)], keep: &[(usize, usize)], erase: &[Rect]) -> Result<Scaled, String> {
+    match scale_with(level, src, num, den, false, edits, keep, erase) {
         Err(e) if !level.layers[5].used && !level.layers[6].used => {
-            scale_with(level, src, num, den, true, edits, keep).map_err(|e2| format!("{e}; split layers: {e2}"))
+            scale_with(level, src, num, den, true, edits, keep, erase).map_err(|e2| format!("{e}; split layers: {e2}"))
         }
         r => r,
     }
@@ -332,7 +339,7 @@ fn edit_table(b: &mut Builder, ly: &Layer, num: usize, den: usize, edits: &[(usi
 /// `split`: the sprite layer keeps the collision (and animated tiles), its
 /// art goes to layers 5 and 6 (by source column parity, fewer mixed tiles);
 /// layer 5's own content moves to layer 7 (all at speed 1, same look)
-fn scale_with(level: &Level, src: &[Tile], num: usize, den: usize, split: bool, edits: &[(usize, usize, u16)], keep: &[(usize, usize)]) -> Result<Scaled, String> {
+fn scale_with(level: &Level, src: &[Tile], num: usize, den: usize, split: bool, edits: &[(usize, usize, u16)], keep: &[(usize, usize)], erase: &[Rect]) -> Result<Scaled, String> {
     let mut b = Builder {
         src,
         src_anims: &level.anims,
@@ -358,7 +365,8 @@ fn scale_with(level: &Level, src: &[Tile], num: usize, den: usize, split: bool, 
         .map(|ly| {
             let before = b.tiles.len();
             let k: &[(usize, usize)] = if std::ptr::eq(ly, &level.layers[3]) { keep } else { &[] };
-            let l = scale_layer(&mut b, ly, num, den, if split && std::ptr::eq(ly, &level.layers[3]) { Mode::MaskOnly } else { Mode::Full }, k);
+            let e: &[Rect] = if std::ptr::eq(ly, &level.layers[3]) { erase } else { &[] };
+            let l = scale_layer(&mut b, ly, num, den, if split && std::ptr::eq(ly, &level.layers[3]) { Mode::MaskOnly } else { Mode::Full }, k, e);
             per_layer.push(b.tiles.len() - before);
             l
         })
@@ -371,7 +379,7 @@ fn scale_with(level: &Level, src: &[Tile], num: usize, den: usize, split: bool, 
             layers[6] = std::mem::replace(&mut layers[4], Layer::unused());
         }
         for g in 0..ways {
-            layers[4 + g] = scale_layer(&mut b, &level.layers[3], num, den, Mode::Art(g, ways), keep);
+            layers[4 + g] = scale_layer(&mut b, &level.layers[3], num, den, Mode::Art(g, ways), keep, erase);
         }
         per_layer.push(b.tiles.len());
     }
@@ -501,6 +509,59 @@ pub fn shot_edits(level: &Level) -> Vec<(usize, usize, u16)> {
                     v.push((x, y, a[1]));
                 }
             }
+        }
+    }
+    v
+}
+
+/// A sprite's place in map pixels (x0..x1, y0..y1)
+#[derive(Clone, Copy, Debug)]
+pub struct Rect {
+    pub x0: i64,
+    pub y0: i64,
+    pub x1: i64,
+    pub y1: i64,
+    /// the background is to the left (else to the right)
+    pub left: bool,
+}
+
+impl Rect {
+    fn contains(&self, x: i64, y: i64) -> bool {
+        self.x0 <= x && x < self.x1 && self.y0 <= y && y < self.y1
+    }
+    fn mirror(&self, x: i64) -> i64 {
+        if self.left { 2 * self.x0 - 1 - x } else { 2 * self.x1 - 1 - x }
+    }
+}
+
+/// The places of the water-level buttons (class 31) of a level (its sprite
+/// at the first frame, as the script puts it: the cell's bottom less the
+/// animation's height, then the frame's offsets)
+pub fn button_rects(l: &crate::jj1::Level, sp: Option<&crate::jj1::Sprites>) -> Vec<Rect> {
+    let Some(sp) = sp else { return Vec::new() };
+    let mut v = Vec::new();
+    for y in 0..crate::jj1::MAP_H {
+        for x in 0..crate::jj1::MAP_W {
+            let e = ((l.cell(x, y) >> 8) & 0x7F) as usize;
+            if e == 0 || e >= l.templates.len() || l.templates[e].class() != 31 {
+                continue;
+            }
+            let t = &l.templates[e].raw;
+            let n = (if (t[8] as i8) < 0 { t[5] } else { t[6] }) as usize & 0x7F;
+            let Some(r) = l.anims.get(n * 64..n * 64 + 64) else { continue };
+            let s = r[7] as usize;
+            let Some(im) = sp.sprites.get(s).and_then(|x| x.as_ref()) else { continue };
+            if im.h == 0 {
+                continue;
+            }
+            let w = (im.px.len() / im.h) as i64;
+            let hx = r[0x1A].wrapping_add(sp.dx.get(s).copied().unwrap_or(0)) as i8 as i64 * 4;
+            let hy = r[0x2D].wrapping_add(sp.dy.get(s).copied().unwrap_or(0)) as i8 as i64;
+            let x0 = x as i64 * 32 + hx;
+            let y0 = y as i64 * 32 + 32 - r[5] as i8 as i64 + hy;
+            // the background: the side of the cell the sprite leaves free
+            let left = x0 + w / 2 >= x as i64 * 32 + 16;
+            v.push(Rect { x0, y0, x1: x0 + w, y1: y0 + im.h as i64, left });
         }
     }
     v

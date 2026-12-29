@@ -21,8 +21,13 @@ the RLE reader.
 
 - Output names are `<prefix>wWWlN.j2l/.j2t` and `<prefix>epNN.j2e`.
 - `<prefix>bossrush.j2e` ("Jazz 1: Boss Rush") chains every level with a
-  boss (class 8, 10+ hit points) as copies `<prefix>bossWWlN.j2l/.j2as`;
-  they use the level's own tile set, sprites and music.
+  boss (class 8, 10+ hit points, a behaviour) as copies
+  `<prefix>bossWWlN.j2l/.j2as`, in the order a player meets them; they use
+  the level's own tile set, sprites and music. Battleships' still class 8
+  objects (behaviour 0) are no boss.
+- `<prefix>planetWW.j2e` ("Jazz 1: <planet>") plays one planet's two
+  levels, as copies `<prefix>planetWWlN.j2l/.j2as`. The planet's secret
+  level comes along; a warp to anywhere else ends the level instead.
 - With `--jj2`, the converter refuses to write a name that the JJ2 folder
   already uses.
 - Each JJ1 release needs its own prefix so the sets can be installed side by
@@ -81,7 +86,9 @@ the RLE reader.
   stopped there, so tiles behind the first could not be hit.
 - In-front cells (event 7Dh or kind 25h, event 7Ch or kind 26h) go to
   the front layer as copies with JJ1's see-through colour (7Fh, FFh)
-  cleared, so the player shows through their black parts. Darkening and
+  cleared, so the player shows through their black parts. In a flagged
+  cell (8000h) the 7Fh pixels show as black (1Fh) but stay behind the
+  sprites, as in JJ1 (seg5:1403 skips them). Darkening and
   tinting cells (kinds 28h, 2Dh) stay out of it: JJ1 draws the sprite
   there.
 - The palette. JJ1 colours go into entries 96..245, and entries 0..95 and
@@ -94,8 +101,10 @@ the RLE reader.
   sprites and rules. They are not solid and do nothing on touch while they
   have hit points; shot, the checkpoint sets the restart point, the exit
   ends the level and a crate gives 15 rounds (JJ1 weapons 1..3 are JJ2's
-  bouncer, toaster and RF). Without the script (plain Jazz2 Resurrection)
+  toaster, RF and bouncer, as JJ1's HUD pictures show them). Without the script (plain Jazz2 Resurrection)
   they are moth stand-ins, so such a level has no exit there.
+  They take every bullet, as JJ1's do: JJ2's ice only freezes, so they are
+  freezable and a freeze counts as a hit (`jj1IceHit`).
   Extended: a buttstomp, sugar rush or special move (Jazz's uppercut,
   Spaz's and Lori's side kicks) breaks them, the shield boxes and the
   shootable tiles as a shot does (JJ1 has none of these moves). A stomp
@@ -123,7 +132,12 @@ the RLE reader.
   seg5:369D, the motion of seg8:63BF and the pixel-by-pixel ride of
   seg5:876F (`jj1Player`, called from each level's `onPlayer`); unlike
   JJ1, the player can jump off (the test applies only while not moving
-  up). SineMul/CosMul use the game's own sine table.
+  up). Extended: the platform is a JJ2 platform too (`platformBox`), as
+  wide as JJ1's test reaches less the JJ2 hitbox, its top where JJ1 holds
+  the feet; JJ2 carries the player up and down and sees it standing (no
+  falling pose), JJ1's ride moves it along. Scaled, the test takes the
+  frame as drawn. A rider stays on through a 4-pixel dip of the frame.
+  SineMul/CosMul use the game's own sine table.
   Jazz² Resurrection does not load custom animation sets from scripts,
   so there the JJ2 stand-in enemies placed in the map stay.
 - Water (level types 3..7, 0Bh): the level's water line, moving towards
@@ -134,10 +148,16 @@ the RLE reader.
 - Water-level pickups (class 1Fh, in LEVEL0/1.014 and .038): no JJ2 event;
   the script spawns, animates and draws them, and touching one while the
   level has water sets the water's target (363Ch) to the pickup's height.
-  Not as JJ1: a pickup is not used up. It is hidden while the water is at
-  its height and back once another pickup or a death moved the water. In
-  JJ1, Dreempipes 2's drain pickup can be taken from the hidden bottom pipe
-  after the shaft's pickups, leaving a dry shaft and a softlock.
+  A pickup is used up, as in JJ1 (reusable ones let an old pickup move
+  Lagunicus' water back: a softlock). Not as JJ1: a death brings them all
+  back with the water's start height. In JJ1, Dreempipes 2's drain pickup
+  can be taken from the hidden bottom pipe after the shaft's pickups,
+  leaving a dry shaft and a softlock.
+  A shot presses one as a touch does (an invisible object per pickup
+  takes the shot, onObjectHit). JJ1 takes the pickup's hit point instead.
+  On a scaled map the tile's own copy of the pickup (JJ1 draws the
+  sprite over it) is painted over with the background beside it, so the
+  1x sprite shows alone.
   The touch is a rectangle test (the original tests the sprite), and the
   sound is JJ2's weapon pick-up. Without the script (Jazz2 Resurrection)
   they are not there.
@@ -186,8 +206,18 @@ the RLE reader.
   cycled colour a level uses gets a JJ2 palette entry of its own, and the
   script rewrites those entries through jjPalette. The formulas were
   checked against the decompile's working palette (5CF8h) in a type 8, 9
-  and 10 level. Type 11's darkening by depth touches colours 80h..EFh,
-  which no type 11 level's tiles use, so there is nothing to convert.
+  and 10 level. Type 11 (Lagunicus) fades colours 80h..EFh by the
+  camera's depth below the water line (k = FFh - depth / 2, black from
+  1FEh): its sky rows. The conversion has both looks: the levels as
+  named are light (no fade), copies named <level>d are dark (`JJ1_DARK`,
+  `jj1Dark`). JJ2's darkness (jjPLAYER::lighting) follows JJ1's k, so
+  the player's light stays as a spotlight. Extended leaves the cycled
+  colours' entries (JJ1_SLOT, JJ1's F0h..FEh under water) out of the
+  darkness: they glow in the dark as in JJ1, with no light sources (plain
+  JJ2+ darkens them too).
+  Their episode gets a dark version (<episode>d, "(Dark)") made of copies
+  up to the last dark level, then the shared levels; so does the
+  planet's episode. JJ2's view is taller: its middle stands for JJ1's.
 
 - Bosses (JJ2+ script): class 8 objects are script enemies (stand-in
   turtle, made the JJ2 boss so its energy bar shows). Behaviours 41, 44,

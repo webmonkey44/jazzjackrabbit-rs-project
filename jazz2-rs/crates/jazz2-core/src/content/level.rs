@@ -637,6 +637,20 @@ pub fn read_level_header(file: &[u8]) -> Result<(u16, String)> {
     Ok((flags, name))
 }
 
+/// A level file's next level (Extended: the episode menu follows the chain to see whether it changed)
+pub fn read_level_next(file: &[u8]) -> Result<String> {
+    let mut f = Reader::new(file);
+    if f.u64()? != LEVEL_SIGNATURE || f.u8()? != CONTENT_FILE_TYPE_LEVEL {
+        return Err(ReadError("not a Resurrection level".into()));
+    }
+    let _flags = f.u16()?;
+    let packed = f.i32()?;
+    let data = f.inflate(packed.max(0) as usize)?;
+    let mut r = Reader::new(&data);
+    let _name = r.string8()?;
+    r.string8()
+}
+
 /// What marks MLLE's weapon section after the compressed data (older versions stop reading before it)
 pub const MLLE_WEAPONS: &[u8; 4] = b"MLWP";
 /// What marks the [`OriginalData`] after it

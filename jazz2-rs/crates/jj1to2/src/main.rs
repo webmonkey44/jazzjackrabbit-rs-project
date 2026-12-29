@@ -249,6 +249,25 @@ fn main() {
                 println!("{e:02x} x{n:<4} {}", hex.join(" "));
             }
         }
+        "weapons" => {
+            // weapons LEVEL_FILE: the weapon records (DE4Ch, 20 bytes each; debugging)
+            let l = jj1::Level::load(dir).unwrap_or_else(|e| panic!("{e}"));
+            for (i, r) in l.weapons.chunks(20).enumerate() {
+                let hex: Vec<String> = r.iter().map(|b| format!("{b:02x}")).collect();
+                println!("{i:02} {}", hex.join(" "));
+            }
+        }
+        "poses" => {
+            // poses LEVEL_FILE: the player's poses (E2ACh) and their animations (debugging)
+            let l = jj1::Level::load(dir).unwrap_or_else(|e| panic!("{e}"));
+            for a in 0..0x2C {
+                let n = l.players[a * 2] as usize;
+                let r = &l.anims[n * 64..n * 64 + 64];
+                let f = r[6] as usize;
+                println!("{a:02x} anim {n:02x} base {:02x} frames {f} sprites {:02x?} dx {:?} dy {:?}", r[5], &r[7..7 + f],
+                    r[0x1A..0x1A + f].iter().map(|&v| v as i8).collect::<Vec<_>>(), r[0x2D..0x2D + f].iter().map(|&v| v as i8).collect::<Vec<_>>());
+            }
+        }
         "census" => {
             let mut c: BTreeMap<(u8, u8, bool), (usize, usize, String)> = BTreeMap::new();
             // cells of the special values 7Ah..7Fh (7Eh: hurts, seg5:4AF6): levels, cells

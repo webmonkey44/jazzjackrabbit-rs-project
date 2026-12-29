@@ -145,6 +145,7 @@ impl LevelLoader {
         lvl.elapsed_ms_begin = init.elapsed_ms;
         self.attach(&mut lvl);
         let script = crate::script::open(&self.files.paths.level_file(name), &self.source_dir, self.files, self.draws)?;
+        lvl.glow_entries = crate::script::glow_entries(&self.files.paths.level_file(name));
         // Extended: the script's files may also lie next to it (`SetScriptDir()`)
         lvl.sound.level_dir = script.as_ref().and_then(|_| self.files.paths.level_file(name).parent().map(|d| d.to_path_buf()));
         // Extended: JJ2+ mode (a JJ2+ script, not a JJ1 conversion's) plays with JJ2's spawn protection, whatever the
@@ -196,6 +197,7 @@ impl LevelLoader {
         lvl.checkpoint_frames = st.checkpoint_frames;
         self.attach(&mut lvl);
         let script = crate::script::open(&self.files.paths.level_file(name), &self.source_dir, self.files, self.draws)?;
+        lvl.glow_entries = crate::script::glow_entries(&self.files.paths.level_file(name));
         // Extended: the script's files may also lie next to it (`SetScriptDir()`)
         lvl.sound.level_dir = script.as_ref().and_then(|_| self.files.paths.level_file(name).parent().map(|d| d.to_path_buf()));
         // Extended: JJ2+ mode (a JJ2+ script, not a JJ1 conversion's) plays with JJ2's spawn protection, whatever the

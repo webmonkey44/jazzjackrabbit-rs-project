@@ -343,6 +343,17 @@ impl ScriptObject {
             return true;
         }
         if h != handling::SPECIAL || !o.scripted_collisions {
+            // Extended: ice freezes a freezable object for 200 ticks (powered up 254) as jjOBJ::objectHit() does,
+            // the engine's own path left it out; the shot ends as on any enemy
+            if shot.shot_weapon() == Some(2) && o.freezable && o.bullet_handling == handling::HURT_BY_BULLET {
+                let up = shot.shot_data().is_some_and(|s| s.upgrades & 1 != 0);
+                let o = &mut self.obj;
+                if o.state != st::FREEZE {
+                    o.old_state = o.state;
+                }
+                o.state = st::FREEZE;
+                o.freeze = if up { 254 } else { 200 };
+            }
             return false;
         }
         if shot.health() <= 0 {
@@ -404,6 +415,10 @@ impl ScriptObject {
         self.base.set(state::IS_FACING_LEFT, left);
         // (no native animation: curFrame is the behavior's own)
         self.sync_from_object(level);
+        // Extended: a platform's own size (bePlatform()) holds from this tick on, also when it did not move
+        if self.obj.is_platform {
+            self.on_update_hitbox();
+        }
     }
 
     /// `ClearPlatform()`'s own half (the players let go in [`Level::release_script_platform()`])
@@ -644,7 +659,14 @@ impl Actor for ScriptObject {
                     self.base.aabb_inner.b = self.base.aabb_inner.t + ph as f32;
                 }
             }
-            _ => self.base.aabb_inner = Aabb { l: p.x - 8.0, t: p.y - 8.0, r: p.x + 8.0, b: p.y + 8.0 },
+            _ => {
+                self.base.aabb_inner = Aabb { l: p.x - 8.0, t: p.y - 8.0, r: p.x + 8.0, b: p.y + 8.0 };
+                // Extended: a frameless platform (an invisible box) is the size bePlatform() gave it too
+                let (pw, ph) = self.platform_size;
+                if self.obj.is_platform && pw > 0 && ph > 0 {
+                    self.base.aabb_inner = Aabb { l: p.x - pw as f32 * 0.5, t: p.y - ph as f32 * 0.5, r: p.x + pw as f32 * 0.5, b: p.y + ph as f32 * 0.5 };
+                }
+            }
         }
     }
 

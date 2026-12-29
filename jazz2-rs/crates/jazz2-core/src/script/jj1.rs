@@ -237,6 +237,8 @@ pub struct Jj1Script {
     pub water_start: i32,
     pub water_line: i32,
     pub pickups: Vec<Option<Actor>>,
+    /// `jj1PickupUsed`
+    pickup_used: Vec<bool>,
     /// x (columns), y, colour of each ripple overlay
     pub ripples: Vec<i32>,
     /// `jj1SpringHold` / `jj1SpringDir`: ticks the strongest spring push is given again, and its way
@@ -474,6 +476,31 @@ fn s_place(f: Option<j2a::Frame>, x: i32, y: i32) -> (f32, f32) {
     ((l + w / 2.0) * n as f32 / d as f32 - w / 2.0 - hx as f32, (t + h) * n as f32 / d as f32 - h - hy as f32)
 }
 
+/// A player's shot inside x0..x1, y0..y1 (JJ1 pixels): the script's button objects (`jj1ButtonObj`,
+/// onObjectHit) found here directly
+fn shot_in(level: &mut Level, x0: i32, y0: i32, x1: i32, y1: i32) -> bool {
+    let (n, d) = sc();
+    let ids = level.actors.clone();
+    ids.into_iter().any(|id| {
+        let Some(a) = level.actor(id) else { return false };
+        if a.shot_strength().is_none() || a.health() <= 0 {
+            return false;
+        }
+        let p = a.base().pos;
+        let (x, y) = if n != d {
+            ((p.x * d as f32 / n as f32).floor() as i32, (p.y * d as f32 / n as f32).floor() as i32)
+        } else {
+            (p.x as i32, p.y as i32)
+        };
+        x0 <= x && x < x1 && y0 <= y && y < y1
+    })
+}
+
+/// `jj1AnyShot(a)`: the signs, boxes and ammo crates take every bullet, as JJ1's do (seg9:1442)
+fn any_shot(class: i32) -> bool {
+    matches!(class, 10 | 26 | 27 | 41 | 33 | 36 | 15..=17)
+}
+
 /// `jj1PlayerX()` (columns), `jj1PlayerY()`: of `jjP`, the first local player
 fn player_xy(level: &mut Level) -> (i32, i32) {
     let (x, y) = player_pos(level);
@@ -670,6 +697,7 @@ impl Jj1Script {
             water_start: 0,
             water_line: 0x7FFF,
             pickups: Vec::new(),
+            pickup_used: Vec::new(),
             ripples: Vec::new(),
             spring_hold: 0,
             spring_dir: 0.0,
@@ -857,6 +885,60 @@ impl Jj1Script {
         a.plat = (obj.x_pos, obj.y_pos);
     }
 
+    /// `platRect(a, ax, by, c, first)`: a platform's frame as JJ1's test takes it: left column ax, top by, width c
+    /// (columns, less 2). Scaled, the sprite keeps its size and is drawn lower than the scaled top: the frame as
+    /// drawn, in JJ1's units, there
+    fn plat_rect(&self, a: &Actor, first: bool) -> Option<(i32, i32, i32)> {
+        let (n, f) = (a.g8(5), if first { 0 } else { a.g8(7) });
+        let mut ax = s8v(self.anim(n, 0x1A + f)?) + a.gs16(0x26);
+        let mut by = s8v(self.anim(n, 0x2D + f)?) + a.gs16(0x28);
+        let mut c = self.spr_width(self.anim(n, 7 + f)?) - 2;
+        if !scaled() {
+            return Some((ax, by, c));
+        }
+        let d = Self::facing_anim(a);
+        let len = self.anim(d, 6)?;
+        if len <= 0 {
+            return Some((ax, by, c));
+        }
+        let t = if a.listed || first { 0 } else { a.g8(7) % len };
+        let phase = if a.listed { a.g8(7) } else { 0 };
+        let fr = custom_frame(d, t);
+        let (ox, oy) = s_place(self.place_frame(fr), a.gs16(0x26) * 4 + phase, a.gs16(0x28));
+        let Some(q) = self.set_frame(fr) else { return Some((ax, by, c)) };
+        let (sn, sd) = sc();
+        let k = sd as f32 / sn as f32;
+        by = ((oy + q.hotspot.1 as f32) * k).floor() as i32;
+        ax = ((ox + q.hotspot.0 as f32) * k / 4.0).floor() as i32;
+        c = (q.width as i32 * sd / sn + 3) / 4 - 2;
+        Some((ax, by, c))
+    }
+
+    /// `platformBox(a, obj)`: a platform (class 6) as a JJ2 platform too, as the bridge: as wide as JJ1's test
+    /// reaches, its top at JJ2's feet where JJ1 holds the player (`py`, `vy`). JJ2 carries the rider up and down
+    /// with it; JJ1's riding moves it along
+    fn platform_box(&self, a: &mut Actor, obj: &mut JjObj, py: f32, vy: f32) -> Option<()> {
+        let (ax, by, c) = self.plat_rect(a, false)?;
+        // JJ1 holds a player in column px (ax - 6 < px < ax + c): JJ2's xPos from (px + 3) * 4, so l to r
+        let (l, r) = (((ax - 2) * 4) as f32, ((ax + c + 3) * 4) as f32);
+        let y = to_py((by - 0x1D) as f32) + 20.0 + 4.0;
+        if a.plat.1 < 0.0 {
+            a.plat.1 = y;
+        }
+        obj.x_pos = s_len((l + r) / 2.0);
+        obj.y_pos = y;
+        if vy < 0.0 || py + 20.0 > y + 2.0 {
+            obj.platform_request = None;
+            obj.clear_platform = true;
+        } else {
+            // (JJ2 carries a player whose hitbox, xPos -11 to +11, meets it: the box less that)
+            obj.platform_request = Some((obj.x_pos, a.plat.1, (s_len(r - l) as i32 - 22).max(2), 8));
+            obj.clear_platform = false;
+        }
+        a.plat.1 = y;
+        Some(())
+    }
+
     /// `jumpPressed(p)`: a jump press new this tick (keyJump: player 1's input)
     fn jump_pressed(&self, level: &Level) -> bool {
         let (tick, key, new) = self.jump_edge.get();
@@ -938,6 +1020,7 @@ impl Jj1Script {
     /// `jj1PickupsInit()`
     fn pickups_init(&mut self, level: &mut Level) -> Option<()> {
         self.pickups.clear();
+        self.pickup_used.clear();
         if !self.ready {
             return Some(());
         }
@@ -987,13 +1070,19 @@ impl Jj1Script {
                 w = (fw + 3) / 4;
                 h = fh;
             }
-            // Not JJ1: not used up, hidden while the water is at its height (see jj1PickupsStep())
-            if self.water_target == y {
+            // used up, as in JJ1; Extended: a death brings them back (see jj1PickupsStep())
+            if self.pickup_used.len() <= i {
+                self.pickup_used.resize(i + 1, false);
+            }
+            if self.pickup_used[i] {
                 continue;
             }
             let (px, py) = player_xy(level);
-            if self.water && self.water_base < 0x7FF && x < px + 8 && px < x + w && y < py + 0x20 && py < y + h {
+            // Not JJ1 (user request): a shot at the button presses it too
+            let shot = shot_in(level, x * 4 - 8, y - 20, x * 4 + w * 4 + 24, y + h + 4);
+            if self.water && self.water_base < 0x7FF && (shot || (x < px + 8 && px < x + w && y < py + 0x20 && py < y + h)) {
                 self.water_target = y;
+                self.pickup_used[i] = true;
                 if !self.sound(level, a.g8(0x15), s_len((x * 4) as f32), s_len(y as f32)) {
                     let water = level.water_level;
                     let pos = crate::actors::Vec2 { x: s_len((x * 4) as f32), y: s_len(y as f32) };
@@ -3352,6 +3441,23 @@ impl Jj1Script {
         Some(())
     }
 
+    /// `jj1IceHit(obj)`: JJ2's ice froze a sign or crate (no damage): one hit, as JJ1 takes every bullet
+    fn ice_hit(level: &mut Level, obj: &mut JjObj) {
+        obj.freeze = 0;
+        obj.state = obj.old_state;
+        obj.just_hit = 5;
+        if obj.energy <= 1 {
+            obj.energy = 0;
+            obj.state = st::KILL;
+            let points = obj.points as i32;
+            if let Some(p) = jjp(level) {
+                p.add_score(points);
+            }
+        } else {
+            obj.energy -= 1;
+        }
+    }
+
     /// `jj1Behavior(obj)`
     fn jj1_behavior(&mut self, level: &mut Level, obj: &mut JjObj, boss: &mut bool) -> Option<()> {
         let oid = obj.object_id as usize;
@@ -3380,6 +3486,9 @@ impl Jj1Script {
                 obj.energy = s8v(c.g8(9)) as i8;
                 obj.state = st::FLY;
             }
+        }
+        if obj.state == st::FREEZE && cur.as_ref().is_some_and(|a| any_shot(a.borrow().g8(0x0A))) {
+            Self::ice_hit(level, obj);
         }
         if obj.state == st::KILL {
             // the template's sound (obj[15h])
@@ -3448,6 +3557,8 @@ impl Jj1Script {
                     // they wait to be shot
                     obj.player_handling = if obj.energy > 0 { handling::SPECIAL } else { handling::PARTICLE };
                 }
+                // Extended: the signs and crates take every bullet: ice freezes them, a freeze is a hit (ice_hit())
+                obj.freezable = any_shot(a.borrow().g8(0x0A));
                 obj.cur_anim = Self::facing_anim(&a.borrow());
                 obj.state = st::WALK;
                 if a.borrow().g8(0x0A) == 8 {
@@ -3505,7 +3616,7 @@ impl Jj1Script {
         }
         // Extended: an ammo crate whose weapon is at the ammo limit lets shots through and stays
         if (15..=17).contains(&a.g8(0x0A)) && obj.energy > 0 {
-            let full = ammo_full(level, [2usize, 6, 5][(a.g8(0x0A) as usize - 15) % 3]);
+            let full = ammo_full(level, [6usize, 5, 2][(a.g8(0x0A) as usize - 15) % 3]);
             obj.bullet_handling = if full { handling::IGNORE_BULLET } else { handling::HURT_BY_BULLET };
             obj.is_target = !full;
         }
@@ -3521,6 +3632,14 @@ impl Jj1Script {
             let (py, vy) = (player_pos(level).1, player_speed(level).1);
             Self::bridge_platform(&mut a, obj, py, vy);
             // ClearPlatform() of a platform also lets the players on it go (as jjOBJ::clearPlatform())
+            if obj.clear_platform && obj.is_platform {
+                if let Some(act) = level.script_object(obj.object_id as i32) {
+                    level.release_script_platform(act);
+                }
+            }
+        } else if a.g8(0x0A) == 6 {
+            let (py, vy) = (player_pos(level).1, player_speed(level).1);
+            self.platform_box(&mut a, obj, py, vy)?;
             if obj.clear_platform && obj.is_platform {
                 if let Some(act) = level.script_object(obj.object_id as i32) {
                     level.release_script_platform(act);
@@ -3665,7 +3784,7 @@ impl Jj1Script {
             c @ 15..=20 => {
                 let prefs = level.prefs;
                 if let Some(p) = jjp(level) {
-                    let w = [2usize, 6, 5][(c as usize - 15) % 3];
+                    let w = [6usize, 5, 2][(c as usize - 15) % 3];
                     let ammo = |p: &Player, i: usize| match p.weapon_ammo[i - 1] {
                         u32::MAX => 99, // jjPLAYER::get_ammo(): unlimited reads 99
                         n => (n / 256) as i32,
@@ -3874,6 +3993,8 @@ impl Jj1Script {
             if !self.dead {
                 self.water_base = self.water_start;
                 self.water_target = self.water_start;
+                // (Extended: the water pickups are back)
+                self.pickup_used.fill(false);
             }
             let base = self.jump_base;
             if let Some(p) = jjp(level) {
@@ -3936,16 +4057,8 @@ impl Jj1Script {
                     set_p(level, Some(x - s_len(1.0)), None);
                 }
             }
-            for _ in 0..self.ride_dy.max(0) {
-                let (px, py) = player_xy(level);
-                if map_free(level, px + 2, py + 0x1F) && map_free(level, px + 6, py + 0x1F) && py < 0x7FF {
-                    let y = pos_of(level).1;
-                    set_p(level, None, Some(y + s_len(1.0)));
-                }
-            }
+            // (up and down: JJ2 carries it, platform_box())
             if self.ride_dy < 0 && player_xy(level).1 > 0 {
-                let y = pos_of(level).1;
-                set_p(level, None, Some(y + s_len(self.ride_dy as f32)));
                 let (px, py) = player_xy(level);
                 if !(map_free(level, px + 2, py + 3) && map_free(level, px + 6, py + 3)) {
                     let left = level.actor(pid).is_some_and(|p| p.base().has(state::IS_FACING_LEFT));
@@ -3963,6 +4076,9 @@ impl Jj1Script {
         self.ride_dx = 0;
         self.ride_dy = 0;
         // seg5:369D: standing on a platform (class 6)
+        // (Extended: a rider stays on while the frame dips up to 4 pixels, and one JJ2 stands on the platform
+        // (platform_box()) a rounding pixel high is on it: else JJ1's test drops it for that frame and its motion)
+        let stick = if self.on { 5 } else { 2 };
         self.on = false;
         for i in 1..level.objects.count {
             let Some(a) = self.actors.get(i as usize).cloned().flatten() else { continue };
@@ -3970,20 +4086,21 @@ impl Jj1Script {
                 continue;
             }
             self.ride = i;
-            let a = a.borrow();
-            let (n, f) = (a.g8(5), a.g8(7));
-            let ax = s8v(self.anim(n, 0x1A + f)?) + a.gs16(0x26);
-            let by = s8v(self.anim(n, 0x2D + f)?) + a.gs16(0x28);
-            let c = self.spr_width(self.anim(n, 7 + f)?) - 2;
+            let (ax, by, c) = self.plat_rect(&a.borrow(), false)?;
             let (px, py) = player_xy(level);
             let ys = level.actor(pid).map_or(0.0, |p| p.base().speed.y);
-            if ax < px + 6 && px < ax + c && py < by + 5 && by < py + 0x1E && ys >= 0.0 {
+            if ax < px + 6 && px < ax + c && py < by + 5 && by < py + 0x1E + stick && ys >= 0.0 {
                 self.on = true;
-                set_p(level, None, Some(to_py((by - 0x1D) as f32)));
-                let jump = self.jump_pressed(level);
-                let js = jjp(level).map_or(0.0, |p| p.jump_strength);
-                if let Some(p) = level.actor(pid) {
-                    p.base_mut().speed.y = if jump { js } else { 0.0 };
+                // (Extended: JJ2 stands the player on platform_box(), landing on it as on ground; a player below
+                // its top is put on it and stopped, never pulled down, as on the bridge)
+                let top = to_py((by - 0x1D) as f32);
+                if pos_of(level).1 > top {
+                    set_p(level, None, Some(top));
+                    if let Some(p) = level.actor(pid) {
+                        if p.base().speed.y > 0.0 {
+                            p.base_mut().speed.y = 0.0;
+                        }
+                    }
                 }
                 break;
             }

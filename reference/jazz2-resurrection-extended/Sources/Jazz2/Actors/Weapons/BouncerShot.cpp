@@ -121,6 +121,12 @@ namespace Jazz2::Actors::Weapons
 
 	void BouncerShot::OnHitWall(float timeMult)
 	{
+#if defined(WITH_ANGELSCRIPT)
+		// Extended: as ShotBase::TryMovement(), a script object in reach is hit before the wall
+		if (HitScriptObjectBeforeWall(_speed.X * timeMult, _speed.Y * timeMult)) {
+			return;
+		}
+#endif
 		if (_hitLimit > 3.0f) {
 			DecreaseHealth(INT32_MAX);
 			return;

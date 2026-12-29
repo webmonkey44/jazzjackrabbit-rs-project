@@ -55,6 +55,7 @@ fn configure(m: &mut Machine, cfg: &config::Config) {
     port::game::JUMP_PCT.store(cfg.jump_height, Relaxed);
     port::game::LEVEL_MODE.store(mode, Relaxed);
     port::game::SHOOT_DOWN.store(cfg.projectile_combat, Relaxed);
+    port::game::LAGUNICUS_LIGHT.store(cfg.lagunicus_light, Relaxed);
     port::cheatui::CHEAT_UI.store(match cfg.cheat_entry.as_str() { "menu" => 1, "box" => 2, _ => 0 }, Relaxed);
     let regen = match cfg.health_regen.as_str() { "slow" => 1, "fast" => 2, _ => 0 };
     if let Some(g) = port::gameplay::Gameplay::new(mode, cfg.projectile_combat, cfg.unlimited_ammo, cfg.game_key4, regen, cfg.kill_heal, cfg.fix_bugs) {
@@ -65,6 +66,7 @@ fn configure(m: &mut Machine, cfg: &config::Config) {
         (cfg.unlimited_ammo, "unlimited ammo".to_string()),
         (regen != 0, format!("health regeneration: {}", cfg.health_regen)),
         (cfg.kill_heal, "kill heal".to_string()),
+        (cfg.lagunicus_light, "Lagunicus light (no fade below the water)".to_string()),
         (cfg.jump_height != 100, format!("jump height {}%", cfg.jump_height)),
         (mode != 0, format!("level mode: {}", cfg.level_mode)),
         (cfg.projectile_combat, "projectile combat (shoot-down, dodge on game key 4)".to_string()),

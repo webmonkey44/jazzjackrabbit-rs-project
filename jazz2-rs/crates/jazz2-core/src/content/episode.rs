@@ -94,6 +94,30 @@ pub fn list_episodes(paths: &ContentPaths, with_images: bool) -> Vec<Episode> {
 }
 
 impl ContentPaths {
+    /// Extended: an episode's levels in play order (`a>b>c`), following each level's next level from
+    /// `first` (at most 100; a level that is missing ends it)
+    pub fn level_chain(&self, episode: &str, first: &str) -> String {
+        let mut out: Vec<String> = Vec::new();
+        let mut cur = first.to_string();
+        while out.len() < 100 && !cur.is_empty() && !cur.starts_with(':') && !out.contains(&cur) {
+            let (ep, name) = match cur.split_once('/') {
+                Some((e, n)) => (e.to_string(), n.to_string()),
+                None => (episode.to_string(), cur.clone()),
+            };
+            let mut file = self.level_file_exact(&format!("{ep}/{name}"));
+            if !file.is_file() {
+                file = self.level_file_exact(&format!("unknown/{name}"));
+            }
+            out.push(cur.clone());
+            let Ok(data) = std::fs::read(&file) else { break };
+            match super::level::read_level_next(&data) {
+                Ok(n) => cur = n,
+                Err(_) => break,
+            }
+        }
+        out.join(">")
+    }
+
     /// `LevelExists()`
     pub fn level_exists(&self, path: &str) -> bool {
         self.level_file_exact(path).is_file()
@@ -124,5 +148,19 @@ mod tests {
             );
         }
         assert!(eps.iter().any(|e| e.name == "prince" && e.title_image.is_some()));
+    }
+
+    /// The dev folder's JJ1 boss rush, followed level by level
+    #[test]
+    fn dev_level_chain() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../test/linux-dev");
+        let paths = super::ContentPaths::portable(&dir);
+        if !paths.level_exists("unknown/jj1bossw18l0") {
+            return;
+        }
+        let c = paths.level_chain("jj1bossrush", "jj1bossw18l0");
+        eprintln!("{c}");
+        assert!(c.starts_with("jj1bossw18l0>jj1bossw19l0>"));
+        assert_eq!(c.split('>').count(), 12); // the 12 bosses
     }
 }

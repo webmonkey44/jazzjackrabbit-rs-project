@@ -59,6 +59,8 @@ pub struct EpisodeSelectSection {
     transition_from_time: f32,
     should_start: bool,
     nav: NavRepeat,
+    /// saved spots to drop (their episode's level order changed), on the first update
+    stale: Vec<String>,
 }
 
 impl EpisodeSelectSection {
@@ -73,6 +75,16 @@ impl EpisodeSelectSection {
             }
         }
         let mut episodes: Vec<EpisodeData> = Vec::new();
+        // Extended: a saved spot in an episode whose level order changed since it was last listed (an update)
+        // is dropped, so the episode starts from its first level again (episode-order.txt beside the config)
+        let order_file = ctx.prefs.path.with_file_name("episode-order.txt");
+        let old_order: std::collections::HashMap<String, String> = std::fs::read_to_string(&order_file)
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| l.split_once('\t').map(|(a, b)| (a.to_string(), b.to_string())))
+            .collect();
+        let mut new_order = old_order.clone();
+        let mut stale = Vec::new();
         for mut desc in list_episodes(paths, true) {
             let mut flags = 0;
             if desc.first_level == ":custom-levels" {
@@ -100,14 +112,31 @@ impl EpisodeSelectSection {
                             }
                         }
                     }
-                    if ctx.prefs.episode_continue(&desc.name).is_some() {
-                        flags |= flag::CAN_CONTINUE;
+                    let chain = paths.level_chain(&desc.name, &desc.first_level);
+                    let changed = old_order.get(&desc.name).is_some_and(|o| *o != chain);
+                    new_order.insert(desc.name.clone(), chain);
+                    if let Some(c) = ctx.prefs.episode_continue(&desc.name) {
+                        // also drop a spot whose level is gone (no order recorded yet)
+                        let (ep, name) = c.level_name.split_once('/').unwrap_or((&desc.name, &c.level_name));
+                        let gone = !paths.level_exists(&format!("{ep}/{name}")) && !paths.level_exists(&format!("unknown/{name}"));
+                        if changed || gone {
+                            eprintln!("episode {}: its level order changed, the saved spot is dropped", desc.name);
+                            stale.push(desc.name.clone());
+                        } else {
+                            flags |= flag::CAN_CONTINUE;
+                        }
                     }
                 }
             }
             let title = to_image(&desc.title_image);
             let background = to_image(&desc.background_image);
             episodes.push(EpisodeData { desc, flags, title, background });
+        }
+        if new_order != old_order {
+            let mut keys: Vec<&String> = new_order.keys().collect();
+            keys.sort();
+            let text: String = keys.iter().map(|k| format!("{k}\t{}\n", new_order[*k])).collect();
+            let _ = std::fs::write(&order_file, text);
         }
         let mut max_position = 0i32;
         for e in &episodes {
@@ -137,6 +166,7 @@ impl EpisodeSelectSection {
             transition_from_time: 0.0,
             should_start: false,
             nav: NavRepeat::default(),
+            stale,
         }
     }
 
@@ -341,6 +371,9 @@ fn draw_row(ctx: &mut Ctx, episodes: &[EpisodeData], st: &RowState, row: usize, 
 
 impl Section for EpisodeSelectSection {
     fn update(&mut self, ctx: &mut Ctx, time_mult: f32) {
+        for name in std::mem::take(&mut self.stale) {
+            ctx.prefs.remove_episode_continue(&name);
+        }
         if self.st.animation < 1.0 {
             self.st.animation = (self.st.animation + time_mult * 0.016).min(1.0);
         }

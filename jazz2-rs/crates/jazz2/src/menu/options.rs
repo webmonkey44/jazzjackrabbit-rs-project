@@ -216,6 +216,13 @@ impl GameplayOptionsSection {
                 w.set_value(v);
             }
         }
+        // (on without the JJ1 files: said so; the JJ2 look stays)
+        let files = ctx.loader.source_dir.parent().and_then(crate::jj1files::dir).is_some();
+        for (id, bit) in [(en::JJ1_HUD, opt::JJ1_HUD), (en::JJ1_CHARACTER, opt::JJ1_CHARACTER)] {
+            if let Some(w) = self.s.list.by_id(id) {
+                w.set_value(if p.has(bit) && !files { tr("Enabled, No JJ1 Folder") } else { enabled(p.has(bit)) });
+            }
+        }
     }
 }
 
@@ -275,6 +282,8 @@ mod en {
     pub const DEFLECT_PROJECTILES: u32 = 8;
     pub const SPAWN_PROTECTION: u32 = 9;
     pub const UNLIMITED_LIVES: u32 = 10;
+    pub const JJ1_HUD: u32 = 11;
+    pub const JJ1_CHARACTER: u32 = 12;
 }
 
 /// Extended: the optional game modes - item, label and config bit
@@ -314,6 +323,9 @@ impl EnhancementsSection {
         list.add(Widget::choice(en::REFORGED_MAIN_MENU, tr("Reforged Main Menu"), "").arrow_spacing(WIDE_ARROW_SPACING));
         list.add(Widget::choice(en::LEDGE_CLIMB, tr("Ledge Climbing"), "").arrow_spacing(WIDE_ARROW_SPACING));
         list.add(Widget::choice(en::WEAPON_WHEEL, tr("Weapon Wheel"), "").arrow_spacing(WIDE_ARROW_SPACING));
+        // Extended: the JJ1 look, from a JJ1 folder in the game folder (drawing only, so also in the game)
+        list.add(Widget::choice(en::JJ1_HUD, tr("Jazz 1 HUD"), "").arrow_spacing(WIDE_ARROW_SPACING));
+        list.add(Widget::choice(en::JJ1_CHARACTER, tr("Jazz 1 Character"), "").arrow_spacing(WIDE_ARROW_SPACING));
         // Extended: the game modes are fixed when a level starts - so, like Reforged Gameplay, not changed in the game
         for (id, label, _) in GAME_MODES {
             list.add(Widget::choice(id, tr(label), "").read_only(ro).arrow_spacing(WIDE_ARROW_SPACING));
@@ -373,6 +385,8 @@ impl Section for EnhancementsSection {
                 en::REFORGED_HUD => toggle(opt::ENABLE_REFORGED_HUD),
                 en::REFORGED_MAIN_MENU => toggle(opt::ENABLE_REFORGED_MAIN_MENU),
                 en::LEDGE_CLIMB => toggle(opt::ENABLE_LEDGE_CLIMB),
+                en::JJ1_HUD => toggle(opt::JJ1_HUD),
+                en::JJ1_CHARACTER => toggle(opt::JJ1_CHARACTER),
                 en::WEAPON_WHEEL => {
                     let v = (weapon_wheel(p) + dir + 3) % 3;
                     p.set(opt::ENABLE_WEAPON_WHEEL, v != 0);

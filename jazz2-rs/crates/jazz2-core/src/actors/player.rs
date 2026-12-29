@@ -388,6 +388,8 @@ pub struct Player {
     pub active_shield: u8,
     pub weapon_flare_time: f32,
     pub weapon_cooldown: f32,
+    /// Extended: the weapon whose JJ1 version is picked (`is_jj1()`); picking another weapon leaves it
+    pub jj1_slot: Option<usize>,
     pub weapon_allowed: bool,
     /// `_renderer.isDrawEnabled()` (blinking)
     pub draw_enabled: bool,
@@ -575,6 +577,7 @@ impl Default for Player {
             active_shield: 0,
             weapon_flare_time: 0.0,
             weapon_cooldown: 0.0,
+            jj1_slot: None,
             weapon_allowed: true,
             draw_enabled: true,
             script_invisible: false,
@@ -4203,6 +4206,9 @@ impl Player {
         if self.weapon_cooldown > 0.0 {
             return weapon != TNT;
         }
+        if self.is_jj1() && weapon == self.current_weapon {
+            return self.fire_jj1(level, weapon);
+        }
         let ammo_decrease: u32;
         match weapon {
             0 => {
@@ -4316,6 +4322,101 @@ impl Player {
         weapon != TNT
     }
 
+    /// Extended: the current weapon is its JJ1 version (JJ1's bullets and ammo rules)
+    pub fn is_jj1(&self) -> bool {
+        crate::level::jj1_weapons() && self.jj1_slot == Some(self.current_weapon) && JJ1_ORDER.contains(&self.current_weapon)
+    }
+
+    /// Extended: the switcher's slots in order: each weapon, then its JJ1 version when there is one
+    fn weapon_slots() -> Vec<(usize, bool)> {
+        let jj1 = crate::level::jj1_weapons();
+        (0..10).flat_map(|w| std::iter::once((w, false)).chain((jj1 && JJ1_ORDER.contains(&w)).then_some((w, true)))).collect()
+    }
+
+    /// Extended: picks weapon `w`, its JJ1 version when `jj1`
+    fn set_weapon_slot(&mut self, w: usize, jj1: bool) {
+        self.current_weapon = w;
+        self.jj1_slot = jj1.then_some(w);
+        self.notify_server(crate::level::server::PlayerEvent::WeaponChanged(weapon_reason::USER));
+    }
+
+    /// Extended: JJ1 fires once a press (seg5:79A1, 3652h), again while held only with rapid fire, every
+    /// 15 frames (E416h)
+    fn jj1_fire_waits(&self, level: &Level) -> bool {
+        if !self.is_jj1() {
+            return false;
+        }
+        let rapid = self.weapon_upgrades[0] >> 1 > 0;
+        !rapid && !level.action_hit(self.player_index, action::FIRE)
+    }
+
+    /// Extended: a shot under JJ1's ammo rules (`crate::actors::jj1shot`): a round a shot (the blaster none);
+    /// an empty weapon goes to the best one with ammo, else the blaster (seg5:79A1)
+    fn fire_jj1(&mut self, level: &mut Level, weapon: usize) -> bool {
+        if weapon == 6 {
+            return self.fire_jj1_tnt(level);
+        }
+        let Some(kind) = JJ1_ORDER.iter().position(|&k| k == weapon).filter(|&k| k < 4) else { return false };
+        let (initial, _gun, _angle) = self.fire_point_and_angle(level);
+        let (id, left) = (self.base.id, self.base.has(state::IS_FACING_LEFT));
+        // the launcher drifts with the player (record mode 4), the others go their own speed
+        let drift = if kind == 3 { self.base.speed.x } else { 0.0 };
+        super::jj1shot::fire(level, id, initial, kind as u8, left, drift);
+        self.player_sfx(level, "WeaponBlaster", 1.0, 1.0);
+        self.emit_weapon_flare(level);
+        self.weapon_cooldown = 15.0;
+        if weapon != 0 {
+            let ammo = &mut self.weapon_ammo[weapon];
+            if *ammo != u32::MAX {
+                *ammo -= 256u32.min(*ammo);
+            }
+            if *ammo == 0 {
+                // JJ1 version to JJ1 version, as JJ1 falls back
+                let best = [1usize, 4, 5].into_iter().find(|&k| self.weapon_ammo[k] > 0).unwrap_or(0);
+                self.set_weapon_slot(best, true);
+                self.player_sfx(level, "ChangeWeapon", 1.0, 1.0);
+            }
+        }
+        true
+    }
+
+    /// Extended: JJ1's TNT: every enemy in view goes up at once (a boss takes 10), a TNT a press
+    fn fire_jj1_tnt(&mut self, level: &mut Level) -> bool {
+        let (pos, me) = (self.base.pos, self.base.id);
+        let (hw, hh) = (level.view_size.0 as f32 * 0.5 + 16.0, level.view_size.1 as f32 * 0.5 + 16.0);
+        for id in level.actors.clone() {
+            if id == me {
+                continue;
+            }
+            let Some(mut a) = level.take_actor(id) else { continue };
+            let p = a.base().pos;
+            if a.is_enemy() && a.base().health > 0 && (p.x - pos.x).abs() < hw && (p.y - pos.y).abs() < hh {
+                let boss = level.active_boss == Some(id);
+                Explosion::create(level, (p.x as i32, p.y as i32, a.base().renderer.layer as i32 + 2), ExplosionType::Large, 1.0);
+                super::decrease_health(a.as_mut(), level, if boss { 10 } else { i32::MAX }, Some(self as &mut DynActor));
+            }
+            level.put_actor(id, a);
+        }
+        // TNT's own explosion, on the listener
+        if level.sound.enabled {
+            if let Some(m) = level.request_metadata("Weapon/TNT") {
+                let known = m.sound_paths.contains_key("Explosion");
+                let (set, water) = (crate::sound::SoundSet::Metadata(m.path.clone()), level.water_level);
+                level.sound.play(set, known, "Explosion", Vec2::default(), true, 1.0, 1.0, water);
+            }
+        }
+        self.weapon_cooldown = 30.0;
+        let ammo = &mut self.weapon_ammo[6];
+        if *ammo != u32::MAX {
+            *ammo -= 256u32.min(*ammo);
+        }
+        if *ammo == 0 {
+            let best = [1usize, 4, 5].into_iter().find(|&k| self.weapon_ammo[k] > 0).unwrap_or(0);
+            self.set_weapon_slot(best, true);
+        }
+        true
+    }
+
     /// `FireWeapon<T, weaponType>(cooldownBase, cooldownUpgrade, emitFlare)`
     fn fire_weapon(&mut self, level: &mut Level, weapon: usize, cooldown_base: f32, cooldown_upgrade: f32, emit_flare: bool) {
         self.fire_weapon_as(level, weapon as u8, weapon, cooldown_base, cooldown_upgrade, emit_flare);
@@ -4375,6 +4476,17 @@ impl Player {
             w = (w + 1) % 10;
             i += 1;
         }
+        // Extended: with the JJ1 versions, each weapon's comes right after it
+        if crate::level::jj1_weapons() {
+            let slots = Self::weapon_slots();
+            let cur = (self.current_weapon, self.is_jj1());
+            let at = slots.iter().position(|&s| s == cur).unwrap_or(0);
+            let next = (1..=slots.len()).map(|i| slots[(at + i) % slots.len()]).find(|s| self.weapon_ammo[s.0] > 0).unwrap_or((0, false));
+            level.sound.stop(&mut self.weapon_sound);
+            self.set_weapon_slot(next.0, next.1);
+            self.weapon_cooldown = 1.0;
+            return;
+        }
         // SetCurrentWeapon(w, User)
         self.current_weapon = w;
         self.notify_server(crate::level::server::PlayerEvent::WeaponChanged(weapon_reason::USER));
@@ -4382,15 +4494,19 @@ impl Player {
     }
 
     /// `SwitchToWeaponByIndex()`: a weapon with no ammo only plays the sound
+    /// (Extended: index + 10 is the weapon's JJ1 version, `is_jj1()`)
     pub fn switch_to_weapon_by_index(&mut self, level: &mut Level, index: usize) {
+        let (index, jj1) = match index.checked_sub(10) {
+            Some(w) if crate::level::jj1_weapons() && JJ1_ORDER.contains(&w) => (w, true),
+            _ => (index, false),
+        };
         if index >= 10 || self.weapon_ammo[index] == 0 {
             self.player_sfx(level, "ChangeWeapon", 1.0, 1.0);
             return;
         }
         level.sound.stop(&mut self.weapon_sound);
         // SetCurrentWeapon(index, User)
-        self.current_weapon = index;
-        self.notify_server(crate::level::server::PlayerEvent::WeaponChanged(weapon_reason::USER));
+        self.set_weapon_slot(index, jj1);
         self.weapon_cooldown = 1.0;
     }
 
@@ -4466,7 +4582,7 @@ impl Player {
                         let s = self.anim() | st::SHOOT;
                         self.set_trans(level, s, false, Some(CB_FROG_TONGUE));
                     }
-                } else if self.weapon_ammo[self.current_weapon] != 0 {
+                } else if self.weapon_ammo[self.current_weapon] != 0 && !self.jj1_fire_waits(level) {
                     self.was_fire_pressed = true;
                     // shooting comes before pushing when the object cannot move further
                     self.push_frames_left = 0.0;
@@ -4852,7 +4968,10 @@ impl Actor for Player {
             } else {
                 for i in 0..=(action::SWITCH_TO_THUNDERBOLT - action::SWITCH_TO_BLASTER) {
                     if level.action_hit(self.player_index, action::SWITCH_TO_BLASTER + i) {
-                        self.switch_to_weapon_by_index(level, i as usize);
+                        // Extended: the weapon's key again picks its other version
+                        let i = i as usize;
+                        let other = crate::level::jj1_weapons() && i == self.current_weapon && JJ1_ORDER.contains(&i) && !self.is_jj1();
+                        self.switch_to_weapon_by_index(level, if other { i + 10 } else { i });
                     }
                 }
             }
@@ -5161,3 +5280,6 @@ impl Actor for Player {
         false
     }
 }
+
+/// Extended: JJ1's weapons as JJ2's (blaster, toaster, RF, launcher as the bouncer, then TNT), in JJ1's order
+const JJ1_ORDER: [usize; 5] = [0, 5, 4, 1, 6];

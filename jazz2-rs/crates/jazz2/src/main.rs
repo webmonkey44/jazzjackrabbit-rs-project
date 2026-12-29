@@ -22,6 +22,8 @@ mod flow;
 mod font;
 mod hud;
 mod i18n;
+mod jj1files;
+mod jj1look;
 mod jj1hud;
 mod lighting;
 mod menu;
@@ -403,6 +405,8 @@ struct Session {
     change: Option<LevelInit>,
     /// the sound effects play (windowed and not muted, or recorded)
     sound: bool,
+    /// Extended: the JJ1 sprites (None: not looked for yet)
+    jj1_look: Option<Option<std::rc::Rc<jj1look::Jj1Look>>>,
 }
 
 /// The music settings and what plays now
@@ -559,7 +563,51 @@ impl Session {
             panel.start_level(&name);
             hud.jj1 = Some(panel);
         }
-        Ok(Session { loader, lvl, view, camera, hud, halted: None, title: Some(name.clone()), place: name, change: None, sound: false })
+        Ok(Session { loader, lvl, view, camera, hud, halted: None, title: Some(name.clone()), place: name, change: None, sound: false, jj1_look: None })
+    }
+
+    /// Extended: the JJ1 sprites to the view (read from the JJ1 folder the first time), Jazz with them when
+    /// `character`
+    fn set_jj1_look(&mut self, character: bool) {
+        if self.jj1_look.is_none() {
+            let d = self.loader.source_dir.parent().and_then(jj1files::dir);
+            self.jj1_look = Some(d.and_then(|d| match jj1look::Jj1Look::load(&d) {
+                Ok(l) => Some(std::rc::Rc::new(l)),
+                Err(e) => {
+                    eprintln!("JJ1 sprites: {e}");
+                    None
+                }
+            }));
+        }
+        let look = self.jj1_look.clone().flatten();
+        // the JJ1 weapon versions in the switcher, single player with the JJ1 files
+        let solo = self.lvl.players.len() == 1 && jazz2_core::level::local_session();
+        jazz2_core::level::set_jj1_weapons(solo && look.is_some());
+        self.view.jj1_character = character && look.is_some();
+        self.view.jj1 = look;
+    }
+
+    /// Extended: the JJ1 panel on or off (from the JJ1 folder; without it the JJ2 HUD stays)
+    fn set_jj1_hud(&mut self, on: bool) {
+        if on == self.hud.jj1.is_some() || (on && self.hud.jj1_missing) {
+            return;
+        }
+        if !on {
+            self.hud.jj1 = None;
+            return;
+        }
+        let panel = self.loader.source_dir.parent().and_then(jj1files::dir).map(|d| jj1hud::Jj1Panel::load(&d));
+        match panel {
+            Some(Ok(mut p)) => {
+                p.start_level(&self.lvl.level_name);
+                self.hud.jj1 = Some(p);
+            }
+            Some(Err(e)) => {
+                eprintln!("JJ1 panel: {e}");
+                self.hud.jj1_missing = true;
+            }
+            None => self.hud.jj1_missing = true,
+        }
     }
 
     /// The episode of the level playing
@@ -737,11 +785,28 @@ fn run_headless(args: Args) -> Result<(), String> {
     if std::env::var_os("JAZZ2_EXTENDED_AMMO").is_some_and(|v| v == "1") {
         s.lvl.prefs.extended_ammo_limit = true;
     }
+    // test hook: JAZZ2_JJ1_LOOK=1 draws with the JJ1 folder's sprites, =2 Jazz too (the menu option)
+    let jj1_look = std::env::var("JAZZ2_JJ1_LOOK").ok();
+    // test hook: JAZZ2_HIDE_PLAYER=FRAME hides the players' sprites from that frame on (offline)
+    let hide_from: Option<i32> = std::env::var("JAZZ2_HIDE_PLAYER").ok().and_then(|v| v.parse().ok());
+    // test hook: JAZZ2_NO_FRONT=1 leaves out the layers in front of the sprites (offline)
+    let no_front = std::env::var_os("JAZZ2_NO_FRONT").is_some_and(|v| v == "1");
     // online, the frames keep real time (60 Hz), as the others' games do
     let mut next = Instant::now();
     // res_server::idle(): one frame in 30 (500 ms), the network served in between
     let mut idle_wait = 0;
     while s.lvl.test_frame < last && s.halted.is_none() {
+        if let Some(v) = &jj1_look {
+            s.set_jj1_look(v == "2");
+        }
+        if no_front {
+            let offline = !(online::active() || host::active() || res_server::active());
+            render::HIDE_FRONT.store(offline, std::sync::atomic::Ordering::Relaxed);
+        }
+        if let Some(f) = hide_from {
+            let offline = !(online::active() || host::active() || res_server::active());
+            render::HIDE_PLAYERS.store(offline && s.lvl.test_frame >= f, std::sync::atomic::Ordering::Relaxed);
+        }
         if online::active() || host::active() || res_server::active() {
             next += Duration::from_micros(16_667);
             if let Some(d) = next.checked_duration_since(Instant::now()) {
@@ -1102,6 +1167,13 @@ impl App {
             Mode::Game(mut s, None) => {
                 s.lvl.prefs = self.prefs.game_prefs();
                 s.hud.reforged = self.prefs.has(prefs::opt::ENABLE_REFORGED_HUD);
+                // Extended: the JJ1 panel, switched in the options (`--jj1-hud` keeps its own)
+                if self.args.jj1_hud.is_none() {
+                    s.set_jj1_hud(self.prefs.has(prefs::opt::JJ1_HUD));
+                }
+                // single player only, as the JJ1 ammo rules
+                let solo = s.lvl.players.len() == 1 && jazz2_core::level::local_session();
+                s.set_jj1_look(solo && self.prefs.has(prefs::opt::JJ1_CHARACTER));
                 s.view.player_colors = (self.prefs.player_fur_color, self.prefs.player_colors);
                 s.lvl.tile_map.particles = self.prefs.particles;
                 // `UpdatePressedActions()`: the sticks don't press actions while the weapon wheel is open
@@ -1249,6 +1321,22 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     if let Event::KeyDown { scancode: Some(Scancode::P), repeat: false, .. } = e {
                         paused = !paused;
+                    }
+                    // a -debug copy, offline: F9 hides / shows the players' sprites
+                    if let Event::KeyDown { scancode: Some(Scancode::F9), repeat: false, .. } = e {
+                        if debuglog::is_debug() && !(online::active() || host::active() || res_server::active()) {
+                            let h = !render::HIDE_PLAYERS.load(std::sync::atomic::Ordering::Relaxed);
+                            render::HIDE_PLAYERS.store(h, std::sync::atomic::Ordering::Relaxed);
+                            eprintln!("debug: player sprites {}", if h { "hidden" } else { "shown" });
+                        }
+                    }
+                    // a -debug copy, offline: F10 hides / shows the layers in front of the sprites
+                    if let Event::KeyDown { scancode: Some(Scancode::F10), repeat: false, .. } = e {
+                        if debuglog::is_debug() && !(online::active() || host::active() || res_server::active()) {
+                            let h = !render::HIDE_FRONT.load(std::sync::atomic::Ordering::Relaxed);
+                            render::HIDE_FRONT.store(h, std::sync::atomic::Ordering::Relaxed);
+                            eprintln!("debug: front layers {}", if h { "hidden" } else { "shown" });
+                        }
                     }
                     if let Event::KeyDown { scancode: Some(Scancode::F12), repeat: false, .. } = e {
                         shot_due = shot_dir.is_some();

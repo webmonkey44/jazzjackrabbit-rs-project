@@ -417,7 +417,14 @@ impl Actor for BouncerShot {
         shot_on_handle_collision(self, other, level)
     }
 
-    fn on_hit_wall(&mut self, world: &mut dyn super::World, _time_mult: f32) {
+    fn on_hit_wall(&mut self, world: &mut dyn super::World, time_mult: f32) {
+        // Extended: as try_movement(), a script object in reach is hit before the wall
+        let (sx, sy) = (self.base.speed.x * time_mult, self.base.speed.y * time_mult);
+        if let Some(level) = world.as_level() {
+            if hit_script_object_before_wall(self, level, sx, sy) {
+                return;
+            }
+        }
         self.bounce(world);
     }
     fn on_hit_floor(&mut self, world: &mut dyn super::World, _time_mult: f32) {

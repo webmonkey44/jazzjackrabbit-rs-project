@@ -142,6 +142,24 @@ pub fn jj1_engine_include(text: &[u8]) -> Option<String> {
     None
 }
 
+/// Extended: the palette entries the darkness leaves lit in a JJ1
+/// conversion's dark copy (`const bool JJ1_DARK = true;`, Lagunicus): the
+/// cycled colours' own entries (`JJ1_SLOT`'s values), JJ1's colours that
+/// glow in the dark. Other levels: none.
+pub fn glow_entries(level_file: &std::path::Path) -> Vec<u8> {
+    let Ok(bytes) = std::fs::read(level_file.with_extension("j2as")) else { return Vec::new() };
+    let text = String::from_utf8_lossy(&bytes);
+    if !text.contains("const bool JJ1_DARK = true;") {
+        return Vec::new();
+    }
+    let Some(rest) = text.split("const array<int> JJ1_SLOT = {").nth(1) else { return Vec::new() };
+    let list = rest.split('}').next().unwrap_or("");
+    let mut v: Vec<u8> = list.split(',').filter_map(|t| t.trim().parse::<i32>().ok()).filter(|&e| (0..256).contains(&e)).map(|e| e as u8).collect();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
 pub fn open(level_file: &std::path::Path, source: &std::path::Path, files: &crate::content::ContentFiles, draws: bool) -> Result<Option<Box<dyn LevelScript>>, String> {
     let r = open_inner(level_file, source, files, draws);
     // the log says which script runs, on which engine, or why none does

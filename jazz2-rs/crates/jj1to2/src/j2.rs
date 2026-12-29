@@ -212,6 +212,7 @@ pub fn tileset_v(title: &str, palette: &[[u8; 3]; 256], tiles: &[Tile], tsf: boo
     )
 }
 
+#[derive(Clone)]
 pub struct Layer {
     pub used: bool,
     pub width: usize,
@@ -239,6 +240,7 @@ impl Layer {
     }
 }
 
+#[derive(Clone)]
 pub struct Level {
     pub title: String,
     pub tileset: String,
@@ -425,6 +427,7 @@ pub fn event(kind: u8, params: u32) -> u32 {
 
 /// One animation frame in JJ2 palette indices (0 = transparent); hot =
 /// offset of the image's top-left from the object's position
+#[derive(Clone)]
 pub struct Frame {
     pub w: usize,
     pub h: usize,
@@ -432,6 +435,7 @@ pub struct Frame {
     pub px: Vec<u8>,
 }
 
+#[derive(Clone)]
 pub struct Anim {
     pub fps: u16,
     pub frames: Vec<Frame>,

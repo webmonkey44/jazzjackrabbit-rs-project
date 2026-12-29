@@ -55,6 +55,9 @@ pub struct Combine<'a> {
     pub water_colors: ([f32; 3], [f32; 3]),
     /// Whether the lighting applies above the water (not with JJ2+'s NONE and LAGUNICUS water lighting)
     pub lit_above_water: bool,
+    /// Extended: colours (0x00BBGGRR) left as drawn: no darkness, no water tint (`Level::glow_entries`,
+    /// JJ1's glow in the dark)
+    pub glow: &'a [u32],
 }
 
 /// A one-channel float image (a render target's gray), sampled with clamp-to-edge
@@ -335,6 +338,9 @@ impl Pass<'_> {
                 [0, 1, 2].map(|k| mix(c.water_colors.0[k], c.water_colors.1[k], t))
             });
             for (x, p) in out.iter_mut().enumerate() {
+                if !c.glow.is_empty() && c.glow.contains(&(*p & 0x00ff_ffff)) {
+                    continue;
+                }
                 let u_local = (x as f32 + 0.5) / wf;
                 let mut uv = (u_local, v_local);
                 let mut below = 0.0;
@@ -618,6 +624,7 @@ mod tests {
             water_level: 10000.0,
             water_colors: ([0.4, 0.6, 0.8], [0.4, 0.6, 0.8]),
             lit_above_water: true,
+            glow: &[],
             elapsed_frames: 0.0,
             blur: true,
         };
@@ -631,7 +638,7 @@ mod tests {
         let (w, h) = (16, 16);
         let mut frame: Vec<u32> = (0..w * h).map(|i| 0xff00_0000 | (i as u32 * 977)).collect();
         let before = frame.clone();
-        let c = Combine { camera: (0.0, 0.0), lights: &[], ambient: [0.0, 0.0, 0.0, 1.0], water_level: 1e6, elapsed_frames: 3.0, blur: true, water_colors: ([0.4, 0.6, 0.8], [0.4, 0.6, 0.8]), lit_above_water: true };
+        let c = Combine { camera: (0.0, 0.0), lights: &[], ambient: [0.0, 0.0, 0.0, 1.0], water_level: 1e6, elapsed_frames: 3.0, blur: true, water_colors: ([0.4, 0.6, 0.8], [0.4, 0.6, 0.8]), lit_above_water: true, glow: &[] };
         Lighting::default().apply(&mut frame, w, h, &c);
         assert_eq!(frame, before);
     }
@@ -655,7 +662,7 @@ mod tests {
         let mut l = Lighting::default();
         for (name, water) in [("dark", 1e6), ("underwater", 0.0)] {
             let mut frame = vec![0xff40_8060u32; w * h];
-            let c = Combine { camera: (360.0, 300.0), lights: &lights, ambient: [0.0, 0.0, 0.0, 0.4], water_level: water, elapsed_frames: 100.0, blur: true, water_colors: ([0.4, 0.6, 0.8], [0.4, 0.6, 0.8]), lit_above_water: true };
+            let c = Combine { camera: (360.0, 300.0), lights: &lights, ambient: [0.0, 0.0, 0.0, 0.4], water_level: water, elapsed_frames: 100.0, blur: true, water_colors: ([0.4, 0.6, 0.8], [0.4, 0.6, 0.8]), lit_above_water: true, glow: &[] };
             let t = std::time::Instant::now();
             for _ in 0..20 {
                 l.apply(&mut frame, w, h, &c);

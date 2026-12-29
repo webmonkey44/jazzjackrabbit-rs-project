@@ -35,6 +35,31 @@ pub struct Summary {
     pub episodes: Vec<String>,
 }
 
+/// Extended: a copy of a level for a dark episode (a type 0Bh level's dark version, `JJ1_DARK`, and the
+/// levels before it): the links in `ren` (old name, copy's name) go to the copies
+fn dark_copy(lv: &j2::Level, sc: &Option<String>, ren: &[(String, String)], dark: bool) -> (j2::Level, Option<String>) {
+    let mut lv = lv.clone();
+    let mut sc = sc.clone();
+    for (from, to) in ren {
+        if &lv.next == from {
+            lv.next = to.clone();
+        }
+        if &lv.secret == from {
+            lv.secret = to.clone();
+        }
+        if let Some(t) = sc.as_mut() {
+            *t = t.replace(&format!("\"{from}\""), &format!("\"{to}\""));
+        }
+    }
+    if dark {
+        if let Some(t) = sc.as_mut() {
+            *t = t.replace("const bool JJ1_DARK = false;", "const bool JJ1_DARK = true;");
+        }
+        lv.title = format!("{} (Dark)", lv.title).chars().take(31).collect();
+    }
+    (lv, sc)
+}
+
 fn write(p: &Path, d: impl AsRef<[u8]>) -> Result<(), String> {
     std::fs::write(p, d).map_err(|e| format!("{}: {e}", p.display()))
 }
@@ -205,8 +230,13 @@ pub fn convert_dir(o: &Options, log: &mut dyn FnMut(&str)) -> Result<Summary, St
         return Err(format!("{}: no JJ1 levels (LEVEL*.*) here", dir.display()));
     }
     let have: HashSet<(u16, u16)> = ls.iter().map(|l| (l.world, l.level)).collect();
+    let types: HashMap<(u16, u16), u8> = ls.iter().map(|l| ((l.world, l.level), l.level_type)).collect();
     let mut nexts: HashMap<(u16, u16), (u16, u16)> = HashMap::new();
     let mut bosses: Vec<((u16, u16), String, j2::Level, Option<String>)> = Vec::new();
+    // the other levels as written, for the planet episodes' copies
+    let mut plain: HashMap<(u16, u16), (String, j2::Level, Option<String>)> = HashMap::new();
+    // every level as written, bosses too, for the dark episodes' copies
+    let mut written: HashMap<(u16, u16), (j2::Level, Option<String>)> = HashMap::new();
     // each level's episode (E1D8h, which picks SOUNDS.00e): the
     // episodes start at these worlds (seg2:67F5) and keep their
     // number along the next-level and secret-level links
@@ -373,12 +403,13 @@ pub fn convert_dir(o: &Options, log: &mut dyn FnMut(&str)) -> Result<Summary, St
             sounds[s] = f;
         }
         let title = level_title(l);
-        // a boss level: a class 8 actor with 10 or more hit points on the map
-        // (the boss rush; HARP has one with 1)
+        // a boss level: a class 8 actor with 10 or more hit points and a
+        // behaviour on the map (the boss rush; HARP has one with 1, and
+        // Battleships' still class 8 objects, behaviour 0, are no boss)
         let boss = (0..jj1::MAP_W).any(|x| {
             (0..jj1::MAP_H).any(|y| {
                 let e = ((l.cell(x, y) >> 8) & 0x7F) as usize;
-                e != 0 && e < 0x7A && l.templates[e].class() == 8 && l.templates[e].hp() >= 10
+                e != 0 && e < 0x7A && l.templates[e].class() == 8 && l.templates[e].hp() >= 10 && l.templates[e].kind() != 0
             })
         });
         let o = convert::convert(
@@ -401,7 +432,7 @@ pub fn convert_dir(o: &Options, log: &mut dyn FnMut(&str)) -> Result<Summary, St
             let shots = scale::shot_edits(&o.level);
             let mut edits = scale::boss_edits(l);
             edits.extend(shots.iter().copied());
-            let sc = scale::scale(&o.level, &o.tiles, num, den, &edits, &scale::sign_cells(l)).map_err(|e| format!("{n}: {e}"))?;
+            let sc = scale::scale(&o.level, &o.tiles, num, den, &edits, &scale::sign_cells(l), &scale::button_rects(l, spr.as_ref())).map_err(|e| format!("{n}: {e}"))?;
             scale_edits = sc.edits.clone();
             // split levels have no edit table: their cells break one by one
             scale_shots = if sc.edits.is_empty() { Vec::new() } else { shots };
@@ -458,17 +489,42 @@ pub fn convert_dir(o: &Options, log: &mut dyn FnMut(&str)) -> Result<Summary, St
                 .collect::<String>()
         ));
         summary.levels += 1;
+        let lv = scaled_level.unwrap_or(o.level);
+        written.insert((l.world, l.level), (lv.clone(), final_script.clone()));
         if boss {
-            bosses.push(((l.world, l.level), title.clone(), scaled_level.unwrap_or(o.level), final_script));
+            bosses.push(((l.world, l.level), title.clone(), lv, final_script));
+        } else {
+            plain.insert((l.world, l.level), (title.clone(), lv, final_script));
         }
         if let Some(nx) = next {
             nexts.insert((l.world, l.level), nx);
         }
     }
-    // the boss rush: every boss level in world order, each one's next the
+    // the boss rush: every boss level in the order they are met, each one's next the
     // following boss (copies <prefix>bossWWlL of the .j2l and .j2as; the
     // tile set, sprites and music stay the level's own)
-    bosses.sort_by_key(|b| b.0);
+    // (as they are met: by JJ1 episode, then by step along the level chain
+    // from the episode's first level; others after, in world order)
+    let mut met: HashMap<(u16, u16), (u16, usize)> = HashMap::new();
+    {
+        let targets: HashSet<(u16, u16)> = nexts.values().copied().collect();
+        let mut starts: Vec<(u16, u16)> = nexts.keys().copied().filter(|k| k.1 == 0 && !targets.contains(k)).collect();
+        starts.sort();
+        for r in starts {
+            let ep = episode_of.get(&r).copied().unwrap_or(u16::MAX - 1);
+            let mut k = r;
+            let mut step = 0;
+            while !met.contains_key(&k) {
+                met.insert(k, (ep, step));
+                step += 1;
+                match nexts.get(&k) {
+                    Some(n) => k = *n,
+                    None => break,
+                }
+            }
+        }
+    }
+    bosses.sort_by_key(|b| (met.get(&b.0).copied().unwrap_or((u16::MAX, 0)), b.0));
     let rush = |k: (u16, u16)| convert::names(&format!("{prefix}boss"), k.0, k.1);
     for i in 0..bosses.len() {
         let next = bosses.get(i + 1).map_or("endepis".to_string(), |b| rush(b.0));
@@ -502,6 +558,81 @@ pub fn convert_dir(o: &Options, log: &mut dyn FnMut(&str)) -> Result<Summary, St
         check(&format!("{en}.j2e"))?;
         // after the episodes of its set (and Holiday Hare '95, converted on its own)
         write(&out.join(format!("{en}.j2e")), j2::episode(&title, 100 + 20 + pos, &rush(b.0), None))?;
+    }
+    // planet episodes: each planet's two levels on their own (copies
+    // <prefix>planetWWlL; a secret level of the planet comes along and
+    // leads back into it), in the order they are met, after the boss rush
+    let mut planets: Vec<u16> = plain
+        .keys()
+        .filter(|k| k.1 == 0 && nexts.get(k) == Some(&(k.0, 1)) && plain.contains_key(&(k.0, 1)))
+        .map(|k| k.0)
+        .collect();
+    planets.sort_by_key(|w| (met.get(&(*w, 0)).copied().unwrap_or((u16::MAX, 0)), *w));
+    let pc = |k: (u16, u16)| convert::names(&format!("{prefix}planet"), k.0, k.1);
+    for (i, w) in planets.iter().enumerate() {
+        let w = *w;
+        let mut keys: Vec<(u16, u16)> = plain.keys().copied().filter(|k| k.0 == w).collect();
+        keys.sort();
+        let mut copies: Vec<((u16, u16), j2::Level, Option<String>)> = Vec::new();
+        for k in &keys {
+            let (_, lv, sc) = &plain[k];
+            let mut lv = lv.clone();
+            let mut sc = sc.clone();
+            lv.next = match nexts.get(k) {
+                Some(n) if n.0 == w && keys.contains(n) => pc(*n),
+                _ => "endepis".to_string(),
+            };
+            for s in keys.iter().filter(|s| s.1 >= 2) {
+                let (from, to) = (convert::names(&prefix, s.0, s.1), pc(*s));
+                if lv.secret == from {
+                    lv.secret = to.clone();
+                }
+                if let Some(t) = sc.as_mut() {
+                    *t = t.replace(&format!("\"{from}\""), &format!("\"{to}\""));
+                }
+            }
+            // a secret elsewhere (another planet, a boss) would leave the
+            // episode: its warp ends the level instead
+            if !lv.secret.is_empty() && !lv.secret.starts_with(&format!("{prefix}planet")) {
+                if let Some(t) = sc.as_mut() {
+                    *t = t.replace(&format!("JJ1_SECRET = {{\"{}\"}}", lv.secret), "JJ1_SECRET = {}");
+                }
+                lv.secret = String::new();
+            }
+            let n = pc(*k);
+            check(&format!("{n}.j2l"))?;
+            write(&out.join(format!("{n}.j2l")), &j2::level(&lv))?;
+            if let Some(sc) = &sc {
+                check(&format!("{n}.j2as"))?;
+                write(&out.join(format!("{n}.j2as")), sc.as_bytes())?;
+            }
+            copies.push((*k, lv, sc));
+        }
+        let planet = jj1::planet_name(dir, w, find).map(|p| jj1::title_case(&p)).unwrap_or_else(|| format!("World {w}"));
+        let en = format!("{prefix}planet{w:02}");
+        let title = format!("Jazz 1: {planet}{tag}");
+        log(&format!("{en} \"{title}\": {}", keys.iter().map(|k| pc(*k)).collect::<Vec<_>>().join(", ")));
+        check(&format!("{en}.j2e"))?;
+        write(&out.join(format!("{en}.j2e")), j2::episode(&title, 100 + 21 + pos + i as u32, &pc((w, 0)), None))?;
+        // Extended: a planet with a type 0Bh level (Lagunicus) gets a dark version too, its copies <name>d
+        if keys.iter().any(|k| types.get(k) == Some(&0x0B)) {
+            let ren: Vec<(String, String)> = keys.iter().map(|k| (pc(*k), format!("{}d", pc(*k)))).collect();
+            for (k, lv, sc) in &copies {
+                let (lv, sc) = dark_copy(lv, sc, &ren, types.get(k) == Some(&0x0B));
+                let n = format!("{}d", pc(*k));
+                check(&format!("{n}.j2l"))?;
+                write(&out.join(format!("{n}.j2l")), &j2::level(&lv))?;
+                if let Some(sc) = &sc {
+                    check(&format!("{n}.j2as"))?;
+                    write(&out.join(format!("{n}.j2as")), sc.as_bytes())?;
+                }
+            }
+            let en = format!("{en}d");
+            let title = format!("Jazz 1: {planet} (Dark){tag}");
+            log(&format!("{en} \"{title}\": {}", keys.iter().map(|k| format!("{}d", pc(*k))).collect::<Vec<_>>().join(", ")));
+            check(&format!("{en}.j2e"))?;
+            write(&out.join(format!("{en}.j2e")), j2::episode(&title, 100 + 21 + pos + i as u32, &format!("{}d", pc((w, 0))), None))?;
+        }
     }
     // episodes: chains from levels no other level leads to
     let targets: HashSet<(u16, u16)> = nexts.values().copied().collect();
@@ -558,6 +689,43 @@ pub fn convert_dir(o: &Options, log: &mut dyn FnMut(&str)) -> Result<Summary, St
             &out.join(format!("{en}.j2e")),
             j2::episode(&title, 100 + pos + slot, &first, picture.as_ref()),
         )?;
+        // Extended: an episode with a type 0Bh level (Lagunicus) gets a dark version too: copies <name>d of
+        // its levels up to the last such level (and their secret levels on those planets), the rest shared
+        if let Some(j) = chain.iter().rposition(|k| types.get(k) == Some(&0x0B)) {
+            let worlds: HashSet<u16> = chain[..=j].iter().map(|k| k.0).collect();
+            let mut set: Vec<(u16, u16)> = chain[..=j].to_vec();
+            let mut todo = set.clone();
+            while let Some(k) = todo.pop() {
+                for t in links.get(&k).into_iter().flatten() {
+                    if worlds.contains(&t.0) && !set.contains(t) && have.contains(t) {
+                        set.push(*t);
+                        todo.push(*t);
+                    }
+                }
+            }
+            if let Some(k) = set.iter().find(|k| !written.contains_key(k)) {
+                log(&format!("{en}: no dark version ({} was not written)", convert::names(&prefix, k.0, k.1)));
+            } else {
+                let name = |k: &(u16, u16)| convert::names(&prefix, k.0, k.1);
+                let ren: Vec<(String, String)> = set.iter().map(|k| (name(k), format!("{}d", name(k)))).collect();
+                for k in &set {
+                    let (lv, sc) = &written[k];
+                    let (lv, sc) = dark_copy(lv, sc, &ren, types.get(k) == Some(&0x0B));
+                    let n = format!("{}d", name(k));
+                    check(&format!("{n}.j2l"))?;
+                    write(&out.join(format!("{n}.j2l")), &j2::level(&lv))?;
+                    if let Some(sc) = &sc {
+                        check(&format!("{n}.j2as"))?;
+                        write(&out.join(format!("{n}.j2as")), sc.as_bytes())?;
+                    }
+                }
+                let den = format!("{en}d");
+                let dtitle = format!("{} (Dark){tag}", title.strip_suffix(tag.as_str()).unwrap_or(&title));
+                log(&format!("{den} \"{dtitle}\": {}d > ...", first));
+                check(&format!("{den}.j2e"))?;
+                write(&out.join(format!("{den}.j2e")), j2::episode(&dtitle, 100 + pos + slot, &format!("{first}d"), picture.as_ref()))?;
+            }
+        }
     }
     Ok(summary)
 }

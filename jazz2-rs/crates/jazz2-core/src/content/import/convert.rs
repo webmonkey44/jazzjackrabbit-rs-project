@@ -83,6 +83,10 @@ fn save_list(cache: &Path, stamp: u64, m: &std::collections::HashMap<String, Rec
         let r = &m[k];
         s += &format!("{k}\t{}\t{}\t{}\n", r.sig, r.outputs.join("|"), r.tilesets.join("|"));
     }
+    // unchanged: not written again (Windows, Dropbox: fewer chances to find it locked)
+    if std::fs::read(cache.join(LIST)).is_ok_and(|o| o == s.as_bytes()) {
+        return;
+    }
     let _ = write_atomic(&cache.join(LIST), s.as_bytes());
 }
 
@@ -95,7 +99,22 @@ fn write_atomic(target: &Path, data: &[u8]) -> Result<(), String> {
     tmp.push(".part");
     let tmp = std::path::PathBuf::from(tmp);
     std::fs::write(&tmp, data).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, target).map_err(|e| format!("{}: {e}", target.display()))
+    // Windows: the rename fails while another program (Dropbox, a virus scanner) has the target open; tried
+    // again for a second
+    let mut tries = 0;
+    loop {
+        match std::fs::rename(&tmp, target) {
+            Ok(()) => return Ok(()),
+            Err(_) if tries < 20 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Err(e) => {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(format!("{}: {e}", target.display()));
+            }
+        }
+    }
 }
 
 fn sig_text(files: &[&Path]) -> String {
@@ -197,7 +216,11 @@ pub fn convert_levels(source: &Path, cache: &Path, recreate_all: bool, log: &mut
             list.insert(name, Record { sig, outputs, tilesets: l.used_tilesets() });
         }
     }
-    save_list(cache, stamp, &list);
+    // the levels so far, with the tile sets as they were (should the rest not get done, they are not
+    // converted again for nothing)
+    let mut so_far = list.clone();
+    so_far.extend(old.iter().filter(|(k, _)| k.ends_with(".j2t")).map(|(k, r)| (k.clone(), r.clone())));
+    save_list(cache, stamp, &so_far);
 
     // the tile sets the levels and the menu need
     let mut needed: BTreeSet<String> = list.values().flat_map(|r| r.tilesets.iter().cloned()).collect();

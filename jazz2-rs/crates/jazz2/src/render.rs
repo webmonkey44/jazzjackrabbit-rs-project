@@ -15,6 +15,19 @@ const HARDCODED_OFFSET: f32 = 70.0;
 
 /// Where a textured layer is drawn (as `TextureView` in the C++): JJ2+ draws a `w` x `h` rectangle at (`x`, `y`) of
 /// the view as the part at (`ox`, `oy`) of a `vw` x `vh` view (the whole view on the full screen surfaces)
+/// Debugging: the players' sprites are not drawn (F9 in a -debug copy
+/// offline, or `JAZZ2_HIDE_PLAYER=FRAME` from that test frame on), to see
+/// what is behind them. Offline only: a fair-play rule.
+pub static HIDE_PLAYERS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Debugging: the layers in front of the sprites are not drawn (F10 in a
+/// -debug copy offline, or `JAZZ2_NO_FRONT=1`): what they hide shows.
+pub static HIDE_FRONT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn hide_players() -> bool {
+    HIDE_PLAYERS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 #[derive(Clone, Copy, Debug)]
 struct TexView {
     x: i32,
@@ -143,6 +156,10 @@ pub struct View {
     cylinder_fade: Vec<i16>,
     /// JJ2+'s tunnel table for the view size it was made for (width, height, angles, depths with the fade levels)
     tunnel: (i32, i32, Vec<i32>, Vec<i32>),
+    /// Extended: the JJ1 game's sprites (JJ1 ammo bullets, and Jazz with `jj1_character`), when there is a
+    /// JJ1 folder
+    pub jj1: Option<std::rc::Rc<crate::jj1look::Jj1Look>>,
+    pub jj1_character: bool,
     /// JJ2+'s stars over the warp horizon (x, y, speed x, speed y, brightness) and the view size they were made for
     warp_stars: (i32, i32, Vec<[i32; 5]>),
 }
@@ -169,6 +186,8 @@ impl View {
             cylinder_fade: Vec::new(),
             tunnel: (0, 0, Vec::new(), Vec::new()),
             warp_stars: (0, 0, Vec::new()),
+            jj1: None,
+            jj1_character: false,
         })
     }
 
@@ -191,6 +210,8 @@ impl View {
             cylinder_fade: Vec::new(),
             tunnel: (0, 0, Vec::new(), Vec::new()),
             warp_stars: (0, 0, Vec::new()),
+            jj1: None,
+            jj1_character: false,
         }
     }
 
@@ -234,11 +255,12 @@ impl View {
     pub fn draw(&mut self, lvl: &mut Level) {
         if let Some(p) = lvl.palette_applied.take() {
             // (colour 0 stays transparent)
-            let base: Vec<u32> = p
+            let mut base: Vec<u32> = p
                 .iter()
                 .zip(&self.palette)
                 .map(|(c, old)| u32::from_le_bytes([c[0], c[1], c[2], 0]) | (old & 0xff00_0000))
                 .collect();
+            unique_glow(&mut base, &lvl.glow_entries);
             self.palette = with_gem_palettes(&base);
             self.fur_palettes.clear();
             self.tiles.iter_mut().for_each(|t| t.color(&self.palette));
@@ -273,6 +295,9 @@ impl View {
                 actors_drawn = true;
             }
             self.draw_scripted(lvl, &drawn, &mut next, depth.saturating_sub(1), cx, cy, sprite_size);
+            if actors_drawn && HIDE_FRONT.load(std::sync::atomic::Ordering::Relaxed) {
+                continue;
+            }
             self.draw_layer(lvl, i, cx, cy, sprite_size);
             self.draw_layer_hook(lvl, i, cx, cy, sprite_size);
         }
@@ -290,6 +315,14 @@ impl View {
         lvl.collect_lights(&mut self.lights);
         let [r, g, b] = lvl.ambient_color;
         let (ambient, lit_above_water) = lvl.combine_ambient([r, g, b, self.ambient]);
+        // Extended: JJ1's glow in the dark, the listed entries' colours now (near black glows not)
+        let glow: Vec<u32> = lvl
+            .glow_entries
+            .iter()
+            .filter_map(|&e| self.palette.get(e as usize))
+            .map(|c| c & 0x00ff_ffff)
+            .filter(|c| (c & 0xff) + (c >> 8 & 0xff) + (c >> 16 & 0xff) >= 24)
+            .collect();
         let c = crate::lighting::Combine {
             camera: self.camera,
             lights: &self.lights,
@@ -300,6 +333,7 @@ impl View {
             blur: crate::lighting::blur_effects(),
             water_colors: (lvl.water_color_top, lvl.water_color_bottom),
             lit_above_water,
+            glow: &glow,
         };
         self.lighting.apply(&mut self.frame, self.w, self.h, &c);
     }
@@ -1112,11 +1146,29 @@ impl View {
                 continue;
             }
             let Some(a) = lvl.actor(id) else { continue };
+            // Extended: the JJ1 sprites (crate::jj1look) in place of the JJ2 ones
+            if let Some(look) = self.jj1.clone() {
+                let pos = a.base().pos;
+                if let Some(n) = a.jj1_sprite() {
+                    look.draw_sprite(&mut self.frame, self.w, self.h, n, pos.x - cx, pos.y - cy);
+                    continue;
+                }
+                if self.jj1_character {
+                    let st = a.base().active_animation().map_or(0, |x| x.state);
+                    if let Some(p) = a.as_any().downcast_ref::<jazz2_core::actors::player::Player>() {
+                        if !p.draw_enabled || p.script_invisible || hide_players() || p.script_draw.as_ref().is_some_and(|d| !d.sprite) {
+                            continue;
+                        }
+                        look.draw_player(&mut self.frame, self.w, self.h, p, st, pos.x - cx, pos.y - cy, frames);
+                        continue;
+                    }
+                }
+            }
             if let Some(p) = a
                 .as_any()
                 .downcast_ref::<jazz2_core::actors::player::Player>()
             {
-                if !p.draw_enabled || p.script_invisible {
+                if !p.draw_enabled || p.script_invisible || hide_players() {
                     continue;
                 }
                 // Extended: what a script's onPlayerDraw() left (jjPLAYERDRAW): no sprite, or another one in its place
@@ -1847,3 +1899,28 @@ fn reflection_map(src: &[u8], distortion: i32) -> Vec<(i8, i8)> {
     }
     map
 }
+
+/// Extended: the glow entries' colours made unique in the palette (the
+/// blue channel moved by one step until no other entry has the colour), so
+/// the lighting's glow test (`Combine::glow`) finds their pixels only
+fn unique_glow(pal: &mut [u32], glow: &[u8]) {
+    for &g in glow {
+        let g = g as usize;
+        if g >= pal.len() {
+            continue;
+        }
+        let taken = |pal: &[u32], c: u32| pal.iter().enumerate().any(|(i, &o)| i != g && !glow.contains(&(i as u8)) && o & 0x00ff_ffff == c);
+        let c0 = pal[g] & 0x00ff_ffff;
+        let mut c = c0;
+        for step in 1..64u32 {
+            if !taken(pal, c) {
+                break;
+            }
+            let b = (c0 >> 16) & 0xff;
+            let nb = if b >= step { b - step } else { b + step };
+            c = (c0 & 0x0000_ffff) | (nb.min(255) << 16);
+        }
+        pal[g] = (pal[g] & 0xff00_0000) | c;
+    }
+}
+

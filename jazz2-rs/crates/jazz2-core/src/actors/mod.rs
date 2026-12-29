@@ -27,6 +27,7 @@ pub mod bumper;
 pub mod corpse;
 pub mod spring;
 pub mod weapons;
+pub mod jj1shot;
 pub mod player;
 pub mod puppet;
 
@@ -382,6 +383,10 @@ pub trait Actor: AsDyn {
     }
     /// `ShotBase::GetStrength()`, for a shot
     fn shot_strength(&self) -> Option<i32> {
+        None
+    }
+    /// Extended: a JJ1 ammo mode bullet's JJ1 sprite, which the front end draws instead when it has the JJ1 files
+    fn jj1_sprite(&self) -> Option<u8> {
         None
     }
     /// `ShotBase::GetWeaponType()`, for a shot (`WeaponType` as a number; `None` is `Unknown`)

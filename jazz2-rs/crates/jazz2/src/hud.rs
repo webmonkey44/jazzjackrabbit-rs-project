@@ -66,12 +66,27 @@ fn weapon_icon(player_type: u8, weapon: usize, upgraded: bool, in_water: bool) -
 
 /// `GetWeaponCount()`: the weapons with ammo, or 0 for fewer than 2
 fn weapon_count(p: &Player) -> i32 {
-    let n = p.weapon_ammo.iter().filter(|&&a| a != 0).count() as i32;
+    let n = wheel_slots(p).len() as i32;
     if n < 2 {
         0
     } else {
         n
     }
+}
+
+/// Extended: the wheel's weapons with ammo, each followed by its JJ1 version when there is one
+fn wheel_slots(p: &Player) -> Vec<(usize, bool)> {
+    let jj1 = jazz2_core::level::jj1_weapons();
+    let mut v = Vec::new();
+    for (i, &a) in p.weapon_ammo.iter().enumerate() {
+        if a != 0 {
+            v.push((i, false));
+            if jj1 && matches!(i, 0 | 1 | 4 | 5 | 6) {
+                v.push((i, true));
+            }
+        }
+    }
+    v
 }
 
 /// The player with this index, as a `Player`
@@ -276,6 +291,8 @@ pub struct Hud {
     boss_time: f32,
     /// `--jj1-hud`: the classic JJ1 panel in place of the score, health and weapon corners
     pub jj1: Option<crate::jj1hud::Jj1Panel>,
+    /// Extended: the JJ1 panel was asked for but there are no JJ1 files (not tried again)
+    pub jj1_missing: bool,
     /// `PreferencesCache::EnableReforgedHUD` (off: the legacy score and the hearts)
     pub reforged: bool,
     /// `_levelText`, `_levelTextTime` (-1: none)
@@ -329,6 +346,7 @@ impl Hud {
             time: 0.0,
             boss_time: 0.0,
             jj1: None,
+            jj1_missing: false,
             reforged: true,
             level_text: String::new(),
             level_text_time: -1.0,
@@ -634,6 +652,7 @@ impl Hud {
             p.weapon_wheel_state = WeaponWheelState::Opening;
         }
         let (ammo, upgrades, ty, in_water) = (p.weapon_ammo, p.weapon_upgrades, p.player_type, p.in_water);
+        let slots = wheel_slots(p);
 
         let (vw, vh) = (view.w as f32, view.h as f32);
         let center = (vw * 0.5, vh * 0.5);
@@ -670,18 +689,18 @@ impl Hud {
             weapon: usize,
             angle: f32,
             selected: bool,
+            jj1: bool,
         }
         let mut items = Vec::new();
         let mut angle = -FRAC_PI_2;
-        for (i, &a) in ammo.iter().enumerate() {
-            if a != 0 {
-                let selected = items.len() as i32 == requested_index;
-                if selected {
-                    self.wheel[index].last_index = i as i32;
-                }
-                items.push(Item { weapon: i, angle, selected });
-                angle += angle_step;
+        for &(i, jj1) in &slots {
+            let selected = items.len() as i32 == requested_index;
+            if selected {
+                // (Extended: + 10, the JJ1 version)
+                self.wheel[index].last_index = i as i32 + if jj1 { 10 } else { 0 };
             }
+            items.push(Item { weapon: i, angle, selected, jj1 });
+            angle += angle_step;
         }
 
         // in the C++ layers' order: the dim spots, the segments' shadows, the segments, the pointer, the icons,
@@ -714,6 +733,14 @@ impl Hud {
             let (state, dx, dy) = weapon_icon(ty, it.weapon, upgrades[it.weapon] & 1 != 0, in_water);
             let pos = (center.0 + it.angle.cos() * distance + dx, center.1 + it.angle.sin() * distance + dy);
             let (a, s) = if it.selected { (alpha, 1.0) } else { (alpha * 0.7, 0.9) };
+            if it.jj1 {
+                if let Some(look) = view.jj1.clone() {
+                    let p = (center.0 + it.angle.cos() * distance, center.1 + it.angle.sin() * distance);
+                    let (w, h) = (view.w, view.h);
+                    look.draw_card(&mut view.frame, w, h, it.weapon, p.0.round(), p.1.round(), a8(a));
+                    continue;
+                }
+            }
             // the Blaster in the player's colours when they are recoloured (the other weapons' colours are fixed)
             if it.weapon == 0 {
                 view.recolor = view.fur_palette(ty, index);
@@ -769,6 +796,7 @@ impl Hud {
             p.weapon_upgrades[p.current_weapon.min(9)] & 1 != 0,
         );
         let (weapon_allowed, in_water) = (p.weapon_allowed, p.in_water);
+        let jj1_weapon = p.is_jj1();
         // the timed power-ups' seconds left (`ceilf(time * SecondsPerFrame)`): the shield, then the sugar rush
         let timers: Vec<i32> = [
             (p.active_shield != 0).then_some(p.active_shield_time),
@@ -863,7 +891,12 @@ impl Hud {
                     format!("x{}", ammo / 256)
                 };
                 self.text(view, &s, vw - 40.0, vh - 2.0, Align::BottomLeft, 1.0, 0.96);
-                if let Some((g, _, _)) = self.element(state, -1) {
+                // Extended: the JJ1 version's card
+                let card = view.jj1.clone().filter(|l| jj1_weapon && l.has_card(weapon));
+                if let Some(look) = card {
+                    let (w, h) = (view.w, view.h);
+                    look.draw_card(&mut view.frame, w, h, weapon, vw - 58.0, vh - 10.0, 255);
+                } else if let Some((g, _, _)) = self.element(state, -1) {
                     if g.frame_dimensions.1 < 20 {
                         py -= ((20 - g.frame_dimensions.1) as f32 * 0.5).round();
                     }

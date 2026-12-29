@@ -54,6 +54,9 @@ pub mod opt {
     pub const ENABLE_TOUCH_VIBRATION: u64 = 0x80000000;
     pub const SHOW_MINIMAP: u64 = 0x100000000;
     pub const EXTENDED_AMMO_LIMIT: u64 = 0x200000000;
+    // Extended: the JJ1 look (drawing only, from the JJ1 folder: `crate::jj1files`)
+    pub const JJ1_CHARACTER: u64 = 0x0100000000000000;
+    pub const JJ1_HUD: u64 = 0x0200000000000000;
     // Extended: the optional game modes take the top bits, clear of any upstream option (`jazz2_core::level::game_mode`)
     pub const UNLIMITED_LIVES_MODE: u64 = 0x0400000000000000;
     pub const SPAWN_PROTECTION_MODE: u64 = 0x0800000000000000;

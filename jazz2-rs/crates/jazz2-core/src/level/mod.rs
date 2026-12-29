@@ -133,6 +133,24 @@ pub fn set_default_game_modes(modes: u64) {
 
 static ONLINE_SESSION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+static JJ1_AMMO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Extended: the weapon switcher also offers the JJ1 versions of the blaster, toaster, RF and bouncer
+/// (`crate::actors::jj1shot`, JJ1's ammo rules): set by the front end in single player when it has the JJ1
+/// files, never online
+pub fn jj1_weapons() -> bool {
+    JJ1_AMMO.load(std::sync::atomic::Ordering::Relaxed) && !ONLINE_SESSION.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn set_jj1_weapons(on: bool) {
+    JJ1_AMMO.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// A local session (`IsLocalSession()`)
+pub fn local_session() -> bool {
+    !ONLINE_SESSION.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// The next level is an online one (`!IsLocalSession()`): it gets none of the optional modes
 pub fn set_online_session(online: bool) {
     ONLINE_SESSION.store(online, std::sync::atomic::Ordering::Relaxed);
@@ -309,6 +327,9 @@ pub struct Level {
     pub palette: Vec<[u8; 3]>,
     /// `jjPAL::apply()`: a palette the drawing has to take over
     pub palette_applied: Option<Vec<[u8; 3]>>,
+    /// Extended: palette entries the darkness leaves lit (a JJ1 conversion's
+    /// dark copy, `script::glow_entries`): JJ1's glow in the dark
+    pub glow_entries: Vec<u8>,
     /// The keys held (Windows virtual key codes) and the mouse, for scripts (none headless)
     pub keys: std::collections::HashSet<u8>,
     pub mouse: (i32, i32),
@@ -636,6 +657,7 @@ impl Level {
             tileset_name: String::new(),
             palette: Vec::new(),
             palette_applied: None,
+            glow_entries: Vec::new(),
             keys: Default::default(),
             mouse: (0, 0),
             objects: Default::default(),

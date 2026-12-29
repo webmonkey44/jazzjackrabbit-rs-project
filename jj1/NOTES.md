@@ -1233,6 +1233,11 @@ level runs at 21:9 with `active` ended with no errors
   the row colour on type 2, else 7Fh (also the see-through backdrop).
   JAZZ_WIDE_CHECK on worlds 0 1 12 14 30 36 37 50: identical to the old
   build; on 38 the 7Fh mismatches are gone.
+- Lagunicus Light (`lagunicus_light`, `--lagunicus-light`, setup
+  Gameplay, off by default; user request 2026-12-29): skips palette
+  effect 0Bh (seg6:0002), which fades colours 80h..EFh to black by the
+  camera's depth below the water line. The Extended conversion has both
+  looks as separate levels and episodes (JJ1_DARK).
 - Health Regeneration (`health_regen` off | slow | fast,
   `--health-regen`) and Kill Heal (`kill_heal`, `--kill-heal`), setup
   Gameplay, off by default (user suggestion, "like Freedom Planet"):

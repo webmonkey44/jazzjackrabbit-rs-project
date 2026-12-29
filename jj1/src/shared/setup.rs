@@ -316,6 +316,7 @@ fn gameplay_opts(game: &PathBuf) -> Vec<Opt> {
     v.push(opt("Fix Original Bugs", "Optional: fixes for bugs in the original game. TNT killing a boss no longer leaves it dying for half an hour (the level now ends as with a gun). Dreempipes 2: the drain in the hidden bottom pipe can no longer be entered from below, which left the level impossible to finish. Orbitus: the springs over the pit get a solid floor, as in the Orbitus 2 patch. Off plays the original game exactly.", &[("off", "Off (original)"), ("on", "On")]));
     v.push(opt("Health Regeneration", "Optional: lost energy slowly comes back while you avoid being hit. Slow: after 6 seconds without a hit, a point a second (one hit's worth in 8 seconds). Fast: after 3 seconds, three points a second. Off plays the original game exactly.", &[("off", "Off (original)"), ("slow", "Slow"), ("fast", "Fast")]));
     v.push(opt("Kill Heal", "Optional: every enemy you defeat, and every enemy shot you knock out of the air (with Projectile Combat on), has a 1 in 4 chance to give back one hit's worth of energy. Off plays the original game exactly.", &[("off", "Off (original)"), ("on", "On")]));
+    v.push(opt("Lagunicus Light", "Optional: Lagunicus keeps its colours below the water instead of fading to black the deeper you go. Off plays the original game exactly.", &[("off", "Off (original)"), ("on", "On")]));
     v
 }
 
@@ -360,6 +361,7 @@ fn get(c: &Config, sect: &str, i: usize) -> String {
         ("gameplay", 9) => if c.fix_bugs { "on".into() } else { "off".into() },
         ("gameplay", 10) => c.health_regen.clone(),
         ("gameplay", 11) => if c.kill_heal { "on".into() } else { "off".into() },
+        ("gameplay", 12) => if c.lagunicus_light { "on".into() } else { "off".into() },
         ("input", n) => c.pad_map[n - 3].to_string(),
         _ => String::new(),
     }
@@ -406,6 +408,7 @@ fn set(c: &mut Config, sect: &str, i: usize, v: &str) {
         ("gameplay", 9) => c.fix_bugs = v == "on",
         ("gameplay", 10) => c.health_regen = Config::norm_regen(v),
         ("gameplay", 11) => c.kill_heal = v == "on",
+        ("gameplay", 12) => c.lagunicus_light = v == "on",
         ("input", n) => c.pad_map[n - 3] = v.parse().unwrap_or(4),
         _ => {}
     }
