@@ -19,6 +19,8 @@
  *   k FROM TO KEYS      hold keys (comma list: left,right,up,down,jump,fire)
  *                       for passes FROM..TO inclusive
  *   n PASSES            how many passes to run (default 600)
+ *   a 0                 no actors (none start; those from the start are
+ *                       removed at pass 0)
  *
  */
 
@@ -48,6 +50,7 @@ int Sim::runScript (const char* levelFile, int difficulty, const char* scriptFil
 	std::vector<Span> spans;
 	std::vector<Warp> warps;
 	int passes = 600;
+	bool actors = true;
 
 	FILE* in = fopen(scriptFile, "r");
 	if (!in) return E_FILE;
@@ -68,6 +71,7 @@ int Sim::runScript (const char* levelFile, int difficulty, const char* scriptFil
 			}
 			spans.push_back(s);
 		} else if (sscanf(line, "n %d", &a) == 1) passes = a;
+		else if (sscanf(line, "a %d", &a) == 1) actors = a != 0;
 	}
 	fclose(in);
 
@@ -76,8 +80,10 @@ int Sim::runScript (const char* levelFile, int difficulty, const char* scriptFil
 	sim.newGame();
 	sim.difficulty = difficulty;
 	sim.randomSeed = 0xF2DB0F9D; // As left behind by the snow in the original's menu
+	sim.noActors = !actors;
 	const int error = sim.startLevel(levelFile, PATH_TYPE_GAME);
 	if (error < 0) return error;
+	if (!actors) for (bool& u: sim.actorUsed) u = false;
 
 	FILE* file = fopen(traceFileName, "w");
 	if (!file) return E_FILE;

@@ -1,8 +1,10 @@
 //! Importing the original game's files (`Compatibility/`): the `.j2l` levels, `.j2t` tile sets and `.j2e`
 //! episodes in `Source/` become the game's own files in `Cache/` (`AssetConverter::ConvertLevels()`).
-//! The animations and sounds (`Source.pak`) are not ported yet: they must be in `Cache/` already.
-//! [`convert::convert_levels`] is the whole of it.
+//! [`convert::convert_levels`] does the levels; [`anims::convert_source_assets`] makes `Cache/Source.pak`
+//! (the sprites and sounds of `Anims.j2a`, the menu images and sound lists of `Data.j2d`).
 
+pub mod anim_map;
+pub mod anims;
 pub mod data;
 pub mod episode;
 mod menu_palette;

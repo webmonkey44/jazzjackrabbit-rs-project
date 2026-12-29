@@ -479,6 +479,7 @@ class Sim {
 		void drawShot (int spriteNo, int x, int y);
 
 		static int traceMacro (const char* macroFileName, const char* traceFileName);
+		bool noActors = false; ///< winjazz64-sim: no actors start from map cells
 		static int runScript (const char* levelFile, int difficulty, const char* scriptFile, const char* traceFileName);
 
 	private:

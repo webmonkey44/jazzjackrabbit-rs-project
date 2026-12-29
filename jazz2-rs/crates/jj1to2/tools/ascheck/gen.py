@@ -59,7 +59,9 @@ def lit(a):
     parts = re.findall(r'"((?:[^"\\]|\\.)*)"', a)
     if not parts or not a.lstrip().startswith('"'):
         return None
-    return "".join(parts)
+    # (unescaped: q() escapes again; the dummies' ref types are NOCOUNT,
+    # which take no autohandles, so @+ is a plain handle here)
+    return re.sub(r"\\(.)", r"\1", "".join(parts)).replace("@+", "@")
 
 
 def q(s):

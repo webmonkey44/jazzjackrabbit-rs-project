@@ -201,7 +201,7 @@
 #	include <map>
 #endif
 
-#if defined(BACKWARD_HAS_BACKTRACE) || defined(BACKWARD_HAS_BACKTRACE_SYMBOL)
+#if defined(BACKWARD_HAS_BACKTRACE) || defined(BACKWARD_HAS_BACKTRACE_SYMBOL) || (defined(__GLIBC__) && defined(__s390x__))
 #	include <execinfo.h>
 #endif
 
@@ -4878,6 +4878,88 @@ namespace Death { namespace Backward {
 		Implementation::Handle<char*> _stackContent;
 		bool _loaded;
 
+		static void WriteRaw(const char* s) {
+			std::size_t n = 0;
+			while (s[n] != '\0') {
+				n++;
+			}
+			ssize_t r = ::write(STDERR_FILENO, s, n);
+			(void)r;
+		}
+
+		static void WriteRawHex(std::uintptr_t v) {
+			char buf[2 + 2 * sizeof(v) + 1];
+			char* p = buf + sizeof(buf) - 1;
+			*p = '\0';
+			do {
+				*--p = "0123456789abcdef"[v & 0xF];
+				v >>= 4;
+			} while (v != 0);
+			*--p = 'x';
+			*--p = '0';
+			WriteRaw(p);
+		}
+
+		/** @brief One "raw: PC MODULE+OFFSET" line, OFFSET from the module's load address */
+		static void WriteRawFrame(std::uintptr_t pc) {
+			WriteRaw("raw: ");
+			WriteRawHex(pc);
+			Dl_info info;
+			if (::dladdr(reinterpret_cast<void*>(pc), &info) != 0 && info.dli_fname != nullptr) {
+				WriteRaw(" ");
+				WriteRaw(info.dli_fname);
+				WriteRaw("+");
+				WriteRawHex(pc - reinterpret_cast<std::uintptr_t>(info.dli_fbase));
+			}
+			WriteRaw("\n");
+		}
+
+		static void WriteRawFrames(int sig, void* _ctx) {
+			WriteRaw("\nCrash, signal ");
+			WriteRawHex(std::uintptr_t(sig));
+			WriteRaw(", raw frames (faulting PC first):\n");
+			std::uintptr_t pc = 0;
+			auto* uctx = static_cast<ucontext_t*>(_ctx);
+#	if defined(__x86_64__)
+			pc = std::uintptr_t(uctx->uc_mcontext.gregs[REG_RIP]);
+#	elif defined(__s390x__)
+			pc = std::uintptr_t(uctx->uc_mcontext.psw.addr);
+			// r14 holds the return address while the faulting function is a leaf or in its prologue
+			WriteRaw("r14 ");
+			WriteRawFrame(std::uintptr_t(uctx->uc_mcontext.gregs[14]));
+#	elif defined(__aarch64__)
+			pc = std::uintptr_t(uctx->uc_mcontext.pc);
+#	else
+			(void)uctx;
+#	endif
+			if (pc != 0) {
+				WriteRawFrame(pc);
+			}
+#	if defined(__GLIBC__) && defined(__s390x__)
+			// The bundled unwinder stops at the kernel's signal trampoline here; glibc's backtrace() loads the
+			// system libgcc_s, which knows the s390x signal frame
+			void* frames[64];
+			std::int32_t count = ::backtrace(frames, 64);
+			for (std::int32_t i = 0; i < count; i++) {
+				WriteRawFrame(reinterpret_cast<std::uintptr_t>(frames[i]));
+			}
+#	elif defined(BACKWARD_HAS_UNWIND)
+			struct Walk {
+				std::int32_t Count;
+				static _Unwind_Reason_Code Step(_Unwind_Context* ctx, void* arg) {
+					auto* w = static_cast<Walk*>(arg);
+					if (++w->Count > 64) {
+						return _URC_END_OF_STACK;
+					}
+					WriteRawFrame(std::uintptr_t(_Unwind_GetIP(ctx)));
+					return _URC_NO_REASON;
+				}
+			} walk{0};
+			_Unwind_Backtrace(&Walk::Step, &walk);
+#	endif
+			WriteRaw("raw: end\n");
+		}
+
 #	if defined(__GNUC__)
 		__attribute__((noreturn))
 #	endif
@@ -4893,6 +4975,10 @@ namespace Death { namespace Backward {
 
 			// Arm the watchdog before anything that can block, see `WatchdogTimeoutSecs`
 			::alarm(WatchdogTimeoutSecs);
+
+			// The full report can take longer than the watchdog on a slow machine (an emulated CPU took over
+			// 15 s), so write the raw frames first: module + offset, decoded later with llvm-symbolizer
+			WriteRawFrames(sig, _ctx);
 
 			auto* current = GetSingleton();
 			current->HandleSignal(sig, info, _ctx);

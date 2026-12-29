@@ -122,7 +122,7 @@ pub struct TileMap {
     /// `_triggerState` (`TriggerCount` = 32 bits)
     pub trigger_state: u32,
     /// `_sprLayerForRollback` and `_triggerStateForRollback` as the resumable state reads them: the sprite
-    /// layer's destruct frame indices and the triggers at the checkpoint (never rolled back in a local session)
+    /// layer's destruct frame indices and the triggers at the checkpoint
     pub checkpoint: Option<(Vec<i16>, u32)>,
     /// `_sprLayerForRollback` as the C++ keeps it: the destructible tiles of the sprite layer, whole, by index
     /// (a server rolls the level back at the round start, `MpLevelHandler::RollbackLevelState()`)
@@ -535,7 +535,15 @@ impl TileMap {
         if x < 0 || y < 0 || x >= layer.width || y >= layer.height {
             return false;
         }
-        let tile = &mut layer.layout[(y * layer.width + x) as usize];
+        let li = (y * layer.width + x) as usize;
+        // a script can overwrite any tile: the value it replaces joins the checkpoint (only its first one),
+        // or a rollback would keep the scripted tile
+        if self.checkpoint.is_some() && layer_index == self.sprite_layer {
+            if let Err(k) = self.rollback_tiles.binary_search_by_key(&(li as u32), |t| t.0) {
+                self.rollback_tiles.insert(k, (li as u32, layer.layout[li]));
+            }
+        }
+        let tile = &mut layer.layout[li];
         let index = value & 0x0FFF;
         tile.tile_id = if value & 0x8000 != 0 { (offset + index as i32) as u16 } else { index };
         let mut flags = tile.flags & !(tile_flags::FLIP_X | tile_flags::FLIP_Y);

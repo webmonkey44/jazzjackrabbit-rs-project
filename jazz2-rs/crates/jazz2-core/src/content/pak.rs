@@ -244,6 +244,25 @@ impl Pak {
         })())
     }
 
+    /// The file paths of a pak with a tree index (none for a hashed one)
+    pub fn paths(&self) -> Vec<String> {
+        fn walk(v: &[Item], pre: &str, out: &mut Vec<String>) {
+            for i in v {
+                let n = format!("{pre}{}", String::from_utf8_lossy(&i.name));
+                if i.flags & DIRECTORY != 0 {
+                    walk(&i.children, &format!("{n}/"), out);
+                } else {
+                    out.push(n);
+                }
+            }
+        }
+        let mut out = Vec::new();
+        if !self.hashed {
+            walk(&self.root, "", &mut out);
+        }
+        out
+    }
+
     pub fn file_count(&self) -> usize {
         fn count(v: &[Item]) -> usize {
             v.iter().map(|i| if i.flags & DIRECTORY != 0 { count(&i.children) } else { 1 }).sum()

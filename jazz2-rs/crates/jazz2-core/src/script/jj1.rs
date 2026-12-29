@@ -147,6 +147,13 @@ pub struct Tables {
     pub start: Vec<i32>,
     /// `JJ1_MASKS`: cells whose JJ2 mask is not JJ1's: key, JJ2 tile, 8 mask rows (none before them)
     pub masks: Vec<i32>,
+    /// `JJ1_SCALE`, `JJ1_SCALE_TILES` (`jj1ScaleInit()`): a scaled level's N/D and the bosses'
+    /// cells' tiles (none in an unscaled level)
+    pub scale: Vec<i32>,
+    pub scale_tiles: Vec<i32>,
+    pub scale_edits: Vec<i32>,
+    /// `JJ1_SCALE_SHOT` (`jj1ShotInit()`): a scaled level's destructible cells, key and tile once shot
+    pub scale_shot: Vec<i32>,
     pub snd: Vec<String>,
     pub stand_ins: Vec<i32>,
     pub j2a: String,
@@ -176,6 +183,10 @@ impl Tables {
             secret: tables::string_array(level, "JJ1_SECRET").unwrap_or_default(),
             start: tables::int_array(level, "JJ1_START").unwrap_or_default(),
             masks: tables::int_array(level, "JJ1_MASKS").unwrap_or_default(),
+            scale: tables::int_array(level, "JJ1_SCALE").unwrap_or_default(),
+            scale_tiles: tables::int_array(level, "JJ1_SCALE_TILES").unwrap_or_default(),
+            scale_edits: tables::int_array(level, "JJ1_SCALE_EDITS").unwrap_or_default(),
+            scale_shot: tables::int_array(level, "JJ1_SCALE_SHOT").unwrap_or_default(),
             snd: tables::string_array(level, "JJ1_SND").ok_or("no JJ1_SND")?,
             stand_ins: need("JJ1_STANDINS")?,
             j2a: tables::call_string_arg(level, "jj1Load").ok_or("no jj1Load call")?,
@@ -240,6 +251,8 @@ pub struct Jj1Script {
     /// `jj1BlinkSnd` / `jj1BlinkPrev`: class 1's warning sound (E206h), the blink seen last tick
     pub blink_snd: i32,
     pub blink_prev: i32,
+    /// `jj1InvPrev`: the invincibility seen last tick (a fresh carrot is cut to `JJ1_INV_TIME`)
+    pub inv_prev: i32,
     /// `jj1WallPen` / `jj1WallSpeed`: overlap taken at a wall (-1 off it), the last speed off it
     pub wall_pen: i32,
     pub wall_speed: f32,
@@ -327,15 +340,174 @@ fn player_pos(level: &mut Level) -> (f32, f32) {
 /// `JJ1_DY`: JJ2's yPos less JJ1's E188h (measured with the player at rest in both games)
 const JJ1_DY: i32 = 10;
 
+/// Scaled levels (`jj1SN`, `jj1SD`, `jj1ScaleTiles`, `jj1CellTile`, `jj1CellEdited`): the map is
+/// N/D times JJ1's, actors and the player keep JJ1's rules in JJ1 pixels; these convert at the
+/// boundary (at 1/1 the plain old expressions)
+struct Scale {
+    sn: i32,
+    sd: i32,
+    tiles: Vec<i32>,
+    edits: Vec<i32>,
+    cell_tile: Vec<i32>,
+    edited: Vec<bool>,
+    /// `jj1Shot`, `jj1ShotCells` (empty: not built yet, `[-1]`: none)
+    shot: Vec<i32>,
+    shot_cells: Vec<i32>,
+}
+
+thread_local! {
+    static SCALE: std::cell::RefCell<Scale> =
+        const { std::cell::RefCell::new(Scale { sn: 1, sd: 1, tiles: Vec::new(), edits: Vec::new(), cell_tile: Vec::new(), edited: Vec::new(), shot: Vec::new(), shot_cells: Vec::new() }) };
+}
+
+/// `jj1ScaleInit(s, tiles, edits)`
+fn scale_init(s: &[i32], tiles: &[i32], edits: &[i32]) {
+    SCALE.with(|c| {
+        let mut c = c.borrow_mut();
+        (c.sn, c.sd) = (1, 1);
+        if s.len() >= 2 && s[0] > 0 && s[1] > 0 {
+            (c.sn, c.sd) = (s[0], s[1]);
+        }
+        c.tiles = tiles.to_vec();
+        c.edits = edits.to_vec();
+        c.cell_tile.clear();
+        c.edited.clear();
+        c.shot.clear();
+        c.shot_cells.clear();
+    });
+}
+
+/// `jj1Breakable(cls)`: the classes a buttstomp or sugar rush breaks
+fn breakable(cls: i32) -> bool {
+    matches!(cls, 10 | 26 | 27 | 41 | 15..=17 | 33 | 36)
+}
+
+/// `jjP.getObjectHitForce()` as the conversions see it: 1 buttstomping or in a sugar rush, -1 in another
+/// special move (every character canHurt, the default), nothing frozen, else 0
+fn hit_force(level: &mut Level) -> i32 {
+    use crate::actors::player::SpecialMove;
+    match jjp(level) {
+        Some(p) if p.sugar_rush_left > 0.0 || p.current_special_move == SpecialMove::Buttstomp => 1,
+        Some(p) if p.current_special_move != SpecialMove::None => -1,
+        _ => 0,
+    }
+}
+
+/// `jj1Melee(p)`
+fn melee(level: &mut Level) -> bool {
+    matches!(hit_force(level), 1 | -1)
+}
+
+/// `jj1ShotInit(shot)`
+fn shot_init(shot: &[i32]) {
+    SCALE.with(|c| {
+        let mut c = c.borrow_mut();
+        c.shot = shot.to_vec();
+        c.shot_cells.clear();
+    });
+}
+
+/// `jj1ShotTile(key)`
+fn shot_tile(shot: &[i32], key: i32) -> i32 {
+    let mut i = 0;
+    while i + 1 < shot.len() {
+        if shot[i] == key {
+            return shot[i + 1];
+        }
+        i += 2;
+    }
+    -1
+}
+
+fn sc() -> (i32, i32) {
+    SCALE.with(|c| {
+        let c = c.borrow();
+        (c.sn, c.sd)
+    })
+}
+
+/// `jj1Scaled()`
+fn scaled() -> bool {
+    let (n, d) = sc();
+    n != d
+}
+
+/// `jj1Len(v)`: a JJ1 length in JJ2 pixels
+fn s_len(v: f32) -> f32 {
+    let (n, d) = sc();
+    if n != d { v * n as f32 / d as f32 } else { v }
+}
+
+/// `jj1Pt(v)`: the JJ2 pixel (or cell) the scaled map took JJ1's v to
+fn s_pt(v: i32) -> i32 {
+    let (n, d) = sc();
+    if n != d { (2 * v * n + n) / (2 * d) } else { v }
+}
+
+/// `jj1Cell(c)`: the JJ1 cell of a JJ2 cell
+fn s_cell(c: i32) -> i32 {
+    let (n, d) = sc();
+    if n != d { c * d / n } else { c }
+}
+
+/// `jj1ToPX(x)`, `jj1ToPY(y)`: JJ1's E184h / E188h as JJ2's xPos / yPos
+fn to_px(x: f32) -> f32 {
+    let (n, d) = sc();
+    if n != d { (x + 12.0) * n as f32 / d as f32 } else { x + 12.0 }
+}
+fn to_py(y: f32) -> f32 {
+    let (n, d) = sc();
+    if n != d { (y + 31.0) * n as f32 / d as f32 - 21.0 } else { y + JJ1_DY as f32 }
+}
+
+/// `jj1Place(fr, x, y)`: where to put an actor whose frame is fr (the middle and bottom of the first frame
+/// of fr's animation go where JJ1's are on the scaled map; `f` is that first frame, see `place_frame`)
+fn s_place(f: Option<j2a::Frame>, x: i32, y: i32) -> (f32, f32) {
+    let (n, d) = sc();
+    if n == d {
+        return (x as f32, y as f32);
+    }
+    // a frame not of the set (a stand-in's own, before the first draw): the point
+    let Some(f) = f else { return (x as f32 * n as f32 / d as f32, y as f32 * n as f32 / d as f32) };
+    let (hx, hy) = (f.hotspot.0 as i32, f.hotspot.1 as i32);
+    let (l, t, w, h) = ((x + hx) as f32, (y + hy) as f32, f.width as f32, f.height as f32);
+    ((l + w / 2.0) * n as f32 / d as f32 - w / 2.0 - hx as f32, (t + h) * n as f32 / d as f32 - h - hy as f32)
+}
+
 /// `jj1PlayerX()` (columns), `jj1PlayerY()`: of `jjP`, the first local player
 fn player_xy(level: &mut Level) -> (i32, i32) {
     let (x, y) = player_pos(level);
+    let (n, d) = sc();
+    if n != d {
+        let px = (x * d as f32 / n as f32).floor() as i32;
+        return (px / 4 - 3, ((y + 21.0) * d as f32 / n as f32).floor() as i32 - 0x1F);
+    }
     ((x as i32) / 4 - 3, y as i32 - JJ1_DY)
 }
 
 /// `jj1PlayerXpx()`
 fn player_xpx(level: &mut Level) -> i32 {
-    player_pos(level).0 as i32 - 12
+    let x = player_pos(level).0;
+    let (n, d) = sc();
+    if n != d {
+        return (x * d as f32 / n as f32).floor() as i32 - 12;
+    }
+    x as i32 - 12
+}
+
+/// `jj1CamX(jjP)`, `jj1CamY(jjP)`, `jj1ViewW()`, `jj1ViewH()`: the view in JJ1 pixels
+fn cam_j1(level: &Level) -> (i32, i32) {
+    let (cx, cy) = camera(level);
+    let (n, d) = sc();
+    if n != d {
+        return ((cx * d as f32 / n as f32).floor() as i32, (cy * d as f32 / n as f32).floor() as i32);
+    }
+    (cx as i32, cy as i32)
+}
+fn view_j1(level: &Level) -> (i32, i32) {
+    let (w, h) = (level.view_size.0 as i32, level.view_size.1 as i32);
+    let (n, d) = sc();
+    if n != d { (w * d / n, h * d / n) } else { (w, h) }
 }
 
 /// `jj1PlayerFacesRight()`: `jjP.direction >= 0`
@@ -384,6 +556,18 @@ fn airboard_off(level: &mut Level) {
     level.put_actor(id, p);
 }
 
+/// `jj1AmmoFull(w)`: weapon `w` (1-based) at `jj1AmmoMax(w)` (here the engine's limit, `jjP.max_ammunition[w]`)
+fn ammo_full(level: &mut Level, w: usize) -> bool {
+    let prefs = level.prefs;
+    jjp(level).is_some_and(|p| {
+        let n = match p.weapon_ammo[w - 1] {
+            u32::MAX => 99, // jjPLAYER::get_ammo(): unlimited reads 99
+            n => n / 256,
+        };
+        n >= p.ammo_limit(&prefs)
+    })
+}
+
 /// `jjP.hurt()`
 fn hurt(level: &mut Level) {
     let Some(id) = level.players.first().copied() else { return };
@@ -423,30 +607,56 @@ fn map_free(level: &Level, x: i32, y: i32) -> bool {
             return None;
         }
         let k = k as usize;
-        let tm = &level.tile_map;
-        if tm.get_tile(tm.map_jj2_layer(4), ix >> 5, iy >> 5) as i32 != c.1[k + 1] {
-            return None;
+        let key = ((ix >> 5) << 6 | iy >> 5) as usize;
+        if scaled() {
+            // scaled: JJ1's mask while the cell is not edited (jj1SetCell)
+            if SCALE.with(|s| s.borrow().edited.get(key).copied().unwrap_or(false)) {
+                return None;
+            }
+        } else {
+            let tm = &level.tile_map;
+            if tm.get_tile(tm.map_jj2_layer(4), ix >> 5, iy >> 5) as i32 != c.1[k + 1] {
+                return None;
+            }
         }
         Some(c.1[k + 2 + ((iy & 31) >> 2) as usize] >> ((ix & 31) >> 2) & 1 == 0)
     });
     if let Some(free) = jj1 {
         return free;
     }
-    let (px, py) = (ix as f32, iy as f32);
+    let (px, py) = (s_pt(ix) as f32, s_pt(iy) as f32);
     let mut params = TileCollisionParams::default();
     level.tile_map.is_box_empty(&Aabb { l: px, t: py, r: px, b: py }, &mut params)
 }
 
 /// `jj1WaterY()`: E180h as JJ2 has it (no water: below the map)
 fn water_y(level: &Level) -> i32 {
-    if level.water_level < 32767.0 { level.water_level as i32 } else { 0x7FFF }
+    if level.water_level >= 32767.0 {
+        return 0x7FFF;
+    }
+    let (n, d) = sc();
+    if n != d { (level.water_level * d as f32 / n as f32).floor() as i32 } else { level.water_level as i32 }
 }
 
 impl Jj1Script {
     /// `anims`: the result of loading set 0 of `tables.j2a` (the caller opens the file the way
     /// `OpenScriptFile()` does)
+    fn set_frame(&self, fr: u32) -> Option<j2a::Frame> {
+        set_frame_of(self.anims.as_ref(), fr)
+    }
+
+    /// `jj1Place()`'s frame for fr: the first of its animation (animations 0 .. 127; the raw sprites, 128,
+    /// each their own)
+    fn place_frame(&self, fr: u32) -> Option<j2a::Frame> {
+        let anim = (fr >> super::object::FRAME_BITS) & ((1 << super::object::ANIM_BITS) - 1);
+        let fr = if anim < 128 { fr & !((1 << super::object::FRAME_BITS) - 1) } else { fr };
+        self.set_frame(fr)
+    }
+
     pub fn new(tables: Tables, anims: Option<Vec<j2a::Anim>>) -> Self {
         masks_init(&tables.masks);
+        scale_init(&tables.scale, &tables.scale_tiles, &tables.scale_edits);
+        shot_init(&tables.scale_shot);
         Jj1Script {
             jump_edge: std::cell::Cell::new((-1, false, false)),
             tables,
@@ -469,6 +679,7 @@ impl Jj1Script {
             shield4: 0,
             blink_snd: 0,
             blink_prev: 0,
+            inv_prev: 0,
             wall_pen: -1,
             wall_speed: 0.0,
             placed: false,
@@ -628,9 +839,9 @@ impl Jj1Script {
         let (sp, x0, n, k) = (a.br[1], a.br[3], a.br[6], a.br[5]);
         let (l, r) = ((x0 + sp) * 4 - 5, (x0 + n * sp) * 4 + 1);
         let top = if k > 0 { a.br[(7 + 2 * k) as usize] } else { a.br[4] };
-        obj.x_pos = (l + r) as f32 / 2.0;
+        obj.x_pos = s_len((l + r) as f32 / 2.0);
         // top + 1: JJ2 rests the player a fraction above the box; JJ1's feet must be below the plank
-        obj.y_pos = (top + 5) as f32;
+        obj.y_pos = s_len((top + 1) as f32) + 4.0;
         if a.plat.0 < 0.0 {
             a.plat = (obj.x_pos, obj.y_pos);
         }
@@ -640,7 +851,7 @@ impl Jj1Script {
             obj.clear_platform = true;
         } else {
             // jjOBJ::bePlatform(xOld, yOld, width, height)
-            obj.platform_request = Some((a.plat.0, a.plat.1, r - l, 8));
+            obj.platform_request = Some((a.plat.0, a.plat.1, s_len((r - l) as f32) as i32, 8));
             obj.clear_platform = false;
         }
         a.plat = (obj.x_pos, obj.y_pos);
@@ -689,7 +900,7 @@ impl Jj1Script {
         self.water_line = l;
         self.water = (3..=7).contains(&kind) || kind == 0x0B;
         if self.water {
-            level.water_level = l as f32;
+            level.water_level = s_len(l as f32);
         }
     }
 
@@ -712,7 +923,7 @@ impl Jj1Script {
         }
         self.water_base = w;
         self.water_line = w + 0x10 + self.sine_mul(0x0F, self.tick() * 8)?;
-        level.water_level = self.water_line as f32;
+        level.water_level = s_len(self.water_line as f32);
         Some(())
     }
 
@@ -783,9 +994,9 @@ impl Jj1Script {
             let (px, py) = player_xy(level);
             if self.water && self.water_base < 0x7FF && x < px + 8 && px < x + w && y < py + 0x20 && py < y + h {
                 self.water_target = y;
-                if !self.sound(level, a.g8(0x15), (x * 4) as f32, y as f32) {
+                if !self.sound(level, a.g8(0x15), s_len((x * 4) as f32), s_len(y as f32)) {
                     let water = level.water_level;
-                    let pos = crate::actors::Vec2 { x: (x * 4) as f32, y: y as f32 };
+                    let pos = crate::actors::Vec2 { x: s_len((x * 4) as f32), y: s_len(y as f32) };
                     level.sound.play(crate::sound::SoundSet::Content("Pickup/ammo.wav".into()), true, "", pos, false, 63.0 / 64.0, 1.0, water);
                 }
                 continue;
@@ -864,7 +1075,7 @@ impl Jj1Script {
             }
         }
         let s = self.wb(w, 0x13)?;
-        self.sound(level, s, (x * 4) as f32, y as f32);
+        self.sound(level, s, s_len((x * 4) as f32), s_len(y as f32));
         Some(())
     }
 
@@ -967,9 +1178,10 @@ impl Jj1Script {
 
     /// `jj1BulletsStep()`
     fn bullets_step(&mut self, level: &mut Level) -> Option<()> {
-        let (cx, cy) = camera(level);
-        let (cam_x, cam_y) = (cx as i32 / 4, cy as i32);
-        let (vw, vh) = (level.view_size.0 / 4, level.view_size.1);
+        let (cx, cy) = cam_j1(level);
+        let (cam_x, cam_y) = (cx / 4, cy);
+        let (vw, vh) = view_j1(level);
+        let (vw, vh) = (vw / 4, vh);
         for i in 0..16 {
             let Some(b) = self.bullets[i] else { continue };
             let (w, h) = (self.spr_width(b.spr), self.spr_height(b.spr));
@@ -980,7 +1192,7 @@ impl Jj1Script {
                     self.jj1_hurt(level);
                 }
                 let s = self.wb(b.flags & 0x1F, 0x11)?;
-                self.sound(level, s, (b.x * 4) as f32, b.y as f32);
+                self.sound(level, s, s_len((b.x * 4) as f32), s_len(b.y as f32));
             }
             if b.y < 0 || b.y + 0x3C < cam_y || cam_y + vh + 0x3C < b.y || b.x + 0x14 < cam_x || b.x > cam_x + vw + 0x13 {
                 self.bullets[i] = None;
@@ -990,16 +1202,17 @@ impl Jj1Script {
                 self.jj1_hurt(level);
                 self.wb(b.flags & 0x1F, 0x10)?;
                 let s = self.wb(b.flags & 0x1F, 0x11)?;
-                self.sound(level, s, (b.x * 4) as f32, b.y as f32);
+                self.sound(level, s, s_len((b.x * 4) as f32), s_len(b.y as f32));
                 self.bullets[i] = None;
                 continue;
             }
-            let ex = if b.vx > 0 { w + b.x } else { b.x };
-            let ey = if b.vy > 0 { h + b.y } else { b.y };
+            // seg9:1442 tests one in from the leading edge
+            let ex = if b.vx > 0 { w + b.x - 1 } else { b.x + 1 };
+            let ey = if b.vy > 0 { h + b.y - 1 } else { b.y + 1 };
             if !map_free(level, ex, ey) {
                 self.wb(b.flags & 0x1F, 0x10)?;
                 let s = self.wb(b.flags & 0x1F, 0x11)?;
-                self.sound(level, s, (ex * 4) as f32, ey as f32);
+                self.sound(level, s, s_len((ex * 4) as f32), s_len(ey as f32));
                 self.bullets[i] = None;
                 continue;
             }
@@ -1043,7 +1256,7 @@ impl Jj1Script {
         a.s8(0x21, y >> 5);
         a.parent = parent;
         a.spawned = true;
-        let id = level.add_script_controlled_object(JjObj::from_preset(0x75, None), (x * 4) as f32, y as f32, Behavior::Jj1, self.anims.clone().map(super::anims::Source::Set));
+        let id = level.add_script_controlled_object(JjObj::from_preset(0x75, None), s_len((x * 4) as f32), s_len(y as f32), Behavior::Jj1, self.anims.clone().map(super::anims::Source::Set));
         if id <= 0 {
             return Some(());
         }
@@ -1236,8 +1449,8 @@ impl Jj1Script {
         let x = s16v(a.g16(0x26) + s8v(a.g8(8)));
         a.s16(0x26, x);
         // jj1CameraX(), jj1Margin() (jjSubscreenWidth is the view's width)
-        let c = camera(level).0 as i32 / 4;
-        let mg = ((level.view_size.0 - 320) / 4).max(0);
+        let c = cam_j1(level).0 / 4;
+        let mg = ((view_j1(level).0 - 320) / 4).max(0);
         if x > c + 0x9F + mg || s16v(x + 0x50) < c - mg {
             a.gone = true;
         }
@@ -1361,7 +1574,7 @@ impl Jj1Script {
         let (x, px) = (a.gs16(0x26), player_xy(level).0);
         a.s8(8, if x < px { 1 } else if x > px { 0xFF } else { 0 });
         let y0 = a.gs16(0x28);
-        let (wl, cy) = (water_y(level), camera(level).1 as i32);
+        let (wl, cy) = (water_y(level), cam_j1(level).1);
         if wl > cy && cy + 0xA7 > wl {
             let mut y = wl - a.h;
             if y > y0 {
@@ -1496,8 +1709,8 @@ impl Jj1Script {
                 // JJ1 holds the player at plank y - 1Eh; here the bridge is also a platform (bridge_platform(),
                 // top y + 1) and a player below its top is put on it (never down: the platform carries it,
                 // and a step up onto the ledge must stay)
-                if jjp(level).is_some_and(|p| p.base.pos.y > (y + 1 - 20) as f32) {
-                    set_player_pos(level, None, Some((y + 1 - 20) as f32));
+                if jjp(level).is_some_and(|p| p.base.pos.y > to_py((y + 1 - 0x1E) as f32)) {
+                    set_player_pos(level, None, Some(to_py((y + 1 - 0x1E) as f32)));
                 }
                 break;
             }
@@ -1627,8 +1840,13 @@ impl Jj1Script {
         if map_free(level, (w >> 1) + a.gs16(0x26), a.gs16(0x28) + a.h) {
             a.s16(0x28, a.g16(0x28) + self.page());
         }
-        obj.x_pos = (a.gs16(0x26) * 4) as f32;
-        obj.y_pos = a.gs16(0x28) as f32;
+        if scaled() {
+            let f = self.place_frame(obj.cur_frame);
+            (obj.x_pos, obj.y_pos) = s_place(f, a.gs16(0x26) * 4, a.gs16(0x28));
+        } else {
+            obj.x_pos = (a.gs16(0x26) * 4) as f32;
+            obj.y_pos = a.gs16(0x28) as f32;
+        }
         if ((self.tick() >> 2) & 1) == 0 {
             return Some(());
         }
@@ -1920,15 +2138,205 @@ impl Jj1Script {
 
     /// `jj1TileIs(x, y, t)`
     fn tile_is(level: &Level, x: i32, y: i32, t: i32) -> bool {
+        if scaled() {
+            // scaled: the cell's JJ1 tile as kept here (edited) or as the level started
+            let key = (x & 0xFF) << 6 | (y & 0x3F);
+            return SCALE.with(|c| {
+                let c = c.borrow();
+                if let Some(&v) = c.cell_tile.get(key as usize).filter(|&&v| v >= 0) {
+                    return v == t;
+                }
+                c.tiles.chunks_exact(2).find(|p| p[0] == key).is_some_and(|p| p[1] == t)
+            });
+        }
         let tm = &level.tile_map;
         tm.get_tile(tm.map_jj2_layer(4), x, y) as i32 == t + 1
     }
 
     /// `jj1SetCell(x, y, t)`: `jjTileSet(4, x, y, t + 1)`
     fn set_cell(level: &mut Level, x: i32, y: i32, t: i32) {
+        if scaled() {
+            let key = ((x & 0xFF) << 6 | (y & 0x3F)) as usize;
+            SCALE.with(|c| {
+                let mut c = c.borrow_mut();
+                if c.cell_tile.is_empty() {
+                    c.cell_tile = vec![-1; 256 * 64];
+                }
+                if c.edited.is_empty() {
+                    c.edited = vec![false; 256 * 64];
+                }
+                c.cell_tile[key] = t;
+                c.edited[key] = true;
+            });
+            // redraw the scaled cells that show it (JJ1_SCALE_EDITS)
+            let sets: Vec<(i32, i32, i32)> = SCALE.with(|c| {
+                let c = c.borrow();
+                let (e, mut out, mut i) = (&c.edits, Vec::new(), 0usize);
+                while i + 2 < e.len() {
+                    let k = e[i + 2] as usize;
+                    let (mut mask, mut hit) = (0usize, false);
+                    for j in 0..k {
+                        let cell = e[i + 3 + j];
+                        hit |= cell as usize == key;
+                        if c.edited.get(cell as usize).copied().unwrap_or(false) {
+                            mask |= 1 << j;
+                        }
+                    }
+                    if hit {
+                        out.push((e[i], e[i + 1], e[i + 3 + k + mask]));
+                    }
+                    i += 3 + k + (1 << k);
+                }
+                out
+            });
+            let tm = &mut level.tile_map;
+            let layer = tm.map_jj2_layer(4);
+            for (x, y, v) in sets {
+                tm.set_tile(layer, x, y, v as u16);
+            }
+            return;
+        }
         let tm = &mut level.tile_map;
         let layer = tm.map_jj2_layer(4);
         tm.set_tile(layer, x, y, (t + 1) as u16);
+    }
+
+    /// `jj1ShotStep()`: a destructible JJ1 cell broken in one scaled cell breaks in all
+    fn shot_step(level: &mut Level) {
+        if !scaled() || SCALE.with(|c| c.borrow().shot.is_empty()) {
+            return;
+        }
+        let layer = level.tile_map.map_jj2_layer(4);
+        let built = SCALE.with(|c| !c.borrow().shot_cells.is_empty());
+        if !built {
+            let cells: Vec<i32> = SCALE.with(|c| {
+                let c = c.borrow();
+                let (e, mut out, mut i) = (&c.edits, Vec::new(), 0usize);
+                while i + 2 < e.len() {
+                    let k = e[i + 2] as usize;
+                    if (0..k).any(|j| shot_tile(&c.shot, e[i + 3 + j]) >= 0) {
+                        out.push(i as i32);
+                        out.push(level.tile_map.get_tile(layer, e[i], e[i + 1]) as i32);
+                    }
+                    i += 3 + k + (1 << k);
+                }
+                if out.is_empty() {
+                    out.push(-1);
+                }
+                out
+            });
+            SCALE.with(|c| c.borrow_mut().shot_cells = cells);
+        }
+        SCALE.with(|c| {
+            let mut c = c.borrow_mut();
+            if c.edited.is_empty() {
+                c.edited = vec![false; 256 * 64];
+            }
+        });
+        let n = SCALE.with(|c| c.borrow().shot_cells.len());
+        let mut ci = 0;
+        while ci + 1 < n {
+            // the keys to break (true) or take back (false), in the script's order
+            let ops: Vec<(i32, bool)> = SCALE.with(|c| {
+                let c = c.borrow();
+                let e = &c.edits;
+                let i = c.shot_cells[ci] as usize;
+                let k = e[i + 2] as usize;
+                let t = level.tile_map.get_tile(layer, e[i], e[i + 1]) as i32;
+                let (mut cur, mut shot) = (0usize, 0usize);
+                for j in 0..k {
+                    let key = e[i + 3 + j];
+                    if c.edited[key as usize] {
+                        cur |= 1 << j;
+                    }
+                    if shot_tile(&c.shot, key) >= 0 {
+                        shot |= 1 << j;
+                    }
+                }
+                let mut ops = Vec::new();
+                if t == e[i + 3 + k + cur] {
+                    return ops;
+                }
+                let mut m: i64 = -1;
+                if t == c.shot_cells[ci + 1] {
+                    m = (cur & !shot) as i64;
+                }
+                let mut j = 0;
+                while m < 0 && j < 1 << k {
+                    if e[i + 3 + k + j] == t {
+                        m = j as i64;
+                    }
+                    j += 1;
+                }
+                if m < 0 {
+                    m = (cur | shot) as i64;
+                }
+                let m = m as usize;
+                for j in 0..k {
+                    if shot >> j & 1 == 0 {
+                        continue;
+                    }
+                    let key = e[i + 3 + j];
+                    if m >> j & 1 != 0 && cur >> j & 1 == 0 {
+                        ops.push((key, true));
+                    } else if m >> j & 1 == 0 && cur >> j & 1 != 0 {
+                        ops.push((key, false));
+                    }
+                }
+                ops
+            });
+            for (key, brk) in ops {
+                if brk {
+                    let t = SCALE.with(|c| shot_tile(&c.borrow().shot, key));
+                    Self::set_cell(level, key >> 6, key & 0x3F, t);
+                } else {
+                    SCALE.with(|c| {
+                        let mut c = c.borrow_mut();
+                        c.edited[key as usize] = false;
+                        if !c.cell_tile.is_empty() {
+                            c.cell_tile[key as usize] = -1;
+                        }
+                    });
+                }
+            }
+            ci += 2;
+        }
+    }
+
+    /// `jj1MeleeStep(p)`: a buttstomp, sugar rush or special move breaks the destructible cells the player touches
+    fn melee_step(level: &mut Level) {
+        if SCALE.with(|c| c.borrow().shot.is_empty()) || !melee(level) {
+            return;
+        }
+        let (px, py) = player_pos(level);
+        let sy = jjp(level).map_or(0.0, |p| p.base.speed.y);
+        let (mut x0, x1, mut y0) = (px as i32 - 12, px as i32 + 12, py as i32 - 20);
+        let y1 = py as i32 + if sy > 0.0 { 22 + sy as i32 } else { 19 };
+        x0 = x0.max(0);
+        y0 = y0.max(0);
+        if x1 < 0 || y1 < 0 {
+            return;
+        }
+        let layer = level.tile_map.map_jj2_layer(4);
+        for ty in y0 >> 5..=y1 >> 5 {
+            for tx in x0 >> 5..=x1 >> 5 {
+                let (cx, cy) = (s_cell(tx), s_cell(ty));
+                let key = (cx & 0xFF) << 6 | (cy & 0x3F);
+                let t = SCALE.with(|c| shot_tile(&c.borrow().shot, key));
+                if t < 0 {
+                    continue;
+                }
+                let done = if scaled() {
+                    SCALE.with(|c| c.borrow().edited.get(key as usize).copied().unwrap_or(false))
+                } else {
+                    level.tile_map.get_tile(layer, cx, cy) as i32 == t + 1
+                };
+                if done {
+                    continue;
+                }
+                Self::set_cell(level, cx, cy, t);
+            }
+        }
     }
 
     fn b_stomp_boss(&self, level: &mut Level, a: &mut Actor) -> Option<()> {
@@ -2125,9 +2533,9 @@ impl Jj1Script {
     fn pull(level: &mut Level, to: i32) {
         let x = player_pos(level).0;
         if to < 0 {
-            set_player_pos(level, Some(x - 1.0), None);
+            set_player_pos(level, Some(x - s_len(1.0)), None);
         } else if to > 0 {
-            set_player_pos(level, Some(x + 1.0), None);
+            set_player_pos(level, Some(x + s_len(1.0)), None);
         }
     }
 
@@ -2676,9 +3084,9 @@ impl Jj1Script {
                     if px > c - 0x78 && px < c + 0x78 && player_xy(level).1 > self.water_line {
                         let x = player_pos(level).0;
                         if px < c {
-                            set_player_pos(level, Some(x + 1.0), None);
+                            set_player_pos(level, Some(x + s_len(1.0)), None);
                         } else if px > c {
-                            set_player_pos(level, Some(x - 1.0), None);
+                            set_player_pos(level, Some(x - s_len(1.0)), None);
                         }
                     }
                 }
@@ -2961,13 +3369,26 @@ impl Jj1Script {
             }
         }
         if obj.state == st::KILL {
+            if let Some(c) = cur.as_ref().filter(|a| a.borrow().g8(4) == 7 && a.borrow().g8(0x17) > 0) {
+                // seg9:1442: a chain (behaviour 7) with body parts left loses one instead (the falling part
+                // is drawing only) and gets the template's hit points back
+                let mut c = c.borrow_mut();
+                let hp = self.tb(c.g8(0x14) * 32 + 9).unwrap_or(0);
+                let n = c.g8(0x17) - 1;
+                c.s8(0x17, n);
+                c.s8(9, hp);
+                obj.energy = s8v(c.g8(9)) as i8;
+                obj.state = st::FLY;
+            }
+        }
+        if obj.state == st::KILL {
             // the template's sound (obj[15h])
             if let Some(k) = cur.as_ref() {
                 let n = k.borrow().g8(0x15);
                 self.sound(level, n, obj.x_pos, obj.y_pos);
                 // a shot box gives its pickup at once (obj[9] = 9Dh counts as touching)
                 // (a shot checkpoint or exit sign too)
-                if matches!(k.borrow().g8(0x0A), 33 | 36 | 10 | 27 | 41 | 15..=17) {
+                if matches!(k.borrow().g8(0x0A), 33 | 36 | 10 | 26 | 27 | 41 | 15..=17) {
                     self.apply_pickup(level, &k.borrow());
                 }
             }
@@ -2987,7 +3408,7 @@ impl Jj1Script {
                 let a = match cur {
                     Some(a) if a.borrow().spawned => a,
                     _ => {
-                        let (tx, ty) = (obj.x_org as i32 / 32, obj.y_org as i32 / 32);
+                        let (tx, ty) = (s_cell(obj.x_org as i32 / 32), s_cell(obj.y_org as i32 / 32));
                         let t = self.template_at(tx, ty)?;
                         if t == 0 {
                             obj.behavior = Behavior::None;
@@ -3022,7 +3443,7 @@ impl Jj1Script {
                     // platforms and boxes never hurt; with hit points they can be shot (SPECIAL)
                     obj.player_handling = if obj.energy > 0 { handling::SPECIAL } else { handling::PARTICLE };
                 }
-                if matches!(a.borrow().g8(0x0A), 10 | 27 | 41 | 15..=17) {
+                if matches!(a.borrow().g8(0x0A), 10 | 26 | 27 | 41 | 15..=17) {
                     // the checkpoint and exit signs and the ammo crates never hurt; with hit points
                     // they wait to be shot
                     obj.player_handling = if obj.energy > 0 { handling::SPECIAL } else { handling::PARTICLE };
@@ -3082,12 +3503,29 @@ impl Jj1Script {
                 }
             }
         }
-        obj.x_pos = (a.gs16(0x26) * 4) as f32;
-        obj.y_pos = a.gs16(0x28) as f32;
+        // Extended: an ammo crate whose weapon is at the ammo limit lets shots through and stays
+        if (15..=17).contains(&a.g8(0x0A)) && obj.energy > 0 {
+            let full = ammo_full(level, [2usize, 6, 5][(a.g8(0x0A) as usize - 15) % 3]);
+            obj.bullet_handling = if full { handling::IGNORE_BULLET } else { handling::HURT_BY_BULLET };
+            obj.is_target = !full;
+        }
+        if scaled() {
+            let f = self.place_frame(obj.cur_frame);
+            (obj.x_pos, obj.y_pos) = s_place(f, a.gs16(0x26) * 4, a.gs16(0x28));
+        } else {
+            obj.x_pos = (a.gs16(0x26) * 4) as f32;
+            obj.y_pos = a.gs16(0x28) as f32;
+        }
         obj.direction = 1;
         if a.g8(4) == 28 && !a.br.is_empty() {
             let (py, vy) = (player_pos(level).1, player_speed(level).1);
             Self::bridge_platform(&mut a, obj, py, vy);
+            // ClearPlatform() of a platform also lets the players on it go (as jjOBJ::clearPlatform())
+            if obj.clear_platform && obj.is_platform {
+                if let Some(act) = level.script_object(obj.object_id as i32) {
+                    level.release_script_platform(act);
+                }
+            }
         }
         if (a.g8(0x0A) == 0x1D || a.g8(0x0A) == 0x2B) && self.spring_touch(level, &mut a)? {
             consumed(level, obj, &a);
@@ -3097,11 +3535,20 @@ impl Jj1Script {
             return Some(());
         }
         let cls = a.g8(0x0A);
-        if (matches!(cls, 1 | 5 | 38) || (matches!(cls, 10 | 27 | 41) && obj.energy <= 0)) && self.pickup_touch(level, &a)? {
+        if (matches!(cls, 1 | 5 | 38) || (matches!(cls, 10 | 26 | 27 | 41) && obj.energy <= 0)) && self.pickup_touch(level, &a)? {
             consumed(level, obj, &a);
             drop(a);
             *self.actors.get_mut(oid)? = None;
             obj.remove = true;
+            return Some(());
+        }
+        // a buttstomp or sugar rush breaks the signs, crates and boxes it touches (jj1Breakable)
+        if breakable(cls) && obj.energy > 0 && obj.bullet_handling == handling::HURT_BY_BULLET && melee(level) && self.touches(level, &a)? {
+            if let Some(p) = jjp(level) {
+                p.score += obj.points as i32;
+            }
+            obj.energy = 0;
+            obj.state = st::KILL;
             return Some(());
         }
         if cls == 0 && a.g8(4) != 0x15 && obj.energy > 0 && self.shield_touch(level, &mut a, obj)? {
@@ -3124,21 +3571,22 @@ impl Jj1Script {
         if imp == 0 {
             return Some(false);
         }
-        let rise = spring_rise(imp.abs());
+        // in JJ1 pixels, so 1.5x as high on a scaled level
+        let rise = s_len(spring_rise(imp.abs()) as f32) as i32;
         let v = spring_speed(rise);
         self.spring_dir = if imp < 0 { -1.0 } else { 1.0 };
         let top = SPRING_RISE[SPRING_RISE.len() - 1];
         self.spring_hold = if rise > top { (rise - top) / 8 } else { 0 };
         let (_, pyf) = player_pos(level);
-        set_player_pos(level, None, Some(pyf - 4.0));
+        set_player_pos(level, None, Some(pyf - s_len(4.0)));
         jjp_spring(level, v * self.spring_dir);
         if a.g8(0x0A) == 0x1D {
             a.s8(0x17, 1);
         }
-        if !self.sound(level, a.g8(0x15), (x * 4) as f32, y as f32) {
+        if !self.sound(level, a.g8(0x15), s_len((x * 4) as f32), s_len(y as f32)) {
             // jjSample(x, y, SOUND::SPRING_SPRING1)
             let water = level.water_level;
-            let pos = crate::actors::Vec2 { x: (x * 4) as f32, y: y as f32 };
+            let pos = crate::actors::Vec2 { x: s_len((x * 4) as f32), y: s_len(y as f32) };
             level.sound.play(crate::sound::SoundSet::Content("Spring/spring.wav".into()), true, "", pos, false, 63.0 / 64.0, 1.0, water);
         }
         Some(a.g8(0x0A) == 0x1D && a.g8(0x1B) == 1)
@@ -3188,12 +3636,20 @@ impl Jj1Script {
                 set_invincibility(level, -a.g8(0x16) * 60);
                 self.blink_snd = a.g8(0x15);
             }
+            // the spinning carrot: jjP.startSugarRush(obj[16h] * 70)
+            26 => {
+                if let Some(p) = jjp(level) {
+                    p.activate_sugar_rush((a.g8(0x16) * 70) as f32 * 60.0 / 70.0);
+                }
+            }
+            // Extended: on a worn four-ball shield, two balls back (engine.asc)
+            33 if self.shield4 > 0 => self.shield4 = (self.shield4 + 2).min(4),
             33 => self.shield2 = true,
             36 => self.shield4 = 4,
             38 => airboard_off(level),
             10 => {
                 // the restart point: the sign's x, 28h above its y
-                let (x, y) = (((a.gs16(0x26) + 3) * 4) as f32, (a.gs16(0x28) - 0x28 + JJ1_DY) as f32);
+                let (x, y) = (to_px((a.gs16(0x26) * 4) as f32), to_py((a.gs16(0x28) - 0x28) as f32));
                 if let Some(p) = jjp(level) {
                     p.checkpoint_pos = crate::actors::Vec2::new(x, y);
                 }
@@ -3207,6 +3663,7 @@ impl Jj1Script {
             }
             // ammo: 15 from a crate, else 2; the first ammo selects its weapon
             c @ 15..=20 => {
+                let prefs = level.prefs;
                 if let Some(p) = jjp(level) {
                     let w = [2usize, 6, 5][(c as usize - 15) % 3];
                     let ammo = |p: &Player, i: usize| match p.weapon_ammo[i - 1] {
@@ -3214,10 +3671,14 @@ impl Jj1Script {
                         n => (n / 256) as i32,
                     };
                     let first = p.current_weapon == 0 && ammo(p, 2) == 0 && ammo(p, 6) == 0 && ammo(p, 5) == 0;
-                    let v = ammo(p, w) + if c <= 17 { 15 } else { 2 };
-                    if p.weapon_ammo[w - 1] != u32::MAX {
-                        p.weapon_ammo[w - 1] = (v.clamp(0, 9999) * 256) as u32;
+                    // jj1AmmoMax(w): jjWeapons[w].maximum is never set here, so the engine's limit (a count
+                    // already above it is kept); set_script_ammo() is only the backstop
+                    let (old, m) = (ammo(p, w), p.ammo_limit(&prefs) as i32);
+                    let mut v = old + if c <= 17 { 15 } else { 2 };
+                    if v > m {
+                        v = old.max(m);
                     }
+                    p.set_script_ammo(w - 1, v, &prefs);
                     if first {
                         p.current_weapon = w - 1;
                     }
@@ -3238,9 +3699,9 @@ impl Jj1Script {
             p.score += 10 * a.g8(0x0B) as i32;
         }
         self.apply_pickup(level, a);
-        if !self.sound(level, a.g8(0x15), (x * 4) as f32, y as f32) {
+        if !self.sound(level, a.g8(0x15), s_len((x * 4) as f32), s_len(y as f32)) {
             let water = level.water_level;
-            let pos = crate::actors::Vec2 { x: (x * 4) as f32, y: y as f32 };
+            let pos = crate::actors::Vec2 { x: s_len((x * 4) as f32), y: s_len(y as f32) };
             level.sound.play(crate::sound::SoundSet::Content("Pickup/ammo.wav".into()), true, "", pos, false, 63.0 / 64.0, 1.0, water);
         }
         Some(true)
@@ -3293,7 +3754,7 @@ impl Jj1Script {
         }
         self.placed = true;
         if let [sx, sy] = self.tables.start[..] {
-            set_player_pos(level, Some((sx * 32 + 12) as f32), Some((sy * 32 + 2 + JJ1_DY) as f32));
+            set_player_pos(level, Some(to_px((sx * 32) as f32)), Some(to_py((sy * 32 + 2) as f32)));
         }
     }
 
@@ -3304,7 +3765,7 @@ impl Jj1Script {
             let (r, k) = (c & 7, c >> 3);
             let ok = (r == 3 && d == 0) || (r == 4 && d == 1) || (d < 2 && r == 5) || r <= d;
             if !ok {
-                clear_event(level, k >> 6, k & 0x3F);
+                clear_event(level, s_pt(k >> 6), s_pt(k & 0x3F));
             }
         }
     }
@@ -3360,8 +3821,16 @@ impl Jj1Script {
         }
     }
 
-    /// `jj1BlinkStep(p)`: the warning sound as the blink passes 78h and 3Ch frames left
+    /// `jj1BlinkStep(p)`: the spinning carrot's time, the warning sound as the blink passes 78h and 3Ch frames left
     fn blink_step(&mut self, level: &mut Level) {
+        // the spinning carrot (seg5:31B8 class 26): JJ2's 30 s cut to JJ1's obj[16h] * 3Ch frames
+        const JJ1_INV_TIME: i32 = 20 * 0x3C;
+        let mut got = invincibility(level);
+        if got > self.inv_prev + 1 && got > JJ1_INV_TIME {
+            set_invincibility(level, JJ1_INV_TIME);
+            got = invincibility(level);
+        }
+        self.inv_prev = got;
         let inv = -invincibility(level);
         let prev = self.blink_prev;
         if self.blink_snd > 0 && inv > 0 && ((prev > 0x78 && inv <= 0x78) || (prev > 0x3C && inv <= 0x3C)) {
@@ -3430,6 +3899,8 @@ impl Jj1Script {
         self.bullets_step(level)?;
         self.pickups_step(level)?;
         self.springs_step(level);
+        Self::shot_step(level);
+        Self::melee_step(level);
         self.blink_step(level);
         self.shields_step();
         let Some(pid) = level.players.get(index).copied() else { return Some(()) };
@@ -3455,26 +3926,26 @@ impl Jj1Script {
                 let (px, py) = player_xy(level);
                 if map_free(level, px + 8, py + 8) && map_free(level, px + 8, py + 0x12) {
                     let x = pos_of(level).0;
-                    set_p(level, Some(x + 1.0), None);
+                    set_p(level, Some(x + s_len(1.0)), None);
                 }
             }
             for _ in 0..(-self.ride_dx).max(0) {
                 let (px, py) = player_xy(level);
                 if map_free(level, px + 1, py + 8) && map_free(level, px + 1, py + 0x12) {
                     let x = pos_of(level).0;
-                    set_p(level, Some(x - 1.0), None);
+                    set_p(level, Some(x - s_len(1.0)), None);
                 }
             }
             for _ in 0..self.ride_dy.max(0) {
                 let (px, py) = player_xy(level);
                 if map_free(level, px + 2, py + 0x1F) && map_free(level, px + 6, py + 0x1F) && py < 0x7FF {
                     let y = pos_of(level).1;
-                    set_p(level, None, Some(y + 1.0));
+                    set_p(level, None, Some(y + s_len(1.0)));
                 }
             }
             if self.ride_dy < 0 && player_xy(level).1 > 0 {
                 let y = pos_of(level).1;
-                set_p(level, None, Some(y + self.ride_dy as f32));
+                set_p(level, None, Some(y + s_len(self.ride_dy as f32)));
                 let (px, py) = player_xy(level);
                 if !(map_free(level, px + 2, py + 3) && map_free(level, px + 6, py + 3)) {
                     let left = level.actor(pid).is_some_and(|p| p.base().has(state::IS_FACING_LEFT));
@@ -3482,7 +3953,7 @@ impl Jj1Script {
                         p.base_mut().speed.x = if !left { -4.0 } else { 4.0 };
                     }
                     let y = pos_of(level).1;
-                    set_p(level, None, Some(y + 13.0));
+                    set_p(level, None, Some(y + s_len(13.0)));
                     if let Some(p) = level.actor(pid) {
                         p.base_mut().speed.y = 0.0;
                     }
@@ -3508,7 +3979,7 @@ impl Jj1Script {
             let ys = level.actor(pid).map_or(0.0, |p| p.base().speed.y);
             if ax < px + 6 && px < ax + c && py < by + 5 && by < py + 0x1E && ys >= 0.0 {
                 self.on = true;
-                set_p(level, None, Some((by - 0x1D + JJ1_DY) as f32));
+                set_p(level, None, Some(to_py((by - 0x1D) as f32)));
                 let jump = self.jump_pressed(level);
                 let js = jjp(level).map_or(0.0, |p| p.jump_strength);
                 if let Some(p) = level.actor(pid) {
@@ -3616,28 +4087,33 @@ pub fn open(level_file: &std::path::Path, source: &std::path::Path, files: &crat
     Ok(Some(Jj1Script::new(tables, anims)))
 }
 
+/// `jj1Place()`'s frame test: only the set's animations 0..128 (jj1FrLo ..
+/// jj1FrHi) anchor by the frame; any other frame scales as a point
+fn set_frame_of(anims: Option<&Rc<Vec<j2a::Anim>>>, fr: u32) -> Option<j2a::Frame> {
+    let anim = (fr >> super::object::FRAME_BITS) & ((1 << super::object::ANIM_BITS) - 1);
+    if anim > 128 {
+        return None;
+    }
+    super::object::frame_metrics(anims, fr)
+}
+
 /// `jj1RestY(p, x, y)`: near the ground and not rising, where JJ1 comes to rest (seg5:8144, seg5:5D30)
 fn rest_y(level: &mut Level, x: i32, y: i32) -> i32 {
     if player_speed(level).1 < 0.0 {
         return y;
     }
-    let (c3, c5, c6) = ((x >> 2) + 3, (x >> 2) + 5, (x >> 2) + 6);
+    let (c3, c5) = ((x >> 2) + 3, (x >> 2) + 5);
     let (mut r, mut n) = (y - 6, 0);
     loop {
         r += 1;
         n += 1;
-        if !(n < 24 && (map_free(level, c3, r + 0x20) || map_free(level, c6, r + 0x20))) {
+        if !(n < 24 && map_free(level, c3, r + 0x1F) && map_free(level, c5, r + 0x1F)) {
             break;
         }
     }
-    // no landing: JJ1 falls on through a ledge JJ2 stands on
+    // no ground: JJ1 falls on through a ledge JJ2 stands on
     if n >= 24 {
         return if player_speed(level).1 == 0.0 { y + 12 } else { y };
-    }
-    let mut k = 0;
-    while k < 8 && map_free(level, c3, r + 0x1F) && map_free(level, c5, r + 0x1F) {
-        r += 1;
-        k += 1;
     }
     if r < y - 3 || r > y + 12 { y } else { r }
 }

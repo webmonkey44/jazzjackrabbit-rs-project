@@ -881,6 +881,7 @@ bool Sim::keepVisible(const Actor& actor) const {
 }
 
 void Sim::activateTile (int col, int row, bool entering, bool ahead) {
+	if (noActors) return; // winjazz64-sim: studies of the map alone
 	const int eventNo = dormantEvent(col, row);
 	if (!eventNo) return;
 	const EventDef& event = events[eventNo];

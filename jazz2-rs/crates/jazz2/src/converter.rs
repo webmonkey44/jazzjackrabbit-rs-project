@@ -33,7 +33,12 @@ pub fn import(
 ) -> Result<Option<jazz2_core::content::import::convert::Summary>, String> {
     use jazz2_core::content::import::convert;
     let (source, cache) = (game_dir.join("Source"), game_dir.join("Cache"));
-    if !cache.is_dir() || !source.is_dir() {
+    if !source.is_dir() {
+        return Ok(None);
+    }
+    // Extended: the sprites and sounds are made here too, so an empty or broken Cache/ is rebuilt whole
+    jazz2_core::content::import::anims::ensure_source_pak(&source, &cache, log)?;
+    if !cache.join("Source.pak").is_file() {
         return Ok(None);
     }
     if let Some(p) = prefix {
@@ -46,7 +51,7 @@ pub fn import(
 pub fn import_note(r: &Result<Option<jazz2_core::content::import::convert::Summary>, String>) -> String {
     match r {
         Ok(Some(_)) => "Ready to play.".into(),
-        Ok(None) => "No Cache/ folder yet: start the original game once.".into(),
+        Ok(None) => "No Jazz Jackrabbit 2 files (Anims.j2a) in Source/ yet.".into(),
         Err(e) => format!("Importing failed: {e}"),
     }
 }
@@ -60,6 +65,7 @@ pub fn options(game_dir: &Path, jj1: &Path, prefix: &str, overwrite: bool) -> jj
         prefix: prefix.to_string(),
         jj2: Some(source),
         overwrite,
+        scale: None,
     }
 }
 

@@ -79,16 +79,31 @@ the RLE reader.
   A shot tile that keeps a strip of up to 8 pixels along its top gets a
   copy without it: JJ1's bullets fly under it, JJ2's gun is higher and
   stopped there, so tiles behind the first could not be hit.
+- In-front cells (event 7Dh or kind 25h, event 7Ch or kind 26h) go to
+  the front layer as copies with JJ1's see-through colour (7Fh, FFh)
+  cleared, so the player shows through their black parts. Darkening and
+  tinting cells (kinds 28h, 2Dh) stay out of it: JJ1 draws the sprite
+  there.
 - The palette. JJ1 colours go into entries 96..245, and entries 0..95 and
   246..255 keep JJ2's sprite colours.
 - The raster sky gradient, as a parallax layer.
 - Start position, pickups, ammo, gems, warps and secret level links.
+- Bird cages are not solid, as in JJ1 (Extended: the bird cage event's
+  second parameter bit), so a player who has a bird is never shut in one.
 - Checkpoint signs, exit signs and ammo crates (JJ2+ script): JJ1's own
   sprites and rules. They are not solid and do nothing on touch while they
   have hit points; shot, the checkpoint sets the restart point, the exit
   ends the level and a crate gives 15 rounds (JJ1 weapons 1..3 are JJ2's
   bouncer, toaster and RF). Without the script (plain Jazz2 Resurrection)
   they are moth stand-ins, so such a level has no exit there.
+  Extended: a buttstomp, sugar rush or special move (Jazz's uppercut,
+  Spaz's and Lori's side kicks) breaks them, the shield boxes and the
+  shootable tiles as a shot does (JJ1 has none of these moves). A stomp
+  breaks the floor it lands on; a sugar rush on foot leaves it.
+- Hourglasses (+1 minute) become JJ2 shields (fire, water, lightning,
+  laser by place): the conversions have no time limit. The spinning
+  carrot (JJ1 runs fast for obj[16h] seconds) gives JJ2's sugar rush for
+  as long, at once.
 - The next-level chains, written as episodes, with JJ1's own names (JAZZ.EXE) and episode pictures
   (MENU.000). The pictures are in JJ2 menu colours, plus a true-colour trailer that Extended uses.
 - Level titles as JJ1 shows them, from PLANET.www: "Diamondus Level 1", "Medivo Secret Level",
@@ -100,7 +115,7 @@ the RLE reader.
   translation of JJ1's actor code: it keeps the original 42-byte actor
   record, so it can be checked against the JJ1 decompile (jj1/ in the published repo) line by
   line. Behaviours translated so far: 0, 1, 2, 3, 4, 6 (path), 7 (chain
-  along a path), 8 (aiming shooter, seg9:0A48), 11 (fall), 12, 13 (climb), 15, 16, 20, 21/25 (in front),
+  along a path; a kill with body parts left drops one instead, seg9:1442), 8 (aiming shooter, seg9:0A48), 11 (fall), 12, 13 (climb), 15, 16, 20, 21/25 (in front),
   26, 27 (floater), 28 (sagging bridge), 29/30 (turning / swinging
   chain), 31 (loop), 32 (pendulum), 33, 34, 35, 36, 39 (falling
   block), 53 (swimmer), 57 (lurker). Others animate in place.
@@ -153,10 +168,13 @@ the RLE reader.
   into the script. Enemies with a shooting animation fire every obj[0Dh]
   frames (seg8:3D69), through FireWeapon (seg9:0D72): its modes, facing
   rules and gravity shots. The 16 bullets move as seg9:1442 moves
-  enemy bullets, hurt the player, and burst at walls into the weapon's
+  enemy bullets, hurt the player, and burst at walls (tested one pixel
+  in from the leading edge) into the weapon's
   effect animation with its sound. Two approximations: the hit test is the
   sprites' boxes (the original tests pixels), and mode-4 drift uses
   JJ2's player speed. Kind 4 projectiles spawn their actor.
+  A shot enemy (class 0, 6 or kind 15h) dies in its own animation,
+  obj[1Ch] facing left, obj[1Dh] right (seg9:1442); others burst.
   `tools/ascheck` compile-checks the generated scripts against the
   JJ2+ API (see below).
 
@@ -227,6 +245,8 @@ the RLE reader.
   animations the level header names (E454h, E20Eh). Left out: the bird
   goes before the shields in JJ1, after them here; JJ2's own hurts
   (spikes) skip the shields; the balls ignore the push back (E46Ch).
+  Extended: a two-ball shield taken on a worn four-ball one gives it two
+  balls back, up to four (JJ1 drops it, the four-ball one goes first).
 - Airboard pickups (class 35) are JJ2 airboards; class 38 takes the
   airboard away (the script; JJ1's falling board is not drawn).
 - Cells that hurt (map value 7Eh, 1648 in hhp94; they did nothing): the
@@ -257,9 +277,24 @@ the RLE reader.
   frame; 6 up with jump held is not done), without the axis that points
   into a solid cell (JJ1 pushes the rider into the pipe wall to no
   effect and he falls on; a JJ2 tube holds him). Class 1Ch are belts, class 20h wind.
+  Belts are JJ2 wind (read at the player's box, as JJ1's belt cells sit in
+  his own row) at speed x / 8: JJ2's belt is read under his feet, so it
+  never ran, and scaled it pushed at JJ1's raw speed (35 px a frame).
   Rising class 20h cells are left out: JJ2's float-up pins the player
   at the top of the column and JJ1's way out there is often too low for
   him (LEVEL0.003 lost half its area with it). The pipe ways out of LEVEL0.001 / LEVEL1.001 work again.
+  A neighbour that is more tube counts as open: pipe tiles carry the
+  pipe's walls in their masks, so only a pipe's last cell pushed before
+  (LEVEL0.017's pipes were dead most of their length). A free corner
+  cell that a tube runs into, with one tube running on out of its side,
+  gets that tube (LEVEL0.001 (127,1): JJ2 stopped the player there).
+  Funnels (LEVEL0.005, LEVEL1.005): tubes either side of up to 4 free
+  cells push in and up; JJ1's box touches both sides, so the pushes across
+  cancel and he rises up the middle. The middle cells get the push up
+  (the top row's from the row below), pickups stay. A two-wide lift whose
+  halves push apart, one into its wall, gets the open side's push on both
+  halves. A tube across with solid in its middle (pixels 12..19, rows
+  8..23) is left out: JJ2 holds the rider there and he could not leave.
   JJ1's steering against wind (seg5:7B9E) is JJ2's own.
 - Touches (pickups, springs) are seg4:3beb's sprite test: the frame at
   its offsets and its linked parts against the player's box, 6 columns
@@ -280,7 +315,9 @@ the RLE reader.
   non-hazard hurts; where the player is put back after a death.
 - Deaths roll back as in Jazz2 Resurrection, not as in JJ1: what was
   killed or taken since the level start comes back (the checkpoint sign
-  only moves the restart point). JJ1 brings nothing back.
+  only moves the restart point), and so do shot and stomped blocks.
+  JJ1 brings nothing back. On scaled levels the cells two boss actors
+  change (seg8 behaviours at jj1SetCell's other callers) stay changed.
 - Side contact with spikes: JJ1's overlap with a wall depends on the
   speed it hit at; the script takes half the last speed (seg5:7D09).
 - JJ2 events have easy-only and hard-only; JJ1's other difficulty rules

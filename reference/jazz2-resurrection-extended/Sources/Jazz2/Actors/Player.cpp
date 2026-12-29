@@ -3333,6 +3333,11 @@ namespace Jazz2::Actors
 					}
 
 					_renderer.setRotation(std::clamp(angle, -fPiOver3, fPiOver3));
+				} else {
+					// Extended: still, the sprite levels out (3 degrees a frame), so the shots go straight
+					// again; Resurrection kept the last swim's tilt and aimed by it
+					float r = _renderer.rotation();
+					_renderer.setRotation(r > 0.05f ? r - 0.05f : (r < -0.05f ? r + 0.05f : 0.0f));
 				}
 
 				// Adjust swimming animation speed

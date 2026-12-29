@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 const USAGE: &str = "jj1to2 (work in progress: the converted levels do not yet play exactly like Jazz 1)
 usage:
-  jj1to2 convert JJ1_DIR OUT_DIR [--jj2 JJ2_DIR] [--prefix jj1] [--overwrite]
+  jj1to2 convert JJ1_DIR OUT_DIR [--jj2 JJ2_DIR] [--prefix jj1] [--overwrite] [--scale 3/2]
       every LEVELn.www and its BLOCKS set -> <prefix>wWWlN.j2l / .j2t, and one
       <prefix>epNN.j2e per episode (the next-level chains), <prefix>bossrush.j2e
       (every boss level in a row). With --jj2, JJ2's
@@ -299,6 +299,10 @@ fn main() {
                 prefix: opt("--prefix").unwrap_or_else(|| suggested_prefix(dir).into()),
                 jj2: opt("--jj2").map(PathBuf::from),
                 overwrite: a.iter().any(|x| x == "--overwrite"),
+                scale: opt("--scale").map(|v| {
+                    let (n, d) = v.split_once('/').unwrap_or((&v, "1"));
+                    (n.parse().expect("--scale N/D"), d.parse().expect("--scale N/D"))
+                }),
             };
             if let Err(e) = convert_dir(&o, &mut |l| println!("{l}")) {
                 eprintln!("{e}");

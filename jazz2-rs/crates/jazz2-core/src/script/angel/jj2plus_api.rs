@@ -198,6 +198,8 @@ pub const FUNCS: &[(FuncKind, &str, &str, &str)] = &[
     (FuncKind::Method, "", "jjPLAYER", "bool set_powerup(uint8, bool)"),
     (FuncKind::Method, "", "jjPLAYER", "int get_ammo(uint8) const"),
     (FuncKind::Method, "", "jjPLAYER", "int set_ammo(uint8, int)"),
+    // Extended: the ammo limit (GetAmmoLimit()); scripts test for it with #if MAX_AMMUNITION
+    (FuncKind::Method, "", "jjPLAYER", "int get_max_ammunition(uint8) const"),
     (FuncKind::Method, "", "jjPLAYER", "bool offsetPosition(int xPixels, int yPixels)"),
     (FuncKind::Method, "", "jjPLAYER", "bool warpToTile(int xTile, int yTile, bool fast = false)"),
     (FuncKind::Method, "", "jjPLAYER", "bool warpToID(uint8 warpID, bool fast = false)"),
@@ -2563,14 +2565,14 @@ pub const STUBS: &[(u16, &str)] = &[
     (95, "false"),
     (96, "false"),
     (97, "false"),
-    (181, "0"),
-    (182, "false"),
+    (182, "0"),
     (183, "false"),
-    (185, "0"),
+    (184, "false"),
     (186, "0"),
-    (189, "0"),
-    (190, "false"),
-    (196, "0"),
+    (187, "0"),
+    (190, "0"),
+    (191, "false"),
+    (197, "0"),
 ];
 
 /// The registered interfaces, as script source compiled ahead of the level's script

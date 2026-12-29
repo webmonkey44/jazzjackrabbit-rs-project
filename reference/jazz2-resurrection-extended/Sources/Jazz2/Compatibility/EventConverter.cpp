@@ -944,10 +944,11 @@ namespace Jazz2::Compatibility
 		Add(JJ2Event::BIRDY, [](JJ2Level* level, std::uint32_t jj2Params) -> ConversionResult {
 			std::uint8_t eventParams[16];
 			ConvertParamInt(jj2Params, {
-				{ JJ2ParamBool, 1 }		// Chuck (Yellow)
+				{ JJ2ParamBool, 1 },	// Chuck (Yellow)
+				{ JJ2ParamBool, 1 }		// Extended: not solid (JJ1's cage, which shots only open)
 			}, eventParams);
 
-			return { EventType::BirdCage, { eventParams[0] } };
+			return { EventType::BirdCage, { eventParams[0], 0, eventParams[1] } };
 		});
 
 		// Misc events

@@ -733,6 +733,10 @@ fn run_headless(args: Args) -> Result<(), String> {
         .unwrap_or(if args.host.is_some() || args.res_server.is_some() { i32::MAX } else { 600 });
     // the debris is drawing only, off headless unless asked for (`JAZZ2_PARTICLES=1..3`, for the shots)
     let particles = std::env::var("JAZZ2_PARTICLES").ok().and_then(|v| v.parse::<u8>().ok()).unwrap_or(0).min(3);
+    // test hook: JAZZ2_EXTENDED_AMMO=1 plays with the 999 ammo limit (the menu option)
+    if std::env::var_os("JAZZ2_EXTENDED_AMMO").is_some_and(|v| v == "1") {
+        s.lvl.prefs.extended_ammo_limit = true;
+    }
     // online, the frames keep real time (60 Hz), as the others' games do
     let mut next = Instant::now();
     // res_server::idle(): one frame in 30 (500 ms), the network served in between

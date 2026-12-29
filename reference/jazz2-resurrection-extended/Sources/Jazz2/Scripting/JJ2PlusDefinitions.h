@@ -2593,6 +2593,7 @@ namespace Jazz2::Scripting
 			std::int32_t get_ammo(std::uint8_t index) const;
 			/** @brief Sets the ammo count for the given weapon */
 			std::int32_t set_ammo(std::uint8_t index, std::int32_t value);
+			std::int32_t get_max_ammunition(std::uint8_t index) const;
 
 			/** @brief Moves the player by the given pixel offset */
 			bool offsetPosition(std::int32_t xPixels, std::int32_t yPixels);

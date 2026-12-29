@@ -68,7 +68,7 @@ def warp_pokes(frame, x, y):
             (frame, 0xE188, y | 0x10000)]
 
 
-def run(world, level, frames, pokes=(), keys=(), tag='t', difficulty_enters=2, extra_env=None):
+def run(world, level, frames, pokes=(), keys=(), tag='t', difficulty_enters=2, extra_env=None, game=None):
     os.makedirs(WORK, exist_ok=True)
     d = tempfile.mkdtemp(prefix=tag + '.', dir=WORK)
     try:
@@ -91,7 +91,7 @@ def run(world, level, frames, pokes=(), keys=(), tag='t', difficulty_enters=2, e
         if extra_env:
             env.update(extra_env)
         arg = ('/' if world % 2 == 1 else '') + 'LAMEPLAY %d %d' % (world, level)
-        subprocess.run([BIN, '--game', GAME, '--save', d + '/save', '--card', 'sb16', '--mute',
+        subprocess.run([BIN, '--game', game or GAME, '--save', d + '/save', '--card', 'sb16', '--mute',
                         '--args', arg, '--replay', d + '/in.log', '--logic-dump', d + '/dump'],
                        env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
         raw = open(d + '/dump', 'rb').read()

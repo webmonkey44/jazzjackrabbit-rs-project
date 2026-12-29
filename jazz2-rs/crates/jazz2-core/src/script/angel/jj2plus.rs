@@ -153,7 +153,7 @@ fn skip_spaces(b: &[u8], mut i: usize) -> usize {
 /// The symbols `LevelScriptLoader` defines for `#if`
 fn defined(word: &[u8]) -> bool {
     match word {
-        b"Resurrection" | b"WITH_AUDIO" | b"WITH_VORBIS" | b"WITH_OPENMPT" | b"WITH_THREADS" => true,
+        b"Resurrection" | b"MAX_AMMUNITION" | b"WITH_AUDIO" | b"WITH_VORBIS" | b"WITH_OPENMPT" | b"WITH_THREADS" => true,
         b"TARGET_WINDOWS" => cfg!(windows),
         b"TARGET_APPLE" => cfg!(target_vendor = "apple"),
         b"TARGET_UNIX" => cfg!(all(unix, not(target_vendor = "apple"))),

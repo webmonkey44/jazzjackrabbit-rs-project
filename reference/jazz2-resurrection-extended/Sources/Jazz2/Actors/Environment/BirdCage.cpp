@@ -10,7 +10,7 @@ namespace Jazz2::Actors::Environment
 {
 	BirdCage::BirdCage()
 		:
-		_activated(false)
+		_activated(false), _notSolid(false)
 	{
 	}
 
@@ -35,8 +35,11 @@ namespace Jazz2::Actors::Environment
 
 		_type = details.Params[0];
 		_activated = (details.Params[1] != 0);
+		// Extended: a converted JJ1 cage is not solid (JJ1's never is: a player
+		// already holding a bird could be shut in one, as it stays closed)
+		_notSolid = (details.Params[2] != 0);
 
-		SetState(ActorState::CollideWithSolidObjects | ActorState::IsSolidObject, !_activated);
+		SetState(ActorState::CollideWithSolidObjects | ActorState::IsSolidObject, !_activated && !_notSolid);
 
 		switch (_type) {
 			case 0: // Chuck (red)
@@ -104,7 +107,7 @@ namespace Jazz2::Actors::Environment
 		// Deactivate event in map
 		auto eventMap = _levelHandler->EventMap();
 		if (eventMap != nullptr) {
-			uint8_t eventParams[16] = { _type, 1 };
+			uint8_t eventParams[16] = { _type, 1, (uint8_t)(_notSolid ? 1 : 0) };
 			eventMap->StoreTileEvent(_originTile.X, _originTile.Y, EventType::BirdCage, ActorState::None, eventParams);
 		}
 		return true;

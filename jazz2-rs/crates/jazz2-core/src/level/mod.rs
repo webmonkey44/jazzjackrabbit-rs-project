@@ -888,7 +888,6 @@ impl Level {
             }
             if !self.checkpoint_created {
                 self.checkpoint_created = true;
-                // (the tile map's copy is never rolled back in a local session, only saved)
                 self.events.create_checkpoint_for_rollback();
                 self.tile_map.create_checkpoint_for_rollback();
                 self.script_event(crate::script::ScriptEvent::Begin, None);
@@ -995,6 +994,9 @@ impl Level {
             self.put(a_id, a);
         }
         self.rollback_counts = self.rollback_events();
+        // Extended: the destructible tiles and triggers go back too (Resurrection leaves them as they are in
+        // a local session), so a death resets the level as the enemies do
+        self.tile_map.rollback_to_checkpoint();
         self.elapsed_frames = self.checkpoint_frames;
         // (the music; the caller tells the script)
     }

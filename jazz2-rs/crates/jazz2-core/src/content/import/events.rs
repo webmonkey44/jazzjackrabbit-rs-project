@@ -584,8 +584,9 @@ pub fn convert(ctx: &mut Ctx, ev: u8, v: u32) -> Converted {
         j::POWERUP_SWAP => r(E::POWER_UP_MORPH, &[ctx.tsf as u8]),
         j::POWERUP_BIRD => r(E::POWER_UP_MORPH, &[2]),
         j::BIRDY => {
-            let p = param_int(v, &[(BOOL, 1)]);
-            r(E::BIRD_CAGE, &[p[0]])
+            // Extended: the second bit, not solid (JJ1's cage, which shots only open)
+            let p = param_int(v, &[(BOOL, 1), (BOOL, 1)]);
+            r(E::BIRD_CAGE, &[p[0], 0, p[1]])
         }
 
         j::EVA => r(E::EVA, &[]),

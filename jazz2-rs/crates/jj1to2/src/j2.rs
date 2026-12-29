@@ -7,6 +7,9 @@ use std::io::Write;
 
 pub const COPYRIGHT: &[u8; 180] = b"                      Jazz Jackrabbit 2 Data File\r\n\r\n         Retail distribution of this data is prohibited without\r\n             written permission from Epic MegaGames, Inc.\r\n\r\n\x1a";
 pub const MAX_TILES: usize = 1024;
+/// JJ2 v1.24 (TSF) files: 4096 tiles, 256 animated tiles
+pub const TSF_MAX_TILES: usize = 4096;
+pub const TSF_MAX_ANIMS: usize = 256;
 /// a layer cell naming animated tile k: ANIM_TILE | k
 pub const ANIM_TILE: u16 = 0x8000;
 pub const MAX_ANIMS: usize = 128;
@@ -141,7 +144,13 @@ impl Pool {
 
 /// .j2t, version 0x200 (1024 tiles). `palette`: 256 RGB triples.
 pub fn tileset(title: &str, palette: &[[u8; 3]; 256], tiles: &[Tile]) -> Vec<u8> {
-    assert!(tiles.len() <= MAX_TILES);
+    tileset_v(title, palette, tiles, false)
+}
+
+/// .j2t, version 0x200 (1024 tiles) or with `tsf` 0x201 (4096 tiles)
+pub fn tileset_v(title: &str, palette: &[[u8; 3]; 256], tiles: &[Tile], tsf: bool) -> Vec<u8> {
+    let max_tiles = if tsf { TSF_MAX_TILES } else { MAX_TILES };
+    assert!(tiles.len() <= max_tiles);
     let mut info = Vec::new();
     for c in palette.iter() {
         info.extend_from_slice(&[c[0], c[1], c[2], 0]);
@@ -150,7 +159,7 @@ pub fn tileset(title: &str, palette: &[[u8; 3]; 256], tiles: &[Tile]) -> Vec<u8>
     let (mut img, mut tr, mut mk) = (Pool::new(), Pool::new(), Pool::new());
     let mut o = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let blank = Tile::empty();
-    for i in 0..MAX_TILES {
+    for i in 0..max_tiles {
         let t = tiles.get(i).unwrap_or(&blank);
         o.0.push(t.opaque.iter().all(|&b| b));
         o.1.push(img.add(t.px.to_vec()));
@@ -160,7 +169,7 @@ pub fn tileset(title: &str, palette: &[[u8; 3]; 256], tiles: &[Tile]) -> Vec<u8>
     }
     // horizontally flipped masks follow the masks
     let mut fl = Vec::new();
-    for i in 0..MAX_TILES {
+    for i in 0..max_tiles {
         let t = tiles.get(i).unwrap_or(&blank);
         let mut f = [false; 1024];
         for y in 0..32 {
@@ -173,15 +182,15 @@ pub fn tileset(title: &str, palette: &[[u8; 3]; 256], tiles: &[Tile]) -> Vec<u8>
     for &b in &o.0 {
         info.u8(b as u8);
     }
-    info.extend(std::iter::repeat(0).take(MAX_TILES));
+    info.extend(std::iter::repeat(0).take(max_tiles));
     for &v in &o.1 {
         info.u32(v);
     }
-    info.extend(std::iter::repeat(0).take(4 * MAX_TILES));
+    info.extend(std::iter::repeat(0).take(4 * max_tiles));
     for &v in &o.2 {
         info.u32(v);
     }
-    info.extend(std::iter::repeat(0).take(4 * MAX_TILES));
+    info.extend(std::iter::repeat(0).take(4 * max_tiles));
     for &v in &o.3 {
         info.u32(v);
     }
@@ -192,7 +201,7 @@ pub fn tileset(title: &str, palette: &[[u8; 3]; 256], tiles: &[Tile]) -> Vec<u8>
     h.extend_from_slice(b"TILE");
     h.u32(0xAFBE_ADDE);
     h.str(title, 32);
-    h.u16(0x200);
+    h.u16(if tsf { 0x201 } else { 0x200 });
     h.u32(0); // file size
     h.u32(0); // crc
     pack(
@@ -246,10 +255,13 @@ pub struct Level {
     /// animated tiles (speed 0: they move only when destroyed), referred
     /// to by the layers as `ANIM_TILE | k` (resolved when written)
     pub anims: Vec<Vec<u16>>,
+    /// write JJ2 v1.24 (TSF, 4096 tiles) instead of v1.23
+    pub tsf: bool,
 }
 
 /// .j2l, version 0x202 (JJ2 v1.23)
 pub fn level(l: &Level) -> Vec<u8> {
+    let (max_tiles, max_anims) = if l.tsf { (TSF_MAX_TILES, TSF_MAX_ANIMS) } else { (MAX_TILES, MAX_ANIMS) };
     assert_eq!(l.layers.len(), 8);
     let mut info = Vec::new();
     info.u16(0); // JCS camera x
@@ -320,16 +332,16 @@ pub fn level(l: &Level) -> Vec<u8> {
     for _ in &l.layers {
         info.extend_from_slice(&[0, 0, 0]); // texture params
     }
-    let statics = MAX_TILES - l.anims.len();
+    let statics = max_tiles - l.anims.len();
     info.u16(statics as u16); // static tiles
-    for _ in 0..MAX_TILES {
+    for _ in 0..max_tiles {
         info.u32(0); // tile events
     }
-    info.extend(std::iter::repeat(0).take(MAX_TILES)); // flipped
-    info.extend(std::iter::repeat(0).take(MAX_TILES)); // types
-    info.extend(std::iter::repeat(0).take(MAX_TILES)); // x mask (unused)
-    assert!(l.anims.len() <= MAX_ANIMS);
-    for k in 0..MAX_ANIMS {
+    info.extend(std::iter::repeat(0).take(max_tiles)); // flipped
+    info.extend(std::iter::repeat(0).take(max_tiles)); // types
+    info.extend(std::iter::repeat(0).take(max_tiles)); // x mask (unused)
+    assert!(l.anims.len() <= max_anims);
+    for k in 0..max_anims {
         let fr = l.anims.get(k).map(|v| v.as_slice()).unwrap_or(&[]);
         info.u16(0); // delay
         info.u16(0); // delay jitter
@@ -341,7 +353,9 @@ pub fn level(l: &Level) -> Vec<u8> {
             info.u16(fr.get(j).copied().unwrap_or(0));
         }
     }
-    info.extend(std::iter::repeat(0).take(512)); // trailing field (present in v1.23 files)
+    if !l.tsf {
+        info.extend(std::iter::repeat(0).take(512)); // trailing field (present in v1.23 files)
+    }
     let n = info.len() as u32;
     info[size_at..size_at + 4].copy_from_slice(&n.to_le_bytes());
 
@@ -392,7 +406,7 @@ pub fn level(l: &Level) -> Vec<u8> {
     h.extend_from_slice(&[0x00, 0xBA, 0xBE]); // no password
     h.u8(0); // not hidden
     h.str(&l.title, 32);
-    h.u16(0x202);
+    h.u16(if l.tsf { 0x203 } else { 0x202 });
     h.u32(0);
     h.u32(0);
     pack(

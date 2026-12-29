@@ -1285,10 +1285,28 @@ impl Player {
         true
     }
 
+    /// `GetAmmoLimit()`: 999 with PreferencesCache::ExtendedAmmoLimit in a local session, else 99
+    pub fn ammo_limit(&self, prefs: &GamePrefs) -> u32 {
+        if prefs.extended_ammo_limit && self.online.is_none() { 999 } else { 99 }
+    }
+
+    /// `jjPLAYER::set_ammo()`: whole shots, 0..9999, but never raised past the ammo limit (a count already
+    /// above it is kept; lowering always works); unlimited ammo stays unlimited
+    pub fn set_script_ammo(&mut self, weapon: usize, v: i32, prefs: &GamePrefs) {
+        if self.weapon_ammo[weapon] == u32::MAX {
+            return;
+        }
+        let (old, limit) = ((self.weapon_ammo[weapon] / 256) as i32, self.ammo_limit(prefs) as i32);
+        let mut v = v.clamp(0, 9999);
+        if v > limit && v > old {
+            v = old.max(limit);
+        }
+        self.weapon_ammo[weapon] = (v * 256) as u32;
+    }
+
     fn add_ammo_player(&mut self, weapon: usize, count: i16, prefs: &GamePrefs) -> bool {
         const MULTIPLIER: u32 = 256;
-        // GetAmmoLimit(): 999 with PreferencesCache::ExtendedAmmoLimit (the sessions here are all local)
-        let limit = if prefs.extended_ammo_limit { 999 } else { 99 } * MULTIPLIER;
+        let limit = self.ammo_limit(prefs) * MULTIPLIER;
         if weapon >= 10 || self.weapon_ammo[weapon] == u32::MAX || self.weapon_ammo[weapon] >= limit {
             return false;
         }
@@ -3058,6 +3076,11 @@ impl Player {
                         angle -= PI * 2.0;
                     }
                     self.base.renderer.rotation = super::clamp(angle, -(PI / 3.0), PI / 3.0);
+                } else {
+                    // Extended: still, the sprite levels out (3 degrees a frame), so the shots go straight
+                    // again; Resurrection kept the last swim's tilt and aimed by it
+                    let r = self.base.renderer.rotation;
+                    self.base.renderer.rotation = if r > 0.05 { r - 0.05 } else if r < -0.05 { r + 0.05 } else { 0.0 };
                 }
                 if self.base.current_transition.is_none() {
                     let cur = self.base.current_animation.unwrap();

@@ -127,6 +127,8 @@ pub struct BirdCage {
     /// `_type`: 0 Chuck (red), 1 Birdy (yellow)
     pub ty: u8,
     pub activated: bool,
+    /// Extended: a converted JJ1 cage, not solid (`_notSolid`)
+    pub not_solid: bool,
     carry: Option<CarryUpdate>,
 }
 
@@ -134,7 +136,7 @@ impl BirdCage {
     pub fn new() -> Self {
         let mut base = ActorBase::default();
         init_solid(&mut base);
-        BirdCage { base, solid: Solid::default(), ty: 0, activated: false, carry: None }
+        BirdCage { base, solid: Solid::default(), ty: 0, activated: false, not_solid: false, carry: None }
     }
 
     /// `TryApplyToPlayer(player)`
@@ -154,6 +156,7 @@ impl BirdCage {
         let mut params = [0u8; 16];
         params[0] = self.ty;
         params[1] = 1;
+        params[2] = self.not_solid as u8;
         let (x, y) = self.base.origin_tile;
         level.events.store_tile_event(x, y, EventType::BIRD_CAGE, 0, Some(&params));
         true
@@ -204,7 +207,10 @@ impl Actor for BirdCage {
         self.base.renderer.layer = self.base.renderer.layer.wrapping_sub(16);
         self.ty = details.params[0];
         self.activated = details.params[1] != 0;
-        self.base.set(state::COLLIDE_WITH_SOLID_OBJECTS | state::IS_SOLID_OBJECT, !self.activated);
+        // Extended: a converted JJ1 cage is not solid (JJ1's never is: a player already holding a bird could
+        // be shut in one, as it stays closed)
+        self.not_solid = details.params[2] != 0;
+        self.base.set(state::COLLIDE_WITH_SOLID_OBJECTS | state::IS_SOLID_OBJECT, !self.activated && !self.not_solid);
         self.base.metadata = match self.ty {
             0 => level.request_metadata("Object/BirdCageChuck"),
             1 => level.request_metadata("Object/BirdCageBirdy"),

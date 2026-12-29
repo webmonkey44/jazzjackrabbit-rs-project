@@ -123,7 +123,6 @@ impl Actor for Checkpoint {
                     }
                 }
             } else {
-                // (the tile map's copy is never rolled back in a local session, only saved)
                 level.events.create_checkpoint_for_rollback();
                 level.tile_map.create_checkpoint_for_rollback();
             }

@@ -29,6 +29,10 @@ pub struct Out {
     pub j2as: Option<String>,
     /// the level j2l was written from (the boss rush writes copies with another next level)
     pub level: j2::Level,
+    /// the tile set j2t was written from, its palette and title (for scale.rs)
+    pub tiles: Vec<j2::Tile>,
+    pub palette: [[u8; 3]; 256],
+    pub tileset_title: String,
 }
 
 /// The shared JJ1 actor engine (written once per output as <prefix>engine.asc)
@@ -62,6 +66,194 @@ const STAND_INS: [u8; 10] = [0x6C, 0x7F, 0x66, 0x6B, 0x75, 0x55, 0x56, 0x57, 0x2
 /// to no effect (and gravity still pulls him), which stops a JJ2 tube: the
 /// axis toward a solid cell (`open` false) is left out, and a cell left
 /// with no speed gets no event.
+/// Speeds of a tube event (0, 0 for none).
+fn tube_speed(e: u32) -> (i32, i32) {
+    if e & 0xFF != 0xCE {
+        return (0, 0);
+    }
+    let s = |v: u32| if v & 0x40 != 0 { v as i32 - 128 } else { v as i32 };
+    (s((e >> 12) & 0x7F), s((e >> 19) & 0x7F))
+}
+
+/// A pipe's corner cell often has no tube (W01L0 (127,1): the cell past
+/// the up pipe's end, under the ceiling, with the left pipe beside it).
+/// JJ1's wider probes reach the next pipe; JJ2 snaps the player to the
+/// pipe's middle and he stops. A free cell with no event that a tube runs
+/// into, and exactly one tube running out of it sideways, gets that tube.
+fn tube_corners(events: &mut [u32], l: &jj1::Level) {
+    let at = |x: i32, y: i32| -> u32 {
+        if x < 0 || y < 0 || x as usize >= MAP_W || y as usize >= MAP_H {
+            0
+        } else {
+            events[y as usize * MAP_W + x as usize]
+        }
+    };
+    let mut fill = Vec::new();
+    for y in 0..MAP_H as i32 {
+        for x in 0..MAP_W as i32 {
+            if at(x, y) != 0 {
+                continue;
+            }
+            let tile = (l.cell(x as usize, y as usize) & 0xFF) as usize;
+            if !l.masks[tile * 8..tile * 8 + 8].iter().all(|&b| b == 0) {
+                continue;
+            }
+            const D: [(i32, i32); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+            // a neighbour at -d running along d comes in
+            let into = D.iter().find(|&&(dx, dy)| {
+                let (sx, sy) = tube_speed(at(x - dx, y - dy));
+                (dx != 0 && sx.signum() == dx) || (dy != 0 && sy.signum() == dy)
+            });
+            let Some(&(ix, iy)) = into else { continue };
+            // the way on is not a tube; one side tube runs away from here
+            if tube_speed(at(x + ix, y + iy)) != (0, 0) {
+                continue;
+            }
+            let out: Vec<u32> = D
+                .iter()
+                .filter(|&&(dx, dy)| dx * ix + dy * iy == 0)
+                .map(|&(dx, dy)| (at(x + dx, y + dy), dx, dy))
+                .filter(|&(e, dx, dy)| {
+                    let (sx, sy) = tube_speed(e);
+                    (dx != 0 && sx.signum() == dx) || (dy != 0 && sy.signum() == dy)
+                })
+                .map(|(e, _, _)| e)
+                .collect();
+            if out.len() == 1 {
+                fill.push((y as usize * MAP_W + x as usize, out[0]));
+            }
+        }
+    }
+    for (i, e) in fill {
+        events[i] = e;
+    }
+}
+
+/// A funnel: tubes on both sides of up to 4 free cells push into them and
+/// the same way along (W05L0 (52..54, 9..42): right and up, nothing, left
+/// and up; (80..83, 4..)).
+/// JJ1's player box touches both sides, the pushes across cancel and he
+/// rises up the middle; JJ2 reads the cell under him only and he fell. The
+/// free cells get the push along (the weaker of the two); a cell holding a
+/// pickup keeps it, and the player coasts through it. A cell holding the
+/// airboard trigger (class 26h) is taken: it means nothing in a tube. In
+/// the funnel's top row the sides push across only (a ceiling over them):
+/// there the middle gets the sides' push along from the row below, else
+/// the player bounced from side to side there for good (W05L0 (53,9)).
+/// Also a lift's half pushing into its wall (see below).
+fn tube_funnels(events: &mut [u32], l: &jj1::Level) {
+    let at = |x: i32, y: i32| -> u32 {
+        if x < 0 || y < 0 || x as usize >= MAP_W || y as usize >= MAP_H {
+            0
+        } else {
+            events[y as usize * MAP_W + x as usize]
+        }
+    };
+    let weaker = |a: i32, b: i32| if a.abs() <= b.abs() { a } else { b };
+    // free (no mask); a free cell holding nothing or the airboard trigger may be filled
+    let free = |x: i32, y: i32| {
+        let tile = (l.cell(x as usize, y as usize) & 0xFF) as usize;
+        l.masks[tile * 8..tile * 8 + 8].iter().all(|&b| b == 0)
+    };
+    let trigger = |x: i32, y: i32| {
+        let ne = ((l.cell(x as usize, y as usize) >> 8) & 0x7F) as usize;
+        ne != 0 && ne < 0x7A && ne < l.templates.len() && l.templates[ne].class() == 0x26
+    };
+    let mut fill = Vec::new();
+    for y in 0..MAP_H as i32 {
+        for x0 in 0..MAP_W as i32 {
+            // across: a tube pushing right, up to 4 free cells, a tube pushing left
+            let a = at(x0, y);
+            let (ax, ay) = tube_speed(a);
+            if ax <= 0 {
+                continue;
+            }
+            let mut xb = x0 + 1;
+            while xb < MAP_W as i32 && xb - x0 <= 5 && tube_speed(at(xb, y)) == (0, 0) && free(xb, y) {
+                xb += 1;
+            }
+            if xb == x0 + 1 || xb - x0 > 5 || xb >= MAP_W as i32 {
+                continue;
+            }
+            // one side only, a wall on the other (the funnel's foot beside its way
+            // in, W05L0 (53, 60..61)): one cell gets the side's push up
+            if tube_speed(at(xb, y)) == (0, 0) {
+                if xb == x0 + 2 && ay < 0 && (at(x0 + 1, y) == 0 || trigger(x0 + 1, y)) {
+                    fill.push((y as usize * MAP_W + x0 as usize + 1, (a & !(0xFFFFF << 12)) | (ay as u32 & 0x7F) << 19));
+                }
+                continue;
+            }
+            let (bx, by) = tube_speed(at(xb, y));
+            if bx >= 0 {
+                continue;
+            }
+            let v = if ay != 0 && ay.signum() == by.signum() {
+                weaker(ay, by)
+            } else if ay == 0 && by == 0 {
+                // the top row: the sides' push along from the row below
+                let ((_, cy), (_, dy)) = (tube_speed(at(x0, y + 1)), tube_speed(at(xb, y + 1)));
+                if cy < 0 && dy < 0 { weaker(cy, dy) } else { continue }
+            } else {
+                continue;
+            };
+            for x in x0 + 1..xb {
+                if at(x, y) == 0 || trigger(x, y) {
+                    fill.push((y as usize * MAP_W + x as usize, (a & !(0xFFFFF << 12)) | (v as u32 & 0x7F) << 19));
+                }
+            }
+        }
+    }
+    for y in 0..MAP_H as i32 {
+        for x in 1..MAP_W as i32 - 1 {
+            // the foot's mirror: a wall, one free cell, a tube pushing left and up
+            let b = at(x + 1, y);
+            let (bx, by) = tube_speed(b);
+            if bx < 0 && by < 0 && free(x, y) && !free(x - 1, y) && tube_speed(at(x - 1, y)) == (0, 0)
+                && (at(x, y) == 0 || trigger(x, y)) {
+                fill.push((y as usize * MAP_W + x as usize, (b & !(0xFFFFF << 12)) | (by as u32 & 0x7F) << 19));
+            }
+        }
+    }
+    for y in 0..MAP_H as i32 {
+        for x in 0..MAP_W as i32 {
+            // along: one free cell between a tube pushing down and one pushing up
+            if at(x, y) != 0 || !free(x, y) {
+                continue;
+            }
+            let (a, b) = (at(x, y - 1), at(x, y + 1));
+            let ((ax, ay), (bx, by)) = (tube_speed(a), tube_speed(b));
+            if ay > 0 && by < 0 && ax != 0 && ax.signum() == bx.signum() {
+                let v = weaker(ax, bx);
+                fill.push((y as usize * MAP_W + x as usize, (a & !(0xFFFFF << 12)) | (v as u32 & 0x7F) << 12));
+            }
+        }
+    }
+    for y in 0..MAP_H as i32 {
+        for x in 0..MAP_W as i32 {
+            // a two-wide lift whose halves push apart (W05L1 (99, 100), left and
+            // right): the half against a wall lost its push (into the wall) and
+            // held the player under the lift's ceiling for good. It gets the other
+            // half's push, out to the open side.
+            let (ax, ay) = tube_speed(at(x, y));
+            if ax != 0 || ay == 0 {
+                continue;
+            }
+            for d in [-1i32, 1] {
+                let b = at(x - d, y);
+                let (bx, by) = tube_speed(b);
+                let wall = x + d < 0 || x + d >= MAP_W as i32 || !free(x + d, y);
+                if bx.signum() == -d && by.signum() == ay.signum() && wall {
+                    fill.push((y as usize * MAP_W + x as usize, (at(x, y) & !(0x7F << 12)) | (bx as u32 & 0x7F) << 12));
+                    break;
+                }
+            }
+        }
+    }
+    for (i, e) in fill {
+        events[i] = e;
+    }
+}
+
 fn current_event(t: &jj1::Template, open: impl Fn(i32, i32) -> bool) -> Option<u32> {
     let lift = matches!(t.kind(), 0x25 | 0x26);
     if !lift && !(t.kind() == 0x19 && matches!(t.class(), 0x1C | 0x20)) {
@@ -87,8 +279,13 @@ fn current_event(t: &jj1::Template, open: impl Fn(i32, i32) -> bool) -> Option<u
         return Some(0);
     }
     Some(match (t.class(), xs, ys) {
-        (0x1C, x, _) if x > 0 => j2::event(0x0A, x as u32),
-        (0x1C, x, _) if x < 0 => j2::event(0x0B, -x as u32),
+        // belts sit in the rider's own row (JJ2's belt is read under his feet,
+        // so it never ran; scaled, the row under him had it at JJ1's raw speed,
+        // 35 px a frame): JJ2's wind, read at his box, at about JJ1's pull
+        // (W05L0 (54, 62), speed 1Eh: up to 5 px a frame standing, 2 against
+        // a walk; wind 4 is 2.3 px a frame)
+        (0x1C, x, _) if x > 0 => j2::event(0x10, ((x + 4) / 8).max(1) as u32),
+        (0x1C, x, _) if x < 0 => j2::event(0x0F, (256 - ((-x + 4) / 8).max(1)) as u32),
         (0x20, x, _) if x > 0 => j2::event(0x10, x as u32),
         (0x20, x, _) if x < 0 => j2::event(0x0F, (256 + x) as u32),
         _ => 0,
@@ -314,7 +511,7 @@ pub fn convert(
     let name = names(prefix, l.world, l.level);
     // ---- tiles in JJ1 colours (u16: 0..255 colour, 256 = transparent)
     const CLEAR: u16 = 256;
-    // colour keys: 0..255 palette 0, PAL1 + i palette 1
+    // colour keys: 0..255 palette 0, PAL1 + i the sky (palettes 1 and 3)
     const PAL1: u16 = 257;
     let colour = |k: usize| {
         if k >= PAL1 as usize {
@@ -386,11 +583,20 @@ pub fn convert(
     let gradient = matches!(l.level_type, 2..=7 | 0x0B);
     let mut sky_rows = Vec::new();
     if gradient {
-        for k in 0..16 {
+        // palette 1, palette 3, palette 1 again (the copy at 4E7Ch): a
+        // camera at y reads entries y/3 .. y/3+99, so as deep as the
+        // lowest used row needs (the whole 768 would crowd out tile
+        // colours where nothing is down there)
+        let low = (0..MAP_H)
+            .rev()
+            .find(|&y| (0..MAP_W).any(|x| l.cell(x, y) & 0xFF != 0))
+            .unwrap_or(MAP_H - 1);
+        let entries = ((low + 1) * 32 / 3 + 110).min(768);
+        for k in 0..(entries + 15) / 16 {
             let mut px = vec![0u16; 1024];
             for y in 0..32 {
                 for x in 0..32 {
-                    px[y * 32 + x] = PAL1 + (k * 16 + y / 2) as u16;
+                    px[y * 32 + x] = PAL1 + ((k * 16 + y / 2) % 512) as u16;
                 }
             }
             tiles.push((px, [false; 1024]));
@@ -873,8 +1079,8 @@ pub fn convert(
     }
     // ---- palette
     let mut pal = [[0u8; 3]; 256];
-    let mut map = [0u8; 513];
-    let mut used = [0usize; 513];
+    let mut map = [0u8; 769];
+    let mut used = [0usize; 769];
     for (px, _) in &tiles {
         for &v in px {
             if v != CLEAR {
@@ -900,7 +1106,7 @@ pub fn convert(
             n(0xA0, 0xBF),
             n(0xC0, 0xDF),
             n(0xF0, 0xFE),
-            (0..513).filter(|&i| used[i] > 0).count()
+            (0..769).filter(|&i| used[i] > 0).count()
         ));
     }
     // colours whose palette entries JJ1 rewrites while the level runs
@@ -938,7 +1144,7 @@ pub fn convert(
                 }
                 None => (0..256).collect(),
             };
-            let mut order: Vec<usize> = (0..513).filter(|&i| used[i] > 0).collect();
+            let mut order: Vec<usize> = (0..769).filter(|&i| used[i] > 0).collect();
             // cycled colours first, each in a slot of its own (the script
             // rewrites those slots: nothing else may share them)
             order.sort_by_key(|&i| (!(i < 256 && cycled[i]), std::cmp::Reverse(used[i])));
@@ -986,6 +1192,26 @@ pub fn convert(
                     map[i] = s as u8;
                     merged += 1;
                 }
+            }
+            if std::env::var_os("JJ1_PALERR").is_some() {
+                let (mut e0, mut n0, mut e1, mut n1) = (0f64, 0f64, 0f64, 0f64);
+                for &i in &order {
+                    let (c, p) = (colour(i), pal[map[i] as usize]);
+                    let d = (0..3).map(|k| (c[k] as f64 - p[k] as f64).powi(2)).sum::<f64>().sqrt();
+                    let w = used[i] as f64;
+                    if i < 256 {
+                        e0 += d * w;
+                        n0 += w;
+                    } else {
+                        e1 += d * w;
+                        n1 += w;
+                    }
+                }
+                notes.push(format!(
+                    "palerr art {:.2} sky {:.2}",
+                    e0 / n0.max(1.0),
+                    e1 / n1.max(1.0)
+                ));
             }
             if merged > 0 {
                 notes.push(format!(
@@ -1039,6 +1265,46 @@ pub fn convert(
     if shot_tile.iter().any(|(a, b)| a != b) {
         notes.push(format!("shot tiles without their top strip: {}", shot_tile.iter().filter(|(a, b)| a != b).count()));
     }
+    // foreground cells: seg5:1499 redraws these tiles over the sprites
+    // through a colour key: events 7Dh and kind 25h skip colour 7Fh
+    // (seg5:1403), 7Ch and kind 26h skip FFh (seg5:12B7). JJ2 layer 3, in
+    // front of the sprites at the main layer's speed, gets a copy of the
+    // tile with that colour clear (no mask: layer 3 never collides). Kinds
+    // 28h/2Dh only darken or tint what is behind (seg5:1252/134E), the
+    // sprite stays seen: they stay out of the front layer.
+    let mut front = vec![0u16; MAP_W * MAP_H];
+    let mut nfront = 0;
+    let mut keyed: HashMap<(u16, u16), u16> = HashMap::new();
+    for x in 0..MAP_W {
+        for y in 0..MAP_H {
+            let e = ((l.cell(x, y) >> 8) & 0x7F) as usize;
+            let kind = l.templates[e].kind();
+            let key = if e == 0x7D || (e != 0 && e < 0x7A && kind == 0x25) {
+                0x7F
+            } else if e == 0x7C || (e != 0 && e < 0x7A && kind == 0x26) {
+                0xFF
+            } else {
+                continue;
+            };
+            let t = main[y * MAP_W + x];
+            if t == 0 {
+                continue;
+            }
+            let v = *keyed.entry((t, key)).or_insert_with(|| {
+                let px: Vec<u16> = tiles[t as usize].0.iter().map(|&c| if c == key { CLEAR } else { c }).collect();
+                if px.iter().all(|&c| c == CLEAR) {
+                    0
+                } else {
+                    tiles.push((px, [false; 1024]));
+                    (tiles.len() - 1) as u16
+                }
+            });
+            if v != 0 {
+                front[y * MAP_W + x] = v;
+                nfront += 1;
+            }
+        }
+    }
     let jtiles: Vec<Tile> = tiles
         .iter()
         .map(|(px, m)| {
@@ -1056,32 +1322,10 @@ pub fn convert(
     if jtiles.len() > j2::MAX_TILES {
         notes.push(format!("{} tiles > 1024", jtiles.len()));
     }
-    let j2t = j2::tileset(
-        &format!("JJ1 {}", name),
-        &pal,
-        &jtiles[..jtiles.len().min(j2::MAX_TILES)],
-    );
+    let tileset_title = format!("JJ1 {}", name);
+    let j2t = j2::tileset(&tileset_title, &pal, &jtiles[..jtiles.len().min(j2::MAX_TILES)]);
 
     // ---- layers
-    // foreground cells: seg5:5xxx redraws these tiles over the sprites
-    // (events 7Ch/7Dh, and templates of kind 25h/26h, plus 28h/2Dh when
-    // the detail option 148Ah is on, as by default): JJ2 layer 3, in
-    // front of the sprites at the main layer's speed
-    let mut front = vec![0u16; MAP_W * MAP_H];
-    let mut nfront = 0;
-    for x in 0..MAP_W {
-        for y in 0..MAP_H {
-            let e = ((l.cell(x, y) >> 8) & 0x7F) as usize;
-            let kind = l.templates[e].kind();
-            if e == 0x7C
-                || e == 0x7D
-                || (e != 0 && e < 0x7A && matches!(kind, 0x25 | 0x26 | 0x28 | 0x2D))
-            {
-                front[y * MAP_W + x] = main[y * MAP_W + x];
-                nfront += 1;
-            }
-        }
-    }
     let mut layers: Vec<j2::Layer> = (0..8).map(|_| j2::Layer::unused()).collect();
     if nfront > 0 {
         layers[2] = j2::Layer {
@@ -1157,6 +1401,7 @@ pub fn convert(
     // one-way cells made JJ2 one-way, and those left solid (x, y, free above)
     let mut one_way_cells: (usize, Vec<(usize, usize, usize)>) = (0, Vec::new());
     let mut checker_cells = 0usize;
+    let mut stuck_tubes = 0usize;
     for x in 0..MAP_W {
         for y in 0..MAP_H {
             let e = ((l.cell(x, y) >> 8) & 0x7F) as usize;
@@ -1230,11 +1475,30 @@ pub fn convert(
                     && (cx as usize) < MAP_W
                     && (cy as usize) < MAP_H
                     && {
-                        let tile = (l.cell(cx as usize, cy as usize) & 0xFF) as usize;
+                        let c = l.cell(cx as usize, cy as usize);
+                        let tile = (c & 0xFF) as usize;
+                        // a free cell, a one-way platform (7Ah) from below, or more of a
+                        // tube (its walls are part of its tiles' masks)
+                        let ne = ((c >> 8) & 0x7F) as usize;
                         l.masks[tile * 8..tile * 8 + 8].iter().all(|&b| b == 0)
+                            || (dy < 0 && ne == 0x7A)
+                            || (ne != 0 && ne < 0x7A && ne < l.templates.len() && {
+                                let n = &l.templates[ne];
+                                matches!(n.kind(), 0x25 | 0x26) && n.raw[0x18] != 0
+                            })
                     }
             };
             if let Some(v) = current_event(&t, open) {
+                // a tube across holds the player at its row's top + 8 (EnterTube) and
+                // carries him over the whole cell: solid in its middle (pixels 12..19
+                // across, rows 8..23) stops him there for good (W05L1 (100,16), a
+                // pipe's top with its ceiling's lip). Measured: a pipe's own walls
+                // (rows 0..7, 24..31) and a slope at the side (W30L0 (109,20)) do not
+                let m = &l.masks[(l.cell(x, y) & 0xFF) as usize * 8..][..8];
+                if tube_speed(v).1 == 0 && tube_speed(v).0 != 0 && m[2..6].iter().any(|&b| b & 0x18 != 0) {
+                    stuck_tubes += 1;
+                    continue;
+                }
                 if v != 0 {
                     events[y * MAP_W + x] = v | diff << 8;
                 }
@@ -1267,7 +1531,9 @@ pub fn convert(
                     Some(j2::event(0x2C, 0))
                 }
                 (11, _) => Some(j2::event(0x3F, 0)), // gems
-                (9, _) => Some(j2::event(0xE4, 0)), // +1 minute: stopwatch
+                // +1 minute: the conversions have no time limit, so a JJ2
+                // shield instead (fire, water, lightning, laser by place)
+                (9, _) => Some(j2::event([0x4A, 0x4B, 0x4C, 0xE3][(x + y) % 4], 0)),
                 (10, _) | (27, _) => {
                     // the checkpoint and exit signs: the script runs them
                     // (JJ1's own sprites; shot, they set the restart point
@@ -1291,7 +1557,12 @@ pub fn convert(
                 (15, false) | (18, _) => Some(j2::event(0x22, 0)), // ammo
                 (16, false) | (19, _) => Some(j2::event(0x25, 0)),
                 (17, false) | (20, _) => Some(j2::event(0x24, 0)),
-                (26, _) => Some(j2::event(0x58, 0)), // invincibility
+                (26, _) => {
+                    // the spinning carrot (JJ1 runs fast, E418h): the
+                    // script gives JJ2's sugar rush, on a silver coin
+                    enemy_cells.push(((x << 6 | y) as u32, e as u8));
+                    Some(j2::event(0x2C, 0))
+                }
                 (0x1D, _) | (0x2B, _) => {
                     // springs (seg5 object collisions): the script runs them
                     enemy_cells.push(((x << 6 | y) as u32, e as u8));
@@ -1317,7 +1588,9 @@ pub fn convert(
                     Some(j2::event(0x2C, 0))
                 }
                 (35, _) => Some(j2::event(0x3B, 0)), // airboard (E20Ah = 457h)
-                (34, _) => Some(j2::event(0x44, 0)), // bird cage: the helper bird
+                // bird cage: the helper bird; the second param bit (Extended)
+                // makes it not solid, as JJ1's is
+                (34, _) => Some(j2::event(0x44, 2)),
                 (37, _) => Some(j2::event(0x43, 0)), // bonus stage token
                 (41, _) => {
                     // the level-warp sign: shot, it ends the level into its
@@ -1385,6 +1658,8 @@ pub fn convert(
             }
         }
     }
+    tube_funnels(&mut events, l);
+    tube_corners(&mut events, l);
     for (&(tx, ty), &id) in &warps {
         let (tx, ty) = (tx as usize, ty as usize);
         if tx < MAP_W && ty < MAP_H {
@@ -1408,6 +1683,9 @@ pub fn convert(
                 .collect::<Vec<_>>()
                 .join(" ")
         ));
+    }
+    if stuck_tubes > 0 {
+        notes.push(format!("tubes across left out (solid where they would hold the player): {stuck_tubes}"));
     }
     if checker_cells > 0 {
         notes.push(format!("checkerboard (rope) cells made one way: {checker_cells}"));
@@ -1443,6 +1721,7 @@ pub fn convert(
         }
     }
     let lvl = j2::Level {
+        tsf: false,
         title: title.to_string(),
         tileset: format!("{name}.j2t"),
         // no next level (the boss levels, an episode's last): JJ2's episode end, not the menu
@@ -1482,6 +1761,9 @@ pub fn convert(
         j2a,
         j2as,
         level: lvl,
+        tiles: jtiles,
+        palette: pal,
+        tileset_title,
     }
 }
 
@@ -1492,7 +1774,7 @@ pub fn convert(
 /// as bytes; frames naming no
 /// loaded sprite (FFh, or past the file's count) are empty, FEh an empty
 /// 32 x 32 box
-fn anims(l: &Level, sp: &jj1::Sprites, map: &[u8; 513]) -> Vec<j2::Anim> {
+fn anims(l: &Level, sp: &jj1::Sprites, map: &[u8; 769]) -> Vec<j2::Anim> {
     let count = sp.dx.len();
     (0..128)
         .map(|k| {
@@ -1550,7 +1832,7 @@ fn anims(l: &Level, sp: &jj1::Sprites, map: &[u8; 513]) -> Vec<j2::Anim> {
 /// animation 128: every loaded sprite as frame s, for the sprites the
 /// actor code puts straight into the sprite list (E66Ah: chain links,
 /// hubs, bridge planks), at the sprite file's own offsets
-fn raw_sprites(sp: &jj1::Sprites, map: &[u8; 513]) -> j2::Anim {
+fn raw_sprites(sp: &jj1::Sprites, map: &[u8; 769]) -> j2::Anim {
     let frames = sp
         .sprites
         .iter()

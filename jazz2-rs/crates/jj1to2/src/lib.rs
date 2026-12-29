@@ -6,6 +6,7 @@ pub mod geom;
 pub mod j2;
 pub mod jj1;
 pub mod menu_palette;
+pub mod scale;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -23,6 +24,8 @@ pub struct Options {
     pub jj2: Option<PathBuf>,
     /// write over files of the same names (a conversion done before)
     pub overwrite: bool,
+    /// levels made num/den times bigger (JJ2 v1.24 files), see scale.rs
+    pub scale: Option<(usize, usize)>,
 }
 
 /// What a conversion made
@@ -153,6 +156,7 @@ fn episode_picture(pics: &jj1::EpisodePictures, pic: usize) -> Option<j2::Episod
 /// enemy scripts); `log` gets a line per level and episode
 pub fn convert_dir(o: &Options, log: &mut dyn FnMut(&str)) -> Result<Summary, String> {
     let (out, prefix, jj2) = (o.out.as_path(), o.prefix.as_str(), o.jj2.as_deref());
+    let o_scale = o.scale;
     let dir = o.jj1.as_path();
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     // a conversion done before (same prefix): refuse before writing anything, unless overwriting
@@ -388,11 +392,36 @@ pub fn convert_dir(o: &Options, log: &mut dyn FnMut(&str)) -> Result<Summary, St
             &sounds,
             &title,
         );
-        write(&out.join(format!("{n}.j2l")), &o.j2l)?;
-        write(&out.join(format!("{n}.j2t")), &o.j2t)?;
+        let mut scale_edits = Vec::new();
+        let mut scale_shots = Vec::new();
+        // what was written, for the boss rush's copies (a scaled set's are scaled too)
+        let mut scaled_level = None;
+        let mut final_script = None;
+        if let Some((num, den)) = o_scale {
+            let shots = scale::shot_edits(&o.level);
+            let mut edits = scale::boss_edits(l);
+            edits.extend(shots.iter().copied());
+            let sc = scale::scale(&o.level, &o.tiles, num, den, &edits, &scale::sign_cells(l)).map_err(|e| format!("{n}: {e}"))?;
+            scale_edits = sc.edits.clone();
+            // split levels have no edit table: their cells break one by one
+            scale_shots = if sc.edits.is_empty() { Vec::new() } else { shots };
+            let ts = j2::tileset_v(&o.tileset_title, &o.palette, &sc.tiles, true);
+            write(&out.join(format!("{n}.j2l")), j2::level(&sc.level))?;
+            write(&out.join(format!("{n}.j2t")), &ts)?;
+            log(&format!("{n}: scaled {num}/{den}, {} tiles, {} animated", sc.tiles.len(), sc.level.anims.len()));
+            scaled_level = Some(sc.level);
+        } else {
+            write(&out.join(format!("{n}.j2l")), &o.j2l)?;
+            write(&out.join(format!("{n}.j2t")), &o.j2t)?;
+        }
         if let Some(sc) = &o.j2as {
             check(&format!("{n}.j2as"))?;
-            write(&out.join(format!("{n}.j2as")), sc)?;
+            let sc = match o_scale {
+                Some((num, den)) => scale::script(sc, l, num, den, &scale_edits, &scale_shots),
+                None => scale::shot_script(sc, &scale::shot_edits(&o.level)),
+            };
+            write(&out.join(format!("{n}.j2as")), &sc)?;
+            final_script = Some(sc);
             let en = format!("{prefix}engine.asc");
             check(&en)?;
             write(&out.join(&en), convert::ENGINE)?;
@@ -430,7 +459,7 @@ pub fn convert_dir(o: &Options, log: &mut dyn FnMut(&str)) -> Result<Summary, St
         ));
         summary.levels += 1;
         if boss {
-            bosses.push(((l.world, l.level), title.clone(), o.level, o.j2as.clone()));
+            bosses.push(((l.world, l.level), title.clone(), scaled_level.unwrap_or(o.level), final_script));
         }
         if let Some(nx) = next {
             nexts.insert((l.world, l.level), nx);
@@ -455,14 +484,24 @@ pub fn convert_dir(o: &Options, log: &mut dyn FnMut(&str)) -> Result<Summary, St
             write(&out.join(format!("{n}.j2as")), sc.as_bytes())?;
         }
     }
+    // a scaled set's episodes: named "<name> x1.5" and listed after the unscaled ones
+    let (tag, pos) = match o_scale {
+        Some((n, d)) if n != d => {
+            let t = format!("{:.2}", n as f64 / d as f64);
+            (format!(" x{}", t.trim_end_matches('0').trim_end_matches('.')), 50)
+        }
+        _ => (String::new(), 0),
+    };
     if let Some(b) = bosses.first() {
         let en = format!("{prefix}bossrush");
+        let title = format!("Jazz 1: Boss Rush{tag}");
         log(&format!(
-            "{en} \"Jazz 1: Boss Rush\": {}",
+            "{en} \"{title}\": {}",
             bosses.iter().map(|b| rush(b.0)).collect::<Vec<_>>().join(" > ")
         ));
         check(&format!("{en}.j2e"))?;
-        write(&out.join(format!("{en}.j2e")), j2::episode("Jazz 1: Boss Rush", 199, &rush(b.0), None))?;
+        // after the episodes of its set (and Holiday Hare '95, converted on its own)
+        write(&out.join(format!("{en}.j2e")), j2::episode(&title, 100 + 20 + pos, &rush(b.0), None))?;
     }
     // episodes: chains from levels no other level leads to
     let targets: HashSet<(u16, u16)> = nexts.values().copied().collect();
@@ -491,9 +530,17 @@ pub fn convert_dir(o: &Options, log: &mut dyn FnMut(&str)) -> Result<Summary, St
         let first = convert::names(&prefix, r.0, r.1);
         // the JJ1 episode the chain starts in: its name and its picture in the episode list
         let e = episode_of.get(r).map(|&e| e as usize);
-        let title = e
-            .and_then(ep_name)
-            .unwrap_or_else(|| format!("Jazz 1: worlds {}-{}", r.0, chain.last().unwrap().0));
+        let base = e.and_then(ep_name).unwrap_or_else(|| format!("Jazz 1: worlds {}-{}", r.0, chain.last().unwrap().0));
+        // the menu order: the episodes, Holiday Hare '94, then '95 (converted from another game, it
+        // would share the first episode's place)
+        let slot = if base.starts_with("Holiday Hare '95") {
+            10
+        } else if base.starts_with("Holiday Hare") {
+            9
+        } else {
+            (i as u32).min(8)
+        };
+        let title = base + &tag;
         let picture = e
             .zip(pics.as_ref())
             .and_then(|(e, p)| episode_picture(p, e));
@@ -509,7 +556,7 @@ pub fn convert_dir(o: &Options, log: &mut dyn FnMut(&str)) -> Result<Summary, St
         check(&format!("{en}.j2e"))?;
         write(
             &out.join(format!("{en}.j2e")),
-            j2::episode(&title, 100 + i as u32, &first, picture.as_ref()),
+            j2::episode(&title, 100 + pos + slot, &first, picture.as_ref()),
         )?;
     }
     Ok(summary)

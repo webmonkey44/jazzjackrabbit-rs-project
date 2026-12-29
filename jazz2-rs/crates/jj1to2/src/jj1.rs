@@ -297,7 +297,10 @@ pub fn parse_name(name: &str, stem: &str) -> Option<(u16, u16)> {
 pub struct Blocks {
     /// 6-bit VGA palette (the level's main one)
     pub palette: Vec<u8>,
-    /// the sky gradient (palette 1)
+    /// the sky gradient: palette 1 then palette 3, 512 entries, as level
+    /// setup leaves them (seg1:2F79): each one's last entry (a marker
+    /// colour in the files) becomes the other's first. The sky reads on
+    /// past palette 1 into palette 3 and then a copy of palette 1.
     pub palette1: Vec<u8>,
     /// 1024 bytes each, 32x32 row-major, as stored (FFh transparent, 7Fh
     /// the row's sky shade)
@@ -309,8 +312,12 @@ impl Blocks {
         let d = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut r = Reader::new(&d);
         let palette = fit(r.rle()?, 0x300);
-        let palette1 = fit(r.rle()?, 0x300);
-        let _p3 = r.rle()?;
+        let mut palette1 = fit(r.rle()?, 0x300);
+        let mut p3 = fit(r.rle()?, 0x300);
+        let (first1, first3) = (palette1[0..3].to_vec(), p3[0..3].to_vec());
+        palette1[0x2FD..0x300].copy_from_slice(&first3);
+        p3[0x2FD..0x300].copy_from_slice(&first1);
+        palette1.extend_from_slice(&p3);
         let mut tiles = Vec::new();
         for _ in 0..4 {
             if r.p + 2 > d.len() {

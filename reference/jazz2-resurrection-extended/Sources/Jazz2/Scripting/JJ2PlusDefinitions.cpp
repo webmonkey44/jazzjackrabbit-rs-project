@@ -3342,9 +3342,19 @@ namespace Jazz2::Scripting
 			if (_player == nullptr) { return {}; }
 			auto& ammo = _player->_inventory.WeaponAmmo[WeaponIndex(index, _player->_currentWeapon)];
 			if (ammo != Actors::Player::AmmoUnlimited) {
-				ammo = (std::uint32_t)(std::clamp(value, 0, 9999) * 256);
+				// Extended: never raised past the ammo limit; a count already above it is kept, lowering always works
+				std::int32_t old = (std::int32_t)(ammo / 256), limit = _player->GetAmmoLimit();
+				std::int32_t v = std::clamp(value, 0, 9999);
+				if (v > limit && v > old) {
+					v = std::max(old, limit);
+				}
+				ammo = (std::uint32_t)(v * 256);
 			}
 			return value;
+		}
+		std::int32_t jjPLAYER::get_max_ammunition(std::uint8_t index) const {
+			if (_player == nullptr) { return {}; }
+			return _player->GetAmmoLimit();
 		}
 
 		bool jjPLAYER::offsetPosition(std::int32_t xPixels, std::int32_t yPixels) {

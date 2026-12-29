@@ -955,13 +955,16 @@ impl Ctx<'_> {
                 let n = p.weapon_ammo[weapon(p, int(a.first()))];
                 Value::Int(if n == u32::MAX { 99 } else { (n / 256) as i64 })
             }
+            "get_max_ammunition" => {
+                let prefs = level.prefs;
+                Value::Int(p!().ammo_limit(&prefs) as i64)
+            }
             "set_ammo" => {
                 let v = int(a.get(1)) as i32;
+                let prefs = level.prefs;
                 let p = p!();
                 let w = weapon(p, int(a.first()));
-                if p.weapon_ammo[w] != u32::MAX {
-                    p.weapon_ammo[w] = (v.clamp(0, 9999) * 256) as u32;
-                }
+                p.set_script_ammo(w, v, &prefs);
                 Value::Int(v as i64)
             }
             "get_charCurr" => Value::Int(char_of(p!().player_type)),

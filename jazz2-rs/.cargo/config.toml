@@ -9,3 +9,7 @@ rustflags = ["-C", "target-feature=+crt-static"]
 
 [target.i686-pc-windows-gnu]
 rustflags = ["-C", "target-feature=+crt-static"]
+
+# s390x (big-endian test host): cross-linked with zig (~/.local/bin/zigcc-s390x), glibc linked dynamically
+[target.s390x-unknown-linux-gnu]
+linker = "zigcc-s390x"

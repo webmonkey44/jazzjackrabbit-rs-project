@@ -2343,8 +2343,9 @@ namespace Jazz2
 			}
 
 			_eventMap->RollbackToCheckpoint();
-			// Don't rollback the tilemap in local sessions for now
-			//_tileMap->RollbackToCheckpoint();
+			// Extended: the destructible tiles and triggers go back too (Resurrection leaves them as they are in
+			// a local session), so a death resets the level as the enemies do
+			_tileMap->RollbackToCheckpoint();
 			_elapsedFrames = _checkpointFrames;
 		}
 

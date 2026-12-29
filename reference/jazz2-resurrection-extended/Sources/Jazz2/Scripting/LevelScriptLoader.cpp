@@ -166,6 +166,7 @@ namespace Jazz2::Scripting
 #if defined(WITH_THREADS)
 			{ "WITH_THREADS"_s, true },
 #endif
+			{ "MAX_AMMUNITION"_s, true },
 			{ "Resurrection"_s, true }
 		};
 
@@ -1085,6 +1086,8 @@ namespace Jazz2::Scripting
 		engine->RegisterObjectMethod("jjPLAYER", "bool set_powerup(uint8, bool)", JJ_METHOD(jjPLAYER, set_powerup));
 		engine->RegisterObjectMethod("jjPLAYER", "int get_ammo(uint8) const", JJ_METHOD(jjPLAYER, get_ammo));
 		engine->RegisterObjectMethod("jjPLAYER", "int set_ammo(uint8, int)", JJ_METHOD(jjPLAYER, set_ammo));
+		// Extended: the ammo limit (GetAmmoLimit()); scripts test for it with #if MAX_AMMUNITION
+		engine->RegisterObjectMethod("jjPLAYER", "int get_max_ammunition(uint8) const", JJ_METHOD(jjPLAYER, get_max_ammunition));
 
 		engine->RegisterObjectMethod("jjPLAYER", "bool offsetPosition(int xPixels, int yPixels)", JJ_METHOD(jjPLAYER, offsetPosition));
 		engine->RegisterObjectMethod("jjPLAYER", "bool warpToTile(int xTile, int yTile, bool fast = false)", JJ_METHOD(jjPLAYER, warpToTile));

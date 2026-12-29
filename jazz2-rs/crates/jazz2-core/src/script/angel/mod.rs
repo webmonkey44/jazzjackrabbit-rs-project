@@ -47,7 +47,10 @@ mod tests {
         let mut failed = Vec::new();
         for f in &files {
             let Ok(src) = std::fs::read(f) else { continue };
-            let src = String::from_utf8_lossy(&src);
+            // (through the preprocessor, as a level loads it: #if blocks; the includes are parsed on their own)
+            let src = String::from_utf8_lossy(&src).into_owned();
+            let mut first = Some(src.clone());
+            let src = super::jj2plus::preprocess("main", &mut |_| first.take()).unwrap_or(src);
             if let Err(e) = super::parser::parse(&src) {
                 failed.push(format!("{}: {e}", f.display()));
             }
@@ -58,3 +61,21 @@ mod tests {
 
 #[cfg(test)]
 mod run_tests;
+
+/// A stub's return literal must fit its function: a stale STUBS (indexes not
+/// regenerated after FUNCS grew) once made jjP.cameraY a stub returning 0.
+/// Regenerate with tools/gen-angel-api.py.
+#[cfg(test)]
+#[test]
+fn stubs_match_funcs() {
+    for &(i, r) in jj2plus_api::STUBS {
+        let d = jj2plus_api::FUNCS[i as usize].3;
+        let ret = d.split_whitespace().next().unwrap_or("");
+        let boolish = r == "false" || r == "true";
+        assert_eq!(boolish, ret == "bool", "stub {i} returns {r} but is {d}");
+        assert!(!d.contains(" get_camera"), "stub {i} is {d}");
+        if r == "" {
+            assert_eq!(ret, "void", "stub {i} returns nothing but is {d}");
+        }
+    }
+}

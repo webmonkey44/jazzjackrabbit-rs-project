@@ -1106,6 +1106,7 @@ impl View {
 
     /// The actors, or the players (`PlayerZ` is in front of the other actors, the scripts' sprites between)
     fn draw_actors(&mut self, lvl: &mut Level, cx: f32, cy: f32, players: bool) {
+        let frames = lvl.elapsed_frames;
         for id in lvl.actors.clone() {
             if lvl.players.contains(&id) != players {
                 continue;
@@ -1141,6 +1142,9 @@ impl View {
                     .map(|c| (c.player_type, c.player_index))
             };
             let recolor = who.and_then(|(ty, index)| self.fur_palette(ty, index));
+            let shield = a.as_any().downcast_ref::<jazz2_core::actors::player::Player>().filter(|p| p.active_shield != 0).and_then(|p| {
+                Some((p.active_shield, p.active_shield_time, p.base.metadata.clone()?))
+            });
             let b = a.base();
             let Some(anim) = b.active_animation() else {
                 continue;
@@ -1150,6 +1154,10 @@ impl View {
             let frame = b.renderer.current_frame;
             let hot = b.renderer.hotspot;
             let pos = b.pos;
+            // `Player::DrawShield()`: the part behind the player (layer - 4), then the part in front (+ 4)
+            if let Some((ty, time, meta)) = &shield {
+                self.draw_shield(*ty, *time, meta, frames, (pos.x - cx, pos.y - cy), false);
+            }
             self.blit_sprite(
                 &g,
                 recolor.as_deref().map(|v| v.as_slice()),
@@ -1160,6 +1168,135 @@ impl View {
                 hot,
                 left,
             );
+            if let Some((ty, time, meta)) = &shield {
+                self.draw_shield(*ty, *time, meta, frames, (pos.x - cx, pos.y - cy), true);
+            }
+        }
+    }
+
+    /// `Player::DrawShield()` on the CPU (the `ShieldFire`/`ShieldLightning` shaders as in
+    /// SwGeneratedShaders.h): `ty` the `ShieldType`, `time` the shield time left, `pos` on the screen;
+    /// `front`: the part drawn over the player, else the part behind
+    #[allow(clippy::too_many_arguments)]
+    fn draw_shield(&mut self, ty: u8, time: f32, meta: &jazz2_core::content::metadata::Metadata, frames: f32, pos: (f32, f32), front: bool) {
+        use jazz2_core::actors::anim::find_animation;
+        const FIRE: i32 = 536870929;
+        const WATER: i32 = 536870930;
+        const LIGHTNING: i32 = 536870931;
+        // (`sinApprox()` is `sinf()` on x86-64)
+        let sin = f32::sin;
+        let state = match ty {
+            1 => FIRE,
+            2 => WATER,
+            3 => LIGHTNING,
+            _ => return,
+        };
+        let Some(i) = find_animation(meta, state) else { return };
+        let anim = &meta.animations[i];
+        let Some(g) = anim.base.clone() else { return };
+        let Some(px) = g.pixels.clone() else { return };
+        let alpha = (time * 0.01).min(1.0);
+        let scale = (time * 0.016 + 0.6).min(1.0);
+
+        if state == WATER {
+            // the animation's frame, scaled, added on (SrcAlpha, One), over the player only
+            if !front || anim.frame_count <= 0 {
+                return;
+            }
+            let frame = anim.frame_offset + ((frames * 0.24) as i32 % anim.frame_count);
+            let (fw, fh) = g.frame_dimensions;
+            let (cols, _) = g.frame_configuration;
+            let (sx0, sy0, w, h) = match g.frame_rects.get(frame as usize) {
+                Some(r) => (r.x as i32, r.y as i32, r.w as i32, r.h as i32),
+                None if g.frame_rects.is_empty() && cols > 0 => ((frame % cols) * fw, (frame / cols) * fh, fw, fh),
+                None => return,
+            };
+            let (dw, dh) = (w as f32 * scale, h as f32 * scale);
+            let (x0, y0) = ((pos.0 - dw * 0.5).floor(), (pos.1 - dh * 0.5).floor());
+            let stride = g.sheet_size.0 as i32;
+            let c = g.channels as usize;
+            let a8 = (alpha * 255.0) as u8;
+            for py in (y0 as i32).max(0)..((y0 + dh).ceil() as i32).min(self.h as i32) {
+                for pxx in (x0 as i32).max(0)..((x0 + dw).ceil() as i32).min(self.w as i32) {
+                    let u = (((pxx as f32 + 0.5 - x0) / scale) as i32).clamp(0, w - 1);
+                    let v = (((py as f32 + 0.5 - y0) / scale) as i32).clamp(0, h - 1);
+                    let k = ((sy0 + v) * stride + sx0 + u) as usize * c;
+                    let Some(p) = px.get(k..k + c) else { continue };
+                    let Some(color) = sheet_color(&self.palette, &g, p, anim.palette_offset) else { continue };
+                    add(&mut self.frame[py as usize * self.w + pxx as usize], color, a8);
+                }
+            }
+            return;
+        }
+
+        // the two passes: (texture shifts, colour) of the one behind and of the one in front
+        let lightning = state == LIGHTNING;
+        let pm = if lightning { 0.001 } else { 0.003 };
+        let (x, y) = (pos.0, pos.1);
+        let (rect, color) = match (lightning, front) {
+            (false, false) => ([frames * -0.008 + x * pm, frames * 0.006 - sin(frames * 0.006), -sin(frames * 0.015), frames * 0.006 + y * pm], [2.0, 2.0, 0.8, 0.9 * alpha]),
+            (false, true) => ([frames * 0.006, sin(frames * 0.006) + y * pm, sin(frames * 0.015) + x * pm, frames * -0.006], [2.0, 2.0, 1.0, alpha]),
+            (true, false) => ([frames * -0.008 + x * pm, frames * 0.006 - sin(frames * 0.006) + y * pm, -sin(frames * 0.015), frames * 0.006], [2.0, 2.0, 0.8, 0.9 * alpha]),
+            (true, true) => ([frames * 0.006 + x * pm, sin(frames * 0.006) + y * pm, sin(frames * 0.015), frames * -0.006], [2.0, 2.0, 1.0, alpha]),
+        };
+        let size = 70.0 * scale + if lightning { sin(frames * 0.06) * 4.0 } else { 0.0 };
+        if size <= 1.0 {
+            return;
+        }
+        let (x0, y0) = ((x - size * 0.5).floor(), (y - size * 0.5).floor());
+        let (tw, th) = (g.sheet_size.0 as i32, g.sheet_size.1 as i32);
+        let c = g.channels as usize;
+        if tw <= 0 || th <= 0 {
+            return;
+        }
+        // the texture's red channel (the palette index), sampled at `uv` repeated
+        let tex = |u: f32, v: f32| -> f32 {
+            let tx = ((u.rem_euclid(1.0) * tw as f32) as i32).min(tw - 1);
+            let ty = ((v.rem_euclid(1.0) * th as f32) as i32).min(th - 1);
+            px.get((ty * tw + tx) as usize * c).map_or(0.0, |&b| b as f32 / 255.0)
+        };
+        let tri = |x: f32, period: f32| ((x / period).rem_euclid(1.0) - 0.5).abs() * 2.0;
+        let smooth = |e0: f32, e1: f32, x: f32| {
+            let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        };
+        // `aastep()`: the edge a pixel wide (dist changes 2/size a pixel)
+        let aw = 2.0 / size * std::f32::consts::FRAC_1_SQRT_2;
+        let aastep = |th: f32, v: f32| smooth(th - aw, th + aw, v);
+        let (s1, s2) = ((rect[0], rect[1]), (rect[2], rect[3]));
+        let (scx, scy, dark, a) = (color[0], color[1], color[2], color[3]);
+        for py in (y0 as i32).max(0)..((y0 + size).ceil() as i32).min(self.h as i32) {
+            for pxx in (x0 as i32).max(0)..((x0 + size).ceil() as i32).min(self.w as i32) {
+                let vx = (pxx as f32 + 0.5 - x0) / size * 2.0 - 1.0;
+                let vy = (py as f32 + 0.5 - y0) / size * 2.0 - 1.0;
+                let dist = (vx * vx + vy * vy).sqrt();
+                if dist > 1.0 {
+                    continue;
+                }
+                let vz = (1.0 - vx * vx - vy * vy).max(0.0).sqrt();
+                let len = (vx * vx + vy * vy + vz * vz).sqrt().max(1e-6);
+                let (nx, nz) = (vx / len, vz / len);
+                let b = nz;
+                let q = (0.5 - 0.5 * nz.atan2(nx) / std::f32::consts::PI, -vy.clamp(-1.0, 1.0).acos() / std::f32::consts::PI);
+                let near = 1.0 - aastep(0.96, dist);
+                let (sum, base) = if lightning {
+                    let m = tex(s1.0 + q.0 * scx, s1.1 + q.1 * scy);
+                    let mn = (1.0 - (tri(s2.1 + 0.5, 2.0) - m).abs() * 8.0).max(0.0);
+                    let very = 1.0 - aastep(0.024, (dist - 0.94).abs());
+                    (mn.max(very), (0.1, 1.0, 0.0))
+                } else {
+                    let m1 = tex(s1.0 + q.0 * scx, s1.1 + q.1 * scy);
+                    let n1 = (1.0 - (tri(s2.1 + 0.5, 2.0) - m1).abs() * 6.0).max(0.0);
+                    let m2 = tex(s2.0 + q.0 * scx, s2.1 + q.1 * scy);
+                    let n2 = (1.0 - (tri(s1.0, 1.333) - m2).abs() * 6.0).max(0.0);
+                    ((n1 + n2).min(1.0), (1.0, 0.3, 0.0))
+                };
+                let k = (sum * 2.0 - 1.0).max(0.0);
+                let mix = |c: f32| ((c + (1.0 - c) * k) * dark).clamp(0.0, 1.0);
+                let out_a = ((sum * b * near * 1.3 + 0.1).min(1.0) * a).clamp(0.0, 1.0);
+                let col = (mix(base.0) * 255.0) as u32 | ((mix(base.1) * 255.0) as u32) << 8 | ((mix(base.2) * 255.0) as u32) << 16 | ((out_a * 255.0) as u32) << 24;
+                blend(&mut self.frame[py as usize * self.w + pxx as usize], col, 255);
+            }
         }
     }
 

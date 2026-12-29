@@ -31,6 +31,7 @@ namespace Jazz2::Actors::Environment
 	private:
 		std::uint8_t _type;
 		bool _activated;
+		bool _notSolid;
 
 		bool TryApplyToPlayer(Player* player);
 	};

@@ -56,6 +56,24 @@ fn main() {
     let h = name.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3));
     uuid[..8].copy_from_slice(&h.to_le_bytes());
     let mut c = Client::connect(addr, &name, "", uuid).expect("connect");
+    // RESPLAYER_ASSETS=FILE: lines "KIND SIZE CRC32 PATH" (what RESPLAYER_ASSETS_SAVE wrote); assets listed
+    // there count as present, so the join skips the download (load tests of the game itself)
+    if let Some(t) = std::env::var_os("RESPLAYER_ASSETS").and_then(|p| std::fs::read_to_string(p).ok()) {
+        let table: HashMap<(u8, Vec<u8>), (i64, u32)> = t
+            .lines()
+            .filter_map(|l| {
+                let mut f = l.splitn(4, ' ');
+                let kind = f.next()?.parse().ok()?;
+                let size = f.next()?.parse().ok()?;
+                let crc = u32::from_str_radix(f.next()?, 16).ok()?;
+                Some(((kind, f.next()?.as_bytes().to_vec()), (size, crc)))
+            })
+            .collect();
+        c.asset_check = Box::new(move |a| table.get(&(a.kind, a.path.clone())).copied().unwrap_or((0, 0)));
+    }
+    // RESPLAYER_ASSETS_SAVE=FILE: appends a "KIND SIZE CRC32 PATH" line for each asset the server streams
+    let mut asset_save = std::env::var_os("RESPLAYER_ASSETS_SAVE");
+    let mut streaming: Option<(u8, Vec<u8>, Vec<u8>)> = None;
     let start = Instant::now();
     let log = |s: String| println!("{:8.3} {s}", start.elapsed().as_secs_f32());
     let mut index: Option<u32> = None;
@@ -105,6 +123,9 @@ fn main() {
                     if let (Some(f), Some(line)) = (dump.as_mut(), norm.line(ch, kind, &payload)) {
                         use std::io::Write;
                         let _ = writeln!(f, "{line}");
+                    }
+                    if kind == resnet::packets::server::STREAM_ASSET && asset_save.is_some() {
+                        save_stream(&payload, &mut streaming, &mut asset_save);
                     }
                     read_server(kind, &payload)
                 } {
@@ -262,4 +283,32 @@ fn main() {
     netlog.line("left", ",\"why\":\"end\"");
     c.disconnect();
     let _ = c.poll(Duration::from_millis(200));
+}
+
+/// One StreamAsset packet: 1 = begin (kind, path, size), 2 = chunk (length, bytes), 3 = end.
+fn save_stream(p: &[u8], cur: &mut Option<(u8, Vec<u8>, Vec<u8>)>, out: &mut Option<std::ffi::OsString>) {
+    let mut r = resnet::codec::Reader::new(p);
+    match r.u8() {
+        Ok(1) => {
+            let (Ok(kind), Ok(n)) = (r.u8(), r.var_u32()) else { return };
+            if let Ok(path) = r.bytes(n as usize) {
+                *cur = Some((kind, path.to_vec(), Vec::new()));
+            }
+        }
+        Ok(2) => {
+            if let (Some((_, _, data)), Ok(n)) = (cur.as_mut(), r.var_i64()) {
+                if let Ok(b) = r.bytes(n as usize) {
+                    data.extend_from_slice(b);
+                }
+            }
+        }
+        Ok(3) => {
+            if let (Some((kind, path, data)), Some(f)) = (cur.take(), out.as_ref()) {
+                use std::io::Write;
+                let line = format!("{kind} {} {:08x} {}\n", data.len(), resnet::codec::crc32(&data), String::from_utf8_lossy(&path));
+                let _ = std::fs::OpenOptions::new().create(true).append(true).open(f).and_then(|mut w| w.write_all(line.as_bytes()));
+            }
+        }
+        _ => {}
+    }
 }
